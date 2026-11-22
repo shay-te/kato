@@ -6,8 +6,8 @@
 // Component-level integration of children is covered by each
 // child's own test file; this file pins App's own glue.
 
-import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 vi.mock('./api.js', () => ({
   forgetTaskWorkspace: vi.fn().mockResolvedValue({ ok: true }),
@@ -122,9 +122,12 @@ vi.mock('./hooks/useSessionStream.js', async (importOriginal) => ({
 
 // Stub child components so render is fast and predictable.
 vi.mock('./components/SessionDetail.jsx', () => ({
-  default: ({ session, onForgetTask }) => (
+  default: ({ session, onForgetTask, onOpenPlan }) => (
     <div data-testid="session-detail">
       session={session ? session.task_id : 'none'}
+      {session && onOpenPlan && (
+        <button type="button" onClick={() => onOpenPlan()}>view-plan</button>
+      )}
       {session && onForgetTask && (
         <button type="button" onClick={() => onForgetTask(session.task_id)}>
           handed-over-delete-here
@@ -278,7 +281,7 @@ vi.mock('./components/ToastContainer.jsx', () => ({
 
 import { useSessions } from './hooks/useSessions.js';
 import { useResizable } from './hooks/useResizable.js';
-import { createLocalTask, fetchTaskUnpushedWork, forgetTaskWorkspace } from './api.js';
+import { createLocalTask, fetchSessionPlan, fetchTaskUnpushedWork, forgetTaskWorkspace } from './api.js';
 import { _resetNewTaskDraft } from './components/newTask/newTaskDraftStore.js';
 import { _resetLastActiveTask } from './utils/lastActiveTask.js';
 import { _resetRememberedFileTabs, rememberedFileTabTaskIds } from './utils/rememberedFileTabs.js';
@@ -772,6 +775,58 @@ describe('App — file, loop and draft tabs are one row of tabs', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Half written');
   });
 });
+
+describe('App — the agent\'s plan is a tab like the rest', () => {
+  // 2026-11-22: "show plan as normal tab" — it covered the whole centre
+  // column, strip and all. Everything the centre shows is a tab.
+  beforeEach(() => {
+    useSessions.mockReturnValue({ sessions: [{ task_id: 'T1' }, { task_id: 'T2' }], refresh: vi.fn() });
+    fetchSessionPlan.mockResolvedValue({ exists: true, content: '# The plan', mtime: 5 });
+  });
+  afterEach(() => {
+    fetchSessionPlan.mockResolvedValue({ exists: false, content: '', mtime: 0 });
+  });
+  const planShown = () => screen.queryByRole('region', { name: 'Plan of T1' });
+
+  test('"View plan" opens it as "T1 Plan" in the strip, after the file on show', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'view-plan' }));
+    expect(stripTitles()).toEqual(['repo/src/T1.js', 'T1 Plan']);
+    expect(activeTabTitles()).toEqual(['T1 Plan']);
+    await waitFor(() => expect(planShown()).toHaveTextContent('The plan'));
+    // Asked again: the same tab, never a second.
+    fireEvent.click(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.click(screen.getByRole('button', { name: 'view-plan' }));
+    expect(stripTitles()).toEqual(['repo/src/T1.js', 'T1 Plan']);
+    expect(activeTabTitles()).toEqual(['T1 Plan']);
+  });
+
+  test('closed with the tab\'s ✕ like a file: the file beside it shows again', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'view-plan' }));
+    await waitFor(() => expect(planShown()).not.toBeNull());
+    const planTabEl = [...document.querySelectorAll('.file-tab')].find((tab) => tabName(tab) === 'T1 Plan');
+    fireEvent.click(within(planTabEl).getByRole('button', { name: /close/i }));
+    expect(stripTitles()).toEqual(['repo/src/T1.js']);
+    expect(planShown()).toBeNull();
+    expect(screen.getByTestId('editor-pane').textContent).toContain('file=src/T1.js');
+  });
+
+  test('it is the task\'s tab: another task does not show it, coming back does', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'view-plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'T2' }));
+    expect(stripTitles()).not.toContain('T1 Plan');
+    fireEvent.click(screen.getByRole('button', { name: 'T1' }));
+    expect(stripTitles()).toEqual(['T1 Plan']);
+  });
+});
+
 
 describe('App — the orchestrator activity is a tab like the rest', () => {
   // 2026-11-16: "it should be a normal tab, like friend of all the rest" — it

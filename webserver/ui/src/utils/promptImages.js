@@ -1,0 +1,48 @@
+// The images of a "You asked" prompt, as the chat can draw them.
+//
+// A prompt's image blocks reach the chat two ways. The operator's own just-sent
+// message carries its images (base64) on the local entry. A replayed one (the
+// transcript, after a reload) keeps each block but NOT its bytes — the replay
+// drops them on purpose, they were most of a long chat's size — so it is drawn
+// from ``GET /api/sessions/<task>/chat-image`` by the record's ``uuid`` and the
+// image's position among that record's images.
+//
+// A "ref" is ``{ src, record, index }``: ``src`` a data URL when the bytes are
+// here, else '' and ``record`` + ``index`` say where to fetch it.
+
+// Only these are drawn from inline bytes — never SVG or anything a browser could
+// run. Pinned equal to the server's list (transcript_images.IMAGE_MEDIA_TYPES).
+export const PROMPT_IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+function dataUrlOf(mediaType, data) {
+  const type = String(mediaType || '').trim().toLowerCase();
+  if (!PROMPT_IMAGE_TYPES.includes(type) || typeof data !== 'string' || !data) { return ''; }
+  return `data:${type};base64,${data}`;
+}
+
+// A transcript / stream ``user`` record's images.
+export function promptImageRefs(raw) {
+  const content = Array.isArray(raw?.message?.content) ? raw.message.content : [];
+  const record = typeof raw?.uuid === 'string' ? raw.uuid : '';
+  return content
+    .filter((block) => block && block.type === 'image')
+    .map((block, index) => {
+      const source = block.source || {};
+      const inline = source.type === 'base64' ? source.data : '';
+      return { src: dataUrlOf(source.media_type, inline), record, index };
+    });
+}
+
+// The images the operator just sent (``{ media_type, data }``, the composer's).
+export function localImageRefs(images) {
+  return (Array.isArray(images) ? images : []).map((image, index) => (
+    { src: dataUrlOf(image?.media_type, image?.data), record: '', index }
+  ));
+}
+
+// The refs that can be drawn: bytes here, or a record to fetch them by (only
+// with a task to ask). None drawable → the prompt says "(2 images attached)"
+// as it always did.
+export function drawablePromptImages(refs, { hasTask = false } = {}) {
+  return (Array.isArray(refs) ? refs : []).filter((ref) => ref && (ref.src || (hasTask && ref.record)));
+}

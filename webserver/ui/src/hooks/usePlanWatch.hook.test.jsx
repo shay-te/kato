@@ -24,9 +24,12 @@ describe('usePlanWatch', () => {
       fetchSessionPlan.mockResolvedValue(
         { exists: true, content: '# Plan', mtime: 10 });
       const { result } = renderHook(() => usePlanWatch('T1', () => {}));
+      // Not read yet: the plan tab draws nothing rather than "No plan yet".
+      expect(result.current.loaded).toBe(false);
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(result.current.content).toBe('# Plan');
       expect(result.current.available).toBe(true);
+      expect(result.current.loaded).toBe(true);
     } finally {
       vi.useRealTimers();
     }

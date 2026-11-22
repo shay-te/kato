@@ -45,7 +45,6 @@ import {
   writeUltracode,
 } from '../utils/composerDraft.js';
 import { readUltracodeByDefault } from '../utils/ultracodeDefaultPref.js';
-import { useEscapeKey } from '../hooks/useEscapeKey.js';
 import {
   readImageDraft,
   writeImageDraft,
@@ -53,7 +52,7 @@ import {
 } from '../utils/composerImageDraft.js';
 import { fetchDraft, saveDraft, uploadAttachment } from '../api.js';
 import ComposerActionsMenu from './ComposerActionsMenu.jsx';
-import ModalShell from './ModalShell.jsx';
+import ImagePreviewModal from './ImagePreviewModal.jsx';
 import ComposerModeMenu from './ComposerModeMenu.jsx';
 import ContextMeter from './ContextMeter.jsx';
 import ChatCostDot from './ChatCostDot.jsx';
@@ -747,7 +746,6 @@ const MessageForm = forwardRef(function MessageForm({
     ? null
     : (attachments[previewIndex] || null);
   const closePreview = useCallback(() => setPreviewIndex(null), []);
-  useEscapeKey(closePreview, previewAttachment != null);
 
   return (
     <form
@@ -888,18 +886,11 @@ const MessageForm = forwardRef(function MessageForm({
         </div>
       </div>
       {previewAttachment && (
-        <ModalShell
-          ariaLabel="Image preview"
+        <ImagePreviewModal
+          src={previewAttachment.previewUrl}
           title="Attachment preview"
-          extraClass="image-preview-modal"
           onClose={closePreview}
-        >
-          <img
-            className="image-preview-full"
-            src={previewAttachment.previewUrl}
-            alt="Attachment preview"
-          />
-        </ModalShell>
+        />
       )}
     </form>
   );

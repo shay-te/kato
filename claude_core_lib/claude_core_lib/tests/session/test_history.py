@@ -376,6 +376,43 @@ class LoadHistoryEventsTests(unittest.TestCase):
         types = [event['type'] for event in events]
         self.assertEqual(types, ['assistant'])
 
+    def test_a_pasted_image_prompt_is_kept_and_the_cli_s_note_about_it_is_not(self) -> None:
+        # What the CLI writes for a message that is only two pasted images
+        # (seen on a real chat): the prompt itself, images and no text, then
+        # an ``isMeta`` record noting where it cached each one. The prompt was
+        # dropped for having no text, and the note was drawn as "You asked
+        # [Image: source: /private/tmp/…]".
+        path = self.projects_root / 'enc-x' / 'sess-images.jsonl'
+        path.parent.mkdir(parents=True)
+        image = {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': 'AAAA'}}
+        _write_jsonl(path, [
+            {'type': 'user', 'uuid': 'prompt-1', 'message': {'role': 'user', 'content': [image, image]}},
+            {'type': 'user', 'uuid': 'note-1', 'isMeta': True, 'message': {'role': 'user', 'content': [
+                {'type': 'text', 'text': '[Image: source: /private/tmp/cache/a.png]'},
+                {'type': 'text', 'text': '[Image: source: /private/tmp/cache/b.png]'},
+            ]}},
+            {'type': 'user', 'uuid': 'skill-1', 'isMeta': True, 'message': {'role': 'user', 'content': [
+                {'type': 'text', 'text': 'Base directory for this skill: /x'},
+            ]}},
+            {'type': 'assistant', 'uuid': 'reply-1', 'message': {'content': [{'type': 'text', 'text': 'I see them'}]}},
+        ])
+
+        events = load_history_events('sess-images', projects_root=self.projects_root)
+
+        self.assertEqual([event['uuid'] for event in events], ['prompt-1', 'reply-1'])
+
+    def test_only_a_literal_true_ismeta_hides_a_prompt(self) -> None:
+        path = self.projects_root / 'enc-x' / 'sess-meta.jsonl'
+        path.parent.mkdir(parents=True)
+        _write_jsonl(path, [
+            {'type': 'user', 'uuid': 'typed', 'isMeta': False, 'message': {'content': 'hello'}},
+            {'type': 'user', 'uuid': 'odd', 'isMeta': 'yes', 'message': {'content': 'still mine'}},
+        ])
+
+        events = load_history_events('sess-meta', projects_root=self.projects_root)
+
+        self.assertEqual([event['uuid'] for event in events], ['typed', 'odd'])
+
     def test_skips_unparseable_lines(self) -> None:
         path = self.projects_root / 'enc-x' / 'sess-bad.jsonl'
         path.parent.mkdir(parents=True)

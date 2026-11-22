@@ -88,7 +88,6 @@ const OWN_BOX = {
   'files-tab-repo-commits-btn': '16px',
   'files-tab-filter-clear': '16px',
   'orchestrator-feed-close': '26px',
-  'plan-pane-close': '26px',
   'session-action': '28px',
   'files-tab-icon-btn': '28px',
   'adopt-session-close': '28px',

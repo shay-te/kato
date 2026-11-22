@@ -11,6 +11,8 @@
 // A separate axis from the agent's own status (utils/agentStatus.js): nothing
 // here says the agent is "working" — it says where the LOOP is.
 
+import { formatRelativeTime } from '../../utils/relativeTime.js';
+
 export const REVIEW_LOOP_STATUS = Object.freeze({
   RUNNING: 'running',
   CLEAN: 'clean',
@@ -408,6 +410,61 @@ export function reviewLoopSentence(loop, nowSeconds) {
   const after = loop.round ? ` after ${loop.round} round${loop.round === 1 ? '' : 's'}` : '';
   const reason = loop.reason ? ` — ${loop.reason}` : '';
   return `The review loop ${outcome.sentence}${after}${reason}`;
+}
+
+// The checks a loop ran with, short — the hover card's "Checks" row.
+const STAGE_SHORT = [
+  ['self_check', 'self-check first'],
+  ['verify_tests', 'tests before each review'],
+  ['confirm_clean', 'clean-room check'],
+  ['extra_sweep', 'extra sweep'],
+];
+
+// The hover card's dot, in the colours the tasks menu's card already draws.
+const CARD_DOT = { running: 'reviewing', good: 'done', warn: 'attention', bad: 'error' };
+
+// The header chip's hover card: the run going on now, or how the last one went
+// — rounds, what its last review found, when it ended and how long it took,
+// the model, the checks. A model for the shared hover card (TabTooltip), the
+// one a task's row uses. ``modelName``: the reviewer's model, named ('' = not
+// known yet, row left out). null when the task has never had a loop.
+export function reviewLoopCard(loop, nowSeconds, { modelName = '' } = {}) {
+  const chip = reviewLoopChip(loop, nowSeconds);
+  if (!chip) { return null; }
+  const rows = [{ label: chip.running ? 'Round' : 'Rounds', value: `${loop.round || 1} of ${loop.max_rounds}` }];
+  if (chip.running) {
+    const where = phaseWords(loop, PHASE_LONG, TESTS_PHASE_LONG) || 'starting';
+    const waiting = loop.waiting_for ? ` (${loop.waiting_for})` : '';
+    rows.push({ label: 'Now', value: `${where}${waiting}` });
+  }
+  if (loop.counts) {
+    rows.push({
+      label: 'Last review', value: countsText(loop.counts),
+      tone: blockingCount(loop.counts) ? 'warn' : '',
+    });
+  }
+  const started = Number(loop.started_at || 0);
+  const finished = Number(loop.finished_at || 0);
+  if (chip.running && started) {
+    rows.push({ label: 'Running for', value: formatElapsed(nowSeconds - started) });
+  }
+  if (!chip.running && finished) {
+    rows.push({ label: 'Ended', value: formatRelativeTime(nowSeconds - finished) });
+    const took = span(started, finished);
+    if (took) { rows.push({ label: 'Took', value: took }); }
+  }
+  if (modelName) { rows.push({ label: 'Reviewed by', value: modelName }); }
+  const checks = STAGE_SHORT.filter(([key]) => loop[key]).map(([, words]) => words);
+  if (checks.length) { rows.push({ label: 'Checks', value: checks.join(' · ') }); }
+  const resumes = Number(loop.resumes || 0);
+  if (resumes) { rows.push({ label: 'Resumed', value: resumes === 1 ? 'once' : `${resumes} times` }); }
+  if (!chip.running && loop.resume) { rows.push({ label: 'Resume', value: `picks up: ${loop.resume}` }); }
+  return {
+    title: `Review loop — ${chip.running ? 'running' : chip.text}`,
+    statusKey: CARD_DOT[chip.tone] || '',
+    summary: `${reviewLoopSentence(loop, nowSeconds)}. Click to see every round.`,
+    rows,
+  };
 }
 
 // Why a finished loop ended, and how to colour it. It needs a line of its own:

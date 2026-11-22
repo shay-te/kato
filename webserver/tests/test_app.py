@@ -952,6 +952,20 @@ class WebserverAppTests(unittest.TestCase):
         self.assertEqual(blocks[1]['source']['media_type'], 'image/png')
         self.assertEqual(blocks[0]['text'], 'look at this')
 
+    def test_an_image_record_keeps_the_uuid_its_thumbnail_is_fetched_by(self):
+        # The bytes go, so a prompt's thumbnail asks for its image by the
+        # record's uuid and its place among the images (chat_image_routes).
+        # Trimming the uuid would leave every replayed image undrawable.
+        from kato_webserver.app import _history_raw_for_chat
+        raw = {'type': 'user', 'uuid': 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b', 'message': {'content': [
+            {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': 'x' * 500}},
+        ]}}
+
+        trimmed = _history_raw_for_chat(raw)
+
+        self.assertEqual(trimmed['uuid'], 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b')
+        self.assertNotIn('data', trimmed['message']['content'][0]['source'])
+
     def test_a_thinking_block_keeps_its_place_but_loses_its_signature(self):
         blocks = self._blocks([
             {'type': 'thinking', 'thinking': 'y' * 500, 'signature': 'z' * 1500},

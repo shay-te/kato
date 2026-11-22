@@ -16,7 +16,7 @@ import { usePolling } from './usePolling.js';
 // ``mtime`` every time. Those edits refresh the content (an open pane shows
 // the new ticks) but never open the pane — only a NEW plan from kato does.
 //
-// Returns ``{ content, available }`` for the centre pane + a manual
+// Returns ``{ content, available, loaded }`` for the plan tab + a manual
 // "View plan" affordance. ``onFreshPlan`` is read through a ref so an
 // inline callback never restarts the poll.
 const PLAN_POLL_MS = 5_000;
@@ -76,5 +76,9 @@ export function usePlanWatch(taskId, onFreshPlan) {
   return {
     content: matches ? plan.content : '',
     available: matches && plan.exists,
+    // Read at least once for this task. Until then the plan tab shows nothing
+    // rather than "No plan yet" — a reload restores the tab before its plan
+    // comes back.
+    loaded: matches,
   };
 }

@@ -25,6 +25,8 @@ import { refusedToolsText, resultFailureText } from '../utils/resultFailure.js';
 import { anchoredScrollTop, isNearTop, isPinnedToBottom, revealInView, scrollElementToTop, scrollToBottom } from '../utils/scrollUtils.js';
 import { cx } from '../utils/cx.js';
 import { countNoun, withImageCountSuffix } from '../utils/pluralize.js';
+import { drawablePromptImages, localImageRefs, promptImageRefs } from '../utils/promptImages.js';
+import PromptImages from './PromptImages.jsx';
 import { messageContentText } from '../utils/messageContent.js';
 import { isLocalCommandScaffolding } from '../utils/localCommandEnvelope.js';
 import {
@@ -41,6 +43,9 @@ import {
 // StickyPrompt to tint its jump icon — context avoids threading the map
 // through bubblesFor → serverBubblesFor → userBubbles for one consumer.
 const CommentStatusContext = createContext(null);
+// The task this transcript belongs to: a prompt's thumbnails fetch their image
+// from it (the replay drops the bytes). Same reason as above for a context.
+const ChatTaskContext = createContext('');
 
 export default function EventLog({
   entries,
@@ -419,6 +424,7 @@ export default function EventLog({
     // Bubble: they are built by plain helper functions several calls deep.
     <AgentNameProvider name={agentLabel}>
     <CommentStatusContext.Provider value={commentStatusMap}>
+    <ChatTaskContext.Provider value={taskId || ''}>
       <div id="event-log" ref={containerRef}>
         {bannerBubble}
         {olderIndicator}
@@ -452,6 +458,7 @@ export default function EventLog({
           </button>
         )}
       </div>
+    </ChatTaskContext.Provider>
     </CommentStatusContext.Provider>
     </AgentNameProvider>
   );
@@ -534,7 +541,15 @@ function bubblesFor(
     // new event and dropped StickyPrompt expanded state).
     const key = localKey('local', display);
     if ((entry.kind || BUBBLE_KIND.SYSTEM) === BUBBLE_KIND.USER) {
-      return [<StickyPrompt key={key} text={display} epoch={entry.receivedAtEpoch} />];
+      return [
+        <StickyPrompt
+          key={key}
+          text={text}
+          images={localImageRefs(entry.images)}
+          imageCount={count}
+          epoch={entry.receivedAtEpoch}
+        />,
+      ];
     }
     return [
       <Bubble key={key} kind={entry.kind || BUBBLE_KIND.SYSTEM} tone={entry.tone}>
@@ -905,11 +920,12 @@ function userBubbles(raw, index, onOpenFile, epoch = 0) {
   // inline so the operator can confirm their attachment landed.
   const imageCount = content.filter((b) => b && b.type === 'image').length;
   if (!text && imageCount === 0) { return []; }
-  const display = withImageCountSuffix(text, imageCount);
   return [
     <StickyPrompt
       key={keyOf(raw, index, 'user')}
-      text={display}
+      text={text}
+      images={promptImageRefs(raw)}
+      imageCount={imageCount}
       onOpenFile={onOpenFile}
       epoch={epoch}
     />,
@@ -960,11 +976,16 @@ function formatPromptTime(epoch) {
   return `${day}, ${time}`;
 }
 
-function StickyPrompt({ text, onOpenFile, epoch = 0 }) {
+// ``images`` (refs, utils/promptImages.js) are drawn as thumbnails under the
+// text; only when none can be drawn does the text say "(2 images attached)",
+// as it always did. ``imageCount`` is every image the prompt carried.
+function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, epoch = 0 }) {
   const [expanded, toggle] = useExpandable();
   const promptTime = formatPromptTime(epoch);
   const commentStatusMap = useContext(CommentStatusContext);
-  const promptText = String(text || '');
+  const taskId = useContext(ChatTaskContext);
+  const drawable = drawablePromptImages(images, { hasTask: !!taskId });
+  const promptText = drawable.length ? String(text || '') : withImageCountSuffix(String(text || ''), imageCount);
   // A comment-run prompt (kato addressing an operator diff comment) gets
   // a jump-to-comment icon top-right: clicking opens that file's diff and
   // scrolls to the comment thread, and the icon is tinted by that
@@ -1113,9 +1134,14 @@ function StickyPrompt({ text, onOpenFile, epoch = 0 }) {
             <span className="chat-sticky-prompt-time">{promptTime}</span>
           )}
         </span>
-        <span className={textWrapClass}>
-          <span className="chat-sticky-prompt-text">{promptText}</span>
-          {expandButton}
+        <span className="chat-sticky-prompt-body">
+          {promptText && (
+            <span className={textWrapClass}>
+              <span className="chat-sticky-prompt-text">{promptText}</span>
+              {expandButton}
+            </span>
+          )}
+          {drawable.length > 0 && <PromptImages images={drawable} taskId={taskId} />}
         </span>
       </div>
     </StickyHeader>

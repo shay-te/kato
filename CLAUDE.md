@@ -710,10 +710,14 @@ close after `HOVER_EXPAND_CLOSE_GRACE_MS`) and ONE hook for a panel built on it,
 (enter / leave, Escape and a press outside through `useDismissOnOutsidePointerOrEscape`, collapse when switched off).
 The tasks menu (`taskMenuHover`, plus its pin) and the files rail beside a maximized pane (`stores/filesRailStore.js`)
 both use only that — never a second timer pair or a second dismiss listener.
+**EVERYTHING the centre shows is a TAB in the centre strip — GLOBAL rule (operator, 2026-11-22: "everything you show in
+the center content should be only as tab").** Files, diffs, the agent's plan (`planTab` → "UNA-1 Plan"), the plan board,
+the task definition, review loops, the activity, New task. A new centre view is a `TAB_VIEW` + an open-request builder in
+`utils/fileTabs.js` (rendered as App's `filePane`) or an App-level strip tab like the loops — never a state that covers the
+column and hides the strip. The plan was the last such overlay (`centerOverlay`, removed); do not bring one back.
 **One pane maximized at a time — ONE preference, `utils/maximizedPanePref.js`** (`'' | 'chat' | 'center'`, the old
 `kato.chatMaximized.v1` key, an old `{chatMaximized: true}` reads as the chat) and ONE toggle, `MaximizePaneButton` (the
-chat header, the centre's tab strip — `.file-tab-bar`, kept while maximized even with no tab — and the plan view, which
-takes the centre without the strip). Whichever pane is maximized, the other big column goes to zero (mounted) and the
+chat header and the centre's tab strip — `.file-tab-bar`, kept while maximized even with no tab). Whichever pane is maximized, the other big column goes to zero (mounted) and the
 files tree stays a `$FILES-RAIL-WIDTH` rail with a vertical "Files" that expands OVER the maximized pane while hovered
 (`.is-rail-open`; Escape / a press outside close it), its tree kept at its own width so nothing reflows. ONE answer for
 "is the tree a rail": `filesRailShown(pane)` → Layout's `has-files-rail` (every rail rule hangs off it) and RightPane's
@@ -901,8 +905,12 @@ per-call to `investigate(timeout_seconds=)` — NOT the transport's 1800s implem
 which a big multi-repo task's review (slower on Windows) overruns, failing the whole loop. UI:
 `webserver/ui/src/components/reviewLoop/` —
 a loop button in the task toolbar (opens the view; nothing starts from it; a dot while a loop runs or
-finished unseen; it also raises the "finished" toast) + a done-or-not mark on the task's row in the tasks
-menu + "where is it now" chip beside the header title,
+finished unseen; its glyph keeps the last outcome's colour; it also raises the "finished" toast) + a
+done-or-not mark on the task's row in the tasks menu + "where is it now" chip beside the header title,
+which KEEPS the last loop's outcome, seen or not ("seen" only clears the button's dot — the chip used to
+vanish once its view was opened, so one task showed "clean" and the next nothing), and hovered shows the
+last run in the shared hover card (`reviewLoopCard` → `TabTooltip`: rounds, last review's counts, ended,
+took, model, checks, resumes),
 centre-pane view with the round picker (remembered in `kato.reviewLoopRounds.v1`),
 transcript label.
 
@@ -1418,6 +1426,24 @@ over the draft. **The chat composer saves any other file too:** an image the mod
 that turns out binary — goes through `uploadAttachment` into `attachments/` and is named in the message
 (`formatSavedFile`). It used to be refused ("Only PNG… supported").
 
+**Every TEXT message written to the Claude CLI is in the chat's own event log** (`StreamingClaudeSession._record_sent_message`,
+report: "make sure to include always the first default prompt"). The CLI never echoes what it is sent, so the task's first
+prompt (written at spawn) and every prompt kato sends by itself reached the live chat only through a reconnect's transcript
+replay — and a tab opened before the session id was known never showed it. The per-turn transports already did this
+(`_record_user_message`). The browser pairs this copy with its own echo and the transcript's by TEXT
+(`crossSourceIdentity`, per occurrence), pinned in `useSessionStreamPromptDedupe.test.js`. Messages with images are NOT
+recorded: images-only has no text to pair (it would show twice), and a copy of text+images would win a reload's merge
+without the transcript `uuid` its thumbnails load by.
+**A prompt's images are thumbnails that open full size** (report: "allow me to see small preview of the images, click
+to make them larger"; it said "(2 images attached)"). The replay drops every image's bytes (most of a long chat's size), so a
+thumbnail is fetched on its own, lazily: `GET /api/sessions/<task>/chat-image?record=<uuid>&index=<n>` (`chat_image_routes.py`
+→ `claude_core_lib/helpers/transcript_images.py`, PNG/JPEG/GIF/WebP only, `nosniff`, immutable) over every Claude transcript
+the task owns (`task_transcripts.claude_transcripts`, ONE answer shared with the usage dialog). The just-sent prompt draws
+from its own bytes (`images` on the local entry, memory only). UI: `utils/promptImages.js` (refs) → `PromptImages` → the
+ONE `ImagePreviewModal` (the composer's too; portalled — the sticky prompt's backdrop-filter would hold a fixed scrim).
+The history reader (`session/history.py` `_coerce_event`) now keeps a prompt that is ONLY images (it vanished on a reload)
+and hides `isMeta` user records — the CLI's own notes ("[Image: source: <cache path>]", skill base dirs, local-command
+caveats), which drew as "You asked". Proven in Chromium on a real transcript.
 **A chat needs git, not a pull request API.** Preparing a chat's repositories (`WaitPlanningService._prepare_repositories`,
 so wait-planning and every local task) passes `pull_requests_required=False`. It used to require a known host and a
 token, so a repository on any other host got no branch at all: the clone sat on `master` and the agent worked there.

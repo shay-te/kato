@@ -522,9 +522,9 @@ export default function SessionDetail({
   // Actually deliver a message to Claude now. Optimistic local USER
   // bubble + POST + result handling. The server echoes the user
   // event back shortly after; dedupe (MessageFilter.dedupeUserEchoes)
-  // collapses the local + server pair. Image attachments surface via
-  // ``imageCount`` so the renderer can suffix "(N attached)" without
-  // polluting the dedupe key.
+  // collapses the local + server pair. Image attachments ride as ``images``
+  // (thumbnails) and ``imageCount`` (the "(N attached)" fallback), neither in
+  // the dedupe key.
   //
   // ``fromKato`` marks a prompt kato composed itself rather than one the
   // operator typed. It is still delivered as a user turn — the agent needs a
@@ -542,6 +542,10 @@ export default function SessionDetail({
       // come back rendered as the operator's own message.
       echoText: text,
       imageCount: images.length,
+      // Drawn as thumbnails under the prompt (the CLI does not echo the
+      // message back; after a reload the transcript's copy is drawn instead).
+      // Memory only: the stream cache is never written to browser storage.
+      images: fromKato ? [] : images,
     });
     // Sampled BEFORE ``markTurnBusy`` flips it — afterwards every send looks
     // mid-turn, including the idle one that just started the turn.

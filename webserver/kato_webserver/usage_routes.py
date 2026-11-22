@@ -42,9 +42,9 @@ from claude_core_lib.claude_core_lib.helpers.transcript_usage import (
     add_usage,
     empty_usage,
 )
-from claude_core_lib.claude_core_lib.session.history import find_session_file
 from kato_core_lib.helpers.model_label_utils import model_display_label
 from kato_core_lib.helpers.usage_history_store import deleted_task_usage, record_deleted_task_usage
+from kato_webserver.task_transcripts import claude_transcripts
 
 _CLAUDE = AgentBackend.CLAUDE.value
 
@@ -147,7 +147,7 @@ def _task_entry(workspace, record, reader: TranscriptUsageReader, claimed: set[s
     # A transcript belongs to ONE task. The same file reachable from two
     # (an adopted chat, ids that differ only in case) would be counted in
     # both and inflate the grand total.
-    paths = [path for path in _claude_transcripts(record, workspace) if path not in claimed]
+    paths = [path for path in claude_transcripts(record, workspace) if path not in claimed]
     if not paths:
         return None
     claimed.update(paths)
@@ -219,36 +219,6 @@ def _label_models(usage: dict) -> None:
     """
     for model, slot in usage['models'].items():
         slot['label'] = model_display_label(model) or 'unknown'
-
-
-def _claude_transcripts(record, workspace) -> list[str]:
-    """Every distinct Claude transcript file this task owns, oldest chat first."""
-    ids: list[str] = []
-    if record is not None:
-        ids.extend(_claude_session_ids(record))
-    # The workspace metadata keeps the id of the chat it last ran, which a
-    # session record can lack (a task adopted, or a record lost in a restart).
-    if workspace is not None:
-        ids.append(str(getattr(workspace, 'agent_session_id', '') or ''))
-    paths: list[str] = []
-    for session_id in ids:
-        found = find_session_file(session_id) if session_id else None
-        if found is not None and str(found) not in paths:
-            paths.append(str(found))
-    return paths
-
-
-def _claude_session_ids(record) -> list[str]:
-    """Claude's chat ids on ``record``: earlier ones first, the current last."""
-    chat = _claude_chat(record)
-    return [*chat['previous_session_ids'], chat['agent_session_id']]
-
-
-def _claude_chat(record) -> dict:
-    # A record written before backends were tracked has an EMPTY backend and
-    # its top-level chat is Claude's; ``parked_chat`` only knows that for ''.
-    active = str(getattr(record, 'agent_backend', '') or '').strip().lower()
-    return parked_chat(record, '' if active in ('', _CLAUDE) else _CLAUDE)
 
 
 def _other_backends(record) -> list[str]:

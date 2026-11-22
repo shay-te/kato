@@ -20,6 +20,8 @@ import { placeHoverCard } from '../utils/hoverCardPlacement.js';
 // for a tab along the top (a review loop's tab in the centre strip) — under
 // it, flipped above when there is no room. ``model.caption`` (optional) is a
 // line above the header saying how the trigger relates to the task.
+// ``model.title`` (optional) heads a card that is not a task's (the review
+// loop chip's); a task's card is headed by its id.
 
 export default function TabTooltip({ anchorRect, model, placement = 'beside' }) {
   const cardRef = useRef(null);
@@ -48,7 +50,7 @@ export default function TabTooltip({ anchorRect, model, placement = 'beside' }) 
       {model.caption && <p className="tab-tooltip-caption">{model.caption}</p>}
       <header className="tab-tooltip-head">
         <span className={`tab-tooltip-dot status-${model.statusKey}`} />
-        <strong className="tab-tooltip-id">{model.taskId}</strong>
+        <strong className="tab-tooltip-id">{model.title || model.taskId}</strong>
         {model.agentBadge && (
           <span className={`tab-tooltip-badge is-${model.agentBadge.kind}`}>
             {model.agentBadge.label}

@@ -359,14 +359,18 @@ function FileTabMenu({
   );
 }
 
+const VIEW_TAB_ICON = Object.freeze({
+  [TAB_VIEW.PLAN_QUEUE]: 'board', [TAB_VIEW.TASK]: 'notes', [TAB_VIEW.PLAN]: 'plan',
+});
+
 function FileTab({
   tab, active, onSelect, onClose, onToggleView, onToggleMarkdownView,
   onContextMenu, dragging, dropTarget, canDrop,
   onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop,
 }) {
   const name = basenameOf(tab.relativePath || tab.absolutePath) || tab.relativePath;
-  // The plan board is a view of the task, not a file: its own glyph, and no
-  // diff / preview switch (there is nothing to switch to).
+  // A view of the task (plan board, definition, plan) is not a file: its own
+  // glyph, and no diff / preview switch (there is nothing to switch to).
   const viewTab = isViewTab(tab);
   let title = tab.repoId ? `${tab.repoId}/${tab.relativePath}` : tab.relativePath;
   if (viewTab) { title = tab.relativePath; }
@@ -375,7 +379,7 @@ function FileTab({
   // glyph the tree uses); a plain-file tab just shows a file.
   let tabIcon = <Icon name="file" />;
   if (isDiff) { tabIcon = <DiffKindIcon kind={tab.kind} />; }
-  if (viewTab) { tabIcon = <Icon name={tab.view === TAB_VIEW.TASK ? 'notes' : 'board'} />; }
+  if (viewTab) { tabIcon = <Icon name={VIEW_TAB_ICON[tab.view] || 'notes'} />; }
 
   function handleSelect() {
     onSelect(tab.key);

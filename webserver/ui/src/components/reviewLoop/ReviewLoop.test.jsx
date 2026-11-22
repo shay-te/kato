@@ -795,6 +795,19 @@ describe('ReviewLoopButton / chip / tab badge — the indicators', () => {
     requests.unsubscribe();
   });
 
+  test('the button remembers how the last loop ended, once it has been seen too', () => {
+    const clean = summary({ status: 'clean', phase: 'done' });
+    const { container, rerender } = render(<ReviewLoopButton session={session(clean)} />);
+    const button = () => screen.getByRole('button', { name: 'Review loop' });
+    expect(button()).toHaveAttribute('data-review-loop', 'good');
+    expect(container.querySelector('.review-loop-dot.is-good')).toBeInTheDocument();   // not seen yet
+    markReviewLoopSeen(LOOP_ID);
+    rerender(<ReviewLoopButton session={session({ ...clean })} />);
+    expect(container.querySelector('.review-loop-dot')).toBeNull();                    // the dot goes…
+    expect(button()).toHaveAttribute('data-review-loop', 'good');                      // …the outcome stays
+    expect(button()).toHaveAttribute('data-tooltip', expect.stringMatching(/finished clean/));
+  });
+
   test('the placeholder button is inert', () => {
     render(<ReviewLoopButton disabled />);
     expect(screen.getByRole('button', { name: 'Review loop' })).toBeDisabled();
@@ -805,13 +818,50 @@ describe('ReviewLoopButton / chip / tab badge — the indicators', () => {
     expect(screen.getByText(/^2\/5 · fixing · \d+s$/)).toBeInTheDocument();
   });
 
-  test('a finished loop\'s outcome shows until it has been seen', () => {
-    const finished = summary({ status: 'stuck', phase: 'done' });
+  test('a finished loop\'s outcome stays on the chip, seen or not', () => {
+    // It used to go once the view was opened: one task showed "clean", the
+    // next nothing. Not-looked-at-yet is the button's dot, not the chip.
+    const finished = summary({ status: 'clean', phase: 'done', finished_at: NOW - 120 });
     const { rerender, container } = render(<ReviewLoopChip loop={finished} taskId="UNA-1" />);
-    expect(screen.getByText('stuck')).toBeInTheDocument();
+    expect(screen.getByText('clean')).toBeInTheDocument();
     markReviewLoopSeen(LOOP_ID);
     rerender(<ReviewLoopChip loop={{ ...finished }} taskId="UNA-1" />);
-    expect(container.querySelector('.review-loop-chip')).not.toBeInTheDocument();
+    expect(container.querySelector('.review-loop-chip.is-good')).toBeInTheDocument();
+    expect(screen.getByText('clean')).toBeInTheDocument();
+  });
+
+  test('hovering the chip shows the last run in the hover card, and opening it closes the card', async () => {
+    const requests = openRequests();
+    const finished = summary({
+      status: 'clean', phase: 'done', round: 2, max_rounds: 5, started_at: NOW - 900, finished_at: NOW - 300,
+      counts: { BLOCKER: 0, MAJOR: 0, MINOR: 1, NIT: 2 }, model: '', verify_tests: true, extra_sweep: true,
+    });
+    render(<ReviewLoopChip loop={finished} taskId="UNA-1" />);
+    const chip = screen.getByRole('button', { name: /^Review loop: clean/ });
+    expect(chip).not.toHaveAttribute('data-tooltip');   // the card, not a second tooltip over it
+    fireEvent.mouseEnter(chip);
+    const card = await waitFor(() => {
+      const found = document.querySelector('.tab-tooltip');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    const row = (label) => [...card.querySelectorAll('.tab-tooltip-row')]
+      .find((item) => item.querySelector('dt').textContent === label)?.querySelector('dd').textContent;
+    expect(card.querySelector('.tab-tooltip-id').textContent).toBe('Review loop — clean');
+    expect(card.querySelector('.tab-tooltip-dot')).toHaveClass('status-done');
+    expect(card.textContent).toContain('The review loop finished clean after 2 rounds');
+    expect(row('Rounds')).toBe('2 of 5');
+    expect(row('Last review')).toBe('1 minor · 2 nit');
+    expect(row('Ended')).toBe('5m ago');
+    expect(row('Took')).toBe('10m 0s');
+    expect(row('Checks')).toBe('tests before each review · extra sweep');
+    // '' = the reviewer's default, named as itself once the models are read.
+    await waitFor(() => expect(row('Reviewed by')).toBe('Opus 5.5 (1M context)'));
+    fireEvent.click(chip);
+    expect(document.querySelector('.tab-tooltip')).toBeNull();
+    expect(requests.seen().map((r) => r.taskId)).toEqual(['UNA-1']);
+    fireEvent.mouseLeave(chip);
+    requests.unsubscribe();
   });
 
   test('the tab badge says done or not: running, then the outcome, even once seen', () => {

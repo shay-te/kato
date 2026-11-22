@@ -20,8 +20,11 @@ const css = readFileSync(
   'utf8',
 );
 
+// The selector may lead a rule it shares with others (a selector list): the
+// chat prompt's thumbnails share the tile's look.
 function ruleBody(selector) {
-  const start = css.indexOf(`\n${selector} {`);
+  let start = css.indexOf(`\n${selector} {`);
+  if (start === -1) { start = css.indexOf(`\n${selector},\n`); }
   assert.notEqual(start, -1, `no rule for ${selector}`);
   return css.slice(start, css.indexOf('}', start));
 }
@@ -55,5 +58,22 @@ test('the thumbnail advertises that it opens', () => {
 test('the full preview scales down instead of overflowing the modal', () => {
   const body = ruleBody('.image-preview-full');
   assert.match(body, /max-width:\s*100%;/);
-  assert.match(body, /max-height:\s*\d+vh;/);
+  // Bounded by the window (less the modal's header), whatever the unit math.
+  assert.match(body, /max-height:\s*(\d+vh|calc\(\d+vh - \d+px\));/);
+});
+
+
+test('a chat prompt\'s thumbnails show the whole image too, and open larger', () => {
+  // "allow me to see small preview of the images and click to make them larger"
+  assert.match(ruleBody('.chat-prompt-image img'), /object-fit:\s*contain;/);
+  assert.match(css, /\n\.chat-prompt-image \{[^}]*cursor:\s*zoom-in;/);
+  // Above the collapsed prompt's fade, so never dimmed by it.
+  assert.match(ruleBody('.chat-prompt-images'), /z-index:\s*1;/);
+});
+
+test('the full-size view really is big: the shared 720px modal box does not win', () => {
+  // ``.image-preview-modal`` alone lost to the later ``.adopt-session-modal``
+  // rule (same specificity), so "full size" was 718px wide on any screen.
+  assert.match(ruleBody('.adopt-session-modal.image-preview-modal'), /width:\s*min\(1600px, 94vw\);/);
+  assert.match(ruleBody('.image-preview-full'), /object-fit:\s*contain;/);
 });

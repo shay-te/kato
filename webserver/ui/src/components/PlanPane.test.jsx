@@ -1,7 +1,7 @@
 // Tests for PlanPane — the centre-pane view that renders the agent's
 // captured plan.md as markdown for review.
 
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import PlanPane from './PlanPane.jsx';
@@ -35,19 +35,13 @@ describe('PlanPane', () => {
 });
 
 
-test('the plan can be dismissed like every other centre-pane body', () => {
-  // It was the one view that took the centre column and would not give it
-  // back: a file tab has its ✕, the orchestrator feed has one, and the plan
-  // opens ITSELF when the agent writes a new one.
-  const onClose = vi.fn();
-  render(<PlanPane content="# hi" onClose={onClose} />);
-  fireEvent.click(screen.getByRole('button', { name: /close plan/i }));
-  expect(onClose).toHaveBeenCalled();
-});
-
-test('no close button when the host offers no handler', () => {
-  render(<PlanPane content="# hi" />);
+test('a tab now: no close or maximize of its own — the strip has both', () => {
+  // It used to cover the centre column, strip and all, so it carried a ✕ and
+  // a maximize toggle ("show plan as normal tab").
+  render(<PlanPane content="# hi" taskId="UNA-1" />);
   expect(screen.queryByRole('button', { name: /close plan/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: /maximize file view|restore panes/i })).toBeNull();
+  expect(screen.getByRole('region', { name: 'Plan of UNA-1' })).toBeInTheDocument();
 });
 
 test('a plan can be split into a queue of small tasks from here', () => {
@@ -66,10 +60,9 @@ test('nothing to split without a plan, or without the task it belongs to', () =>
   expect(screen.queryByRole('button', { name: /split plan/i })).toBeNull();
 });
 
-
-describe('PlanPane — the centre\'s maximize toggle', () => {
-  test('the plan takes the centre without the tab strip, so its toggle is here too', () => {
-    render(<PlanPane content="# Plan" onClose={() => {}} taskId="T1" />);
-    expect(screen.getByRole('button', { name: /maximize file view|restore panes/i })).toBeInTheDocument();
-  });
+test('a tab restored by a reload shows nothing until its plan is read — no "No plan yet" flash', () => {
+  const { rerender } = render(<PlanPane content="" loaded={false} taskId="UNA-1" />);
+  expect(screen.queryByText('No plan yet.')).toBeNull();
+  rerender(<PlanPane content="# Steps" loaded taskId="UNA-1" />);
+  expect(screen.getByRole('heading', { name: 'Steps' })).toBeInTheDocument();
 });

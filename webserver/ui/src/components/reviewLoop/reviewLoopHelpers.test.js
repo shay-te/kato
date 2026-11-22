@@ -17,6 +17,7 @@ import {
   isOffTaskFinding,
   isReviewLoopRunning,
   latestTestRun,
+  reviewLoopCard,
   reviewLoopChip,
   recheckText,
   reviewLoopResumeTooltip,
@@ -667,4 +668,39 @@ test('closing loop tabs: the shown one moves to the tab that slid into its slot,
   assert.deepEqual(closeReviewLoopTabs(['A', 'B', 'C'], 'B', ['B', 'C']), { tabs: ['A'], active: 'A' });
   // Nothing on show stays nothing; a set works as well as a list.
   assert.deepEqual(closeReviewLoopTabs(['A', 'B'], '', new Set(['A'])), { tabs: ['B'], active: '' });
+});
+
+test('the chip\'s hover card: the run going on now, or how the last one went', () => {
+  const rows = (card) => Object.fromEntries(card.rows.map((row) => [row.label, row.value]));
+  const now = 10_000;
+  const running = {
+    loop_id: 'x', status: 'running', phase: 'awaiting_fix', round: 2, max_rounds: 5,
+    started_at: now - 600, phase_started_at: now - 30, finished_at: 0, waiting_for: '',
+    reason: '', counts: { BLOCKER: 1, MAJOR: 0, MINOR: 0, NIT: 0 }, verify_tests: true,
+  };
+  const live = reviewLoopCard(running, now, { modelName: 'Opus 5.5' });
+  assert.equal(live.title, 'Review loop — running');
+  assert.equal(live.statusKey, 'reviewing');
+  assert.deepEqual(rows(live), {
+    Round: '2 of 5', Now: 'the main chat is fixing the findings', 'Last review': '1 blocking',
+    'Running for': '10m 0s', 'Reviewed by': 'Opus 5.5', Checks: 'tests before each review',
+  });
+  assert.equal(live.rows.find((row) => row.label === 'Last review').tone, 'warn');
+
+  const stuck = {
+    ...running, status: 'stuck', phase: 'done', round: 3, started_at: now - 9000, finished_at: now - 7200,
+    reason: 'R1-1 survived 2 fixes', resumes: 2, resume: 'send the findings again', verify_tests: false,
+  };
+  const ended = reviewLoopCard(stuck, now);
+  assert.equal(ended.title, 'Review loop — stuck');
+  assert.equal(ended.statusKey, 'attention');
+  assert.match(ended.summary, /^The review loop got stuck after 3 rounds — R1-1 survived 2 fixes\. Click/);
+  assert.deepEqual(rows(ended), {
+    Rounds: '3 of 5', 'Last review': '1 blocking', Ended: '2h ago', Took: '30m 0s',
+    Resumed: '2 times', Resume: 'picks up: send the findings again',
+  });
+  // No model known yet, no checks, no counts: those rows are left out, never "undefined".
+  assert.deepEqual(Object.keys(rows(reviewLoopCard({ ...stuck, counts: null, resumes: 0, resume: '' }, now))),
+    ['Rounds', 'Ended', 'Took']);
+  assert.equal(reviewLoopCard(null, now), null);
 });

@@ -13,6 +13,7 @@ import {
   loopStripId,
   pickTabView,
   planQueueTab,
+  planTab,
   taskDefinitionTab,
   isViewTab,
   TAB_VIEW,
@@ -480,4 +481,24 @@ test('the task\'s own definition opens as one tab per task, a view, not a file',
   assert.equal(activeKey, 'task:LOCAL-3');
   assert.equal(isViewTab(tabs[0]), true);  // nothing to load, diff or reveal in the tree
   assert.equal(pickTabView(undefined, { view: TAB_VIEW.TASK }), TAB_VIEW.TASK);
+});
+
+
+test('the agent\'s plan opens as one tab per task, "UNA-1 Plan", a view, not a file', () => {
+  // It used to cover the whole centre column, strip and all ("show plan as
+  // normal tab"): everything the centre shows is a tab.
+  const info = planTab('LOCAL-5');
+  assert.deepEqual(info, { absolutePath: 'plan:LOCAL-5', relativePath: 'LOCAL-5 Plan', view: TAB_VIEW.PLAN });
+  const first = upsertTab([], null, { ...info, openRequestId: 1 }, 'LOCAL-5');
+  assert.equal(first.activeKey, 'plan:LOCAL-5');
+  assert.equal(isViewTab(first.tabs[0]), true);
+  // Opened again (a newer plan) it is the same tab, focused — never a second.
+  const file = { absolutePath: '/w/LOCAL-5/core-lib/a.py', relativePath: 'a.py', repoId: 'core-lib' };
+  const withFile = upsertTab(first.tabs, first.activeKey, { ...file, openRequestId: 2 }, 'LOCAL-5');
+  const again = upsertTab(withFile.tabs, withFile.activeKey, { ...info, openRequestId: 3 }, 'LOCAL-5');
+  assert.equal(again.tabs.length, 2);
+  assert.equal(again.activeKey, 'plan:LOCAL-5');
+  assert.equal(pickTabView(undefined, { view: TAB_VIEW.PLAN }), TAB_VIEW.PLAN);
+  // A file named like the plan is still a file: the plan's key is no path.
+  assert.notEqual(tabKeyFor(info), tabKeyFor({ absolutePath: '/w/LOCAL-5/plan.md' }));
 });

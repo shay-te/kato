@@ -103,14 +103,10 @@ import { useActiveBackend } from './stores/activeBackendStore.js';
 import { mergePendingPermissionTaskIds } from './utils/sessionAttention.js';
 import {
   ACTIVITY_STRIP_ID, NEW_TASK_STRIP_ID, STRIP_TAB_KIND, TAB_VIEW, closeTab, findTab, isViewTab, loopStripId, patchTab,
-  placeOpenedTab, planQueueTab, sortPinnedFirst, stripNeighbour, stripOrder, taskDefinitionTab, togglePin,
+  placeOpenedTab, planQueueTab, planTab, sortPinnedFirst, stripNeighbour, stripOrder, taskDefinitionTab, togglePin,
   upsertTab,
 } from './utils/fileTabs.js';
 import { markdownViewFor } from './utils/markdownView.js';
-
-// The centre-pane overlay is the plan only now. The review loop is no longer
-// an overlay — it rides the shared file-tab strip as a tab (``activeReviewLoopTab``).
-const CENTER_OVERLAY = Object.freeze({ PLAN: 'plan' });
 
 const RIGHT_PANE_DEFAULT_WIDTH = 380;
 const RIGHT_PANE_MIN_WIDTH = 220;
@@ -375,10 +371,6 @@ export default function App() {
   // to empty.
   const [openTabs, setOpenTabs] = useState([]);
   const [activeTabKey, setActiveTabKey] = useState(null);
-  // What covers the centre pane instead of the file/diff view: the agent's
-  // plan or the task's review loop. ONE value, so the two can never both be
-  // "open" and fight over the column.
-  const [centerOverlay, setCenterOverlay] = useState(null);
   // The open review-loop tabs: task ids, App-level (NOT per task) so several
   // tasks' loops stay open at once and switching the active task leaves them
   // alone. ``activeReviewLoopTab`` is the one the centre pane shows. Seeded
@@ -710,13 +702,12 @@ export default function App() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityShown, setActivityShown] = useState(false);
   // What the centre shows, set in ONE call: a file (no arguments), a loop's
-  // tab, the draft or the activity — everything else hidden, the plan overlay
-  // too. Each "show X" used to clear the others itself, four lines a time.
+  // tab, the draft or the activity — everything else hidden. Each "show X"
+  // used to clear the others itself, four lines a time.
   const showInCentre = useCallback(({ loop = '', newTask = false, activity = false } = {}) => {
     setActiveReviewLoopTab(loop);
     setNewTaskActive(newTask);
     setActivityShown(activity);
-    setCenterOverlay(null);
   }, []);
   // The rail's status line opens (or returns to) the activity's tab.
   const openActivity = useCallback(() => {
@@ -781,10 +772,8 @@ export default function App() {
       ? remembered.tabs.map((tab) => ({ ...tab, restoreViewState: true }))
       : [];
     showFileTabs(tabs, remembered ? remembered.activeKey : null);
-    // The plan overlay is per task, so it closes on a switch. A loop tab is
-    // NOT per task (``activeReviewLoopTab`` is left alone), so the loop the
-    // operator was watching keeps showing across the switch.
-    setCenterOverlay(null);
+    // A loop tab is NOT per task (``activeReviewLoopTab`` is left alone), so
+    // the loop the operator was watching keeps showing across the switch.
     setFileTreeFocusTarget(null);
   }, [activeTaskId]);
   // Put ``tabs`` on the strip with ``activeKey`` on show — the ref and the
@@ -925,19 +914,16 @@ export default function App() {
     const { tabs, activeKey } = closeTab(openTabsRef.current, activeTabKeyRef.current, key);
     applyTabs(tabs, neighbour || activeKey);
   }, [applyTabs, showNeighbourOf, shownFileKey]);
-  // Open the agent's plan in the centre pane, replacing whatever file/diff
-  // tab was showing (the tab strip + its tabs stay intact underneath — this
-  // only sets a display flag, it doesn't touch openTabs at all). Deliberately
-  // NOT persisted — the plan view is ephemeral, so a reload / task switch
-  // won't re-yank the centre pane onto a plan the operator already dismissed.
-  const handleOpenPlan = useCallback(() => {
-    if (!activeTaskId) { return; }
-    setCenterOverlay(CENTER_OVERLAY.PLAN);
-  }, [activeTaskId]);
-  // Dismiss it. ``usePlanWatch`` re-opens only on a strictly-newer plan
-  // mtime, so closing sticks until the agent writes a NEW plan — it does not
-  // fight the operator by springing back on the next poll.
-  const handleCloseOverlay = useCallback(() => { setCenterOverlay(null); }, []);
+  // Open (or focus) the agent's plan as a tab among the task's files, "UNA-1
+  // Plan". It used to cover the whole centre column, strip and all; everything
+  // the centre shows is a tab now. Closing the tab sticks: ``usePlanWatch``
+  // re-opens only on a strictly-newer plan mtime, never on the next poll.
+  // ``taskId`` (from the watch) is the task whose plan is fresh: a poll that
+  // ends after a task switch must not open a tab on the task now on screen.
+  const handleOpenPlan = useCallback((taskId) => {
+    if (!activeTaskId || (typeof taskId === 'string' && taskId !== activeTaskId)) { return; }
+    handleOpenFile(planTab(activeTaskId));
+  }, [activeTaskId, handleOpenFile]);
   // The review-loop pane's ✕ returns the centre to the file view; the loop tab
   // stays in the strip to reopen.
   const handleCloseReviewLoopView = useCallback(() => { setActiveReviewLoopTab(''); }, []);
@@ -1012,7 +998,7 @@ export default function App() {
     (taskId) => handleOpenFile(taskDefinitionTab(taskId)), [handleOpenFile],
   );
   useOpenRequests(taskDefinitionView, activeTaskId, openTaskDefinitionTab);
-  const { content: planContent, available: planAvailable } = usePlanWatch(
+  const { content: planContent, available: planAvailable, loaded: planLoaded } = usePlanWatch(
     activeTaskId, handleOpenPlan,
   );
   const handleFileViewStateChange = useCallback((viewState) => {
@@ -1112,97 +1098,94 @@ export default function App() {
     hasOtherTabs: tabsForActiveTask.length + reviewLoopTabList.length > 0 || activityOpen,
   });
   const activityTab = activityOpen ? { active: showingActivity } : null;
-  // The centre column swaps between two bodies (the plan, and the shared tab
-  // view); both go through the shared PanelCard so the card chrome is
-  // identical no matter which is showing.
-  let centerBody;
-  let centerContentClassName = '';
-  if (centerOverlay === CENTER_OVERLAY.PLAN) {
-    centerBody = <PlanPane content={planContent} onClose={handleCloseOverlay} taskId={activeTaskId} />;
-  } else {
-    let filePane = activeOpenFile?.view === 'diff' ? (
-      <DiffPane
-        openFile={activeOpenFile}
-        workspaceVersion={activeWorkspaceVersion}
-        onCommentSpawned={handleCommentSpawned}
-        onFocusFileInTree={handleFocusFileInTree}
-        onCommentsChanged={handleDiffCommentsChanged}
-        onViewStateChange={handleFileViewStateChange}
-        onOpenFile={handleOpenFile}
-      />
-    ) : (
-      <EditorPane
-        openFile={activeOpenFile}
-        onCommentSpawned={handleCommentSpawned}
-        onViewStateChange={handleFileViewStateChange}
-        // Cmd/Ctrl+click an import opens its file through the SAME opener the
-        // file tree and the content search use, so a jump reuses an open tab
-        // and respects pinning instead of being a second way to open a file.
-        onOpenFile={handleOpenFile}
-      />
-    );
-    // The plan board is a tab among the files, but a view of the task, not a
-    // file: its own pane, nothing to load.
-    if (activeOpenFile?.view === TAB_VIEW.PLAN_QUEUE) {
-      filePane = <PlanQueueView taskId={activeOpenFile.taskId} onOpenTask={selectTaskAndReveal} />;
-    }
-    if (activeOpenFile?.view === TAB_VIEW.TASK) {
-      filePane = <TaskDefinitionPane key={activeOpenFile.taskId} taskId={activeOpenFile.taskId} />;
-    }
-    // The shared tab strip (file tabs + loop tabs) stacks directly above the
-    // pane, so this body opts the card's content wrapper into the tab-strip
-    // rules rather than adding another nested flex column. Below it, the loop
-    // pane when a loop tab is active, otherwise the file/diff pane.
-    let underStripPane = filePane;
-    if (showingActivity) {
-      underStripPane = <OrchestratorActivityFeed history={status.history} onClose={hideActivity} />;
-    } else if (showingNewTask) {
-      underStripPane = (
-        <NewTaskPane
-          onCreated={handleNewTaskCreated}
-          onHide={hideNewTask}
-          onOpenSettings={openSettings}
-          chatAgent={configStatus?.chat_agent || ''}
-        />
-      );
-    } else if (showingReviewLoop) {
-      underStripPane = <ReviewLoopPane session={reviewLoopSession} onClose={handleCloseReviewLoopView} />;
-    }
-    centerContentClassName = 'center-pane-with-tabs';
-    centerBody = (
-      <>
-        <FileTabStrip
-          tabs={tabsForActiveTask}
-          activeKey={activeFileTabKey}
-          onSelect={handleSelectFileTab}
-          onClose={handleCloseFileTab}
-          onToggleView={handleToggleTabView}
-          onToggleMarkdownView={handleToggleMarkdownView}
-          onCloseAll={handleCloseAllFileTabs}
-          onCloseOthers={handleCloseOtherFileTabs}
-          onTogglePin={handleToggleFileTabPin}
-          onReorder={handleReorderFileTabs}
-          reviewLoopTabs={reviewLoopTabList}
-          activeReviewLoopTab={activeReviewLoopTab}
-          onSelectReviewLoop={selectReviewLoopTab}
-          onCloseReviewLoop={closeReviewLoopTab}
-          taskCardFor={reviewLoopTaskCard}
-          activityTab={activityTab}
-          onSelectActivity={openActivity}
-          onCloseActivity={closeActivity}
-          newTaskTab={newTaskTab}
-          onSelectNewTask={openNewTask}
-          onCloseNewTask={closeNewTask}
-          // Only a tree click bumps this, so the strip scrolls the tab
-          // into view then and never while the operator is scrolling.
-          revealRequestId={tabRevealRequest}
-        />
-        {underStripPane}
-      </>
-    );
+  // The centre column is the shared tab strip and the pane of the tab on show.
+  // EVERYTHING the centre shows is a tab: a body that covers the column and
+  // hides the strip is not allowed (the plan was the last one).
+  let filePane = activeOpenFile?.view === 'diff' ? (
+    <DiffPane
+      openFile={activeOpenFile}
+      workspaceVersion={activeWorkspaceVersion}
+      onCommentSpawned={handleCommentSpawned}
+      onFocusFileInTree={handleFocusFileInTree}
+      onCommentsChanged={handleDiffCommentsChanged}
+      onViewStateChange={handleFileViewStateChange}
+      onOpenFile={handleOpenFile}
+    />
+  ) : (
+    <EditorPane
+      openFile={activeOpenFile}
+      onCommentSpawned={handleCommentSpawned}
+      onViewStateChange={handleFileViewStateChange}
+      // Cmd/Ctrl+click an import opens its file through the SAME opener the
+      // file tree and the content search use, so a jump reuses an open tab
+      // and respects pinning instead of being a second way to open a file.
+      onOpenFile={handleOpenFile}
+    />
+  );
+  // The plan board is a tab among the files, but a view of the task, not a
+  // file: its own pane, nothing to load.
+  if (activeOpenFile?.view === TAB_VIEW.PLAN_QUEUE) {
+    filePane = <PlanQueueView taskId={activeOpenFile.taskId} onOpenTask={selectTaskAndReveal} />;
   }
+  if (activeOpenFile?.view === TAB_VIEW.TASK) {
+    filePane = <TaskDefinitionPane key={activeOpenFile.taskId} taskId={activeOpenFile.taskId} />;
+  }
+  // The tab is the task on screen's (tabs are per task), so is the plan read.
+  if (activeOpenFile?.view === TAB_VIEW.PLAN) {
+    filePane = <PlanPane content={planContent} loaded={planLoaded} taskId={activeOpenFile.taskId} />;
+  }
+  // The shared tab strip (file tabs + loop tabs) stacks directly above the
+  // pane, so this body opts the card's content wrapper into the tab-strip
+  // rules rather than adding another nested flex column. Below it, the loop
+  // pane when a loop tab is active, otherwise the file/diff pane.
+  let underStripPane = filePane;
+  if (showingActivity) {
+    underStripPane = <OrchestratorActivityFeed history={status.history} onClose={hideActivity} />;
+  } else if (showingNewTask) {
+    underStripPane = (
+      <NewTaskPane
+        onCreated={handleNewTaskCreated}
+        onHide={hideNewTask}
+        onOpenSettings={openSettings}
+        chatAgent={configStatus?.chat_agent || ''}
+      />
+    );
+  } else if (showingReviewLoop) {
+    underStripPane = <ReviewLoopPane session={reviewLoopSession} onClose={handleCloseReviewLoopView} />;
+  }
+  const centerBody = (
+    <>
+      <FileTabStrip
+        tabs={tabsForActiveTask}
+        activeKey={activeFileTabKey}
+        onSelect={handleSelectFileTab}
+        onClose={handleCloseFileTab}
+        onToggleView={handleToggleTabView}
+        onToggleMarkdownView={handleToggleMarkdownView}
+        onCloseAll={handleCloseAllFileTabs}
+        onCloseOthers={handleCloseOtherFileTabs}
+        onTogglePin={handleToggleFileTabPin}
+        onReorder={handleReorderFileTabs}
+        reviewLoopTabs={reviewLoopTabList}
+        activeReviewLoopTab={activeReviewLoopTab}
+        onSelectReviewLoop={selectReviewLoopTab}
+        onCloseReviewLoop={closeReviewLoopTab}
+        taskCardFor={reviewLoopTaskCard}
+        activityTab={activityTab}
+        onSelectActivity={openActivity}
+        onCloseActivity={closeActivity}
+        newTaskTab={newTaskTab}
+        onSelectNewTask={openNewTask}
+        onCloseNewTask={closeNewTask}
+        // Only a tree click bumps this, so the strip scrolls the tab
+        // into view then and never while the operator is scrolling.
+        revealRequestId={tabRevealRequest}
+      />
+      {underStripPane}
+    </>
+  );
   const centerPane = (
-    <PanelCard id="center-pane" contentClassName={centerContentClassName}>
+    <PanelCard id="center-pane" contentClassName="center-pane-with-tabs">
       {centerBody}
     </PanelCard>
   );

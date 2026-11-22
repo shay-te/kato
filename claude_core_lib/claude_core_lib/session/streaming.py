@@ -44,6 +44,7 @@ from claude_core_lib.claude_core_lib.session.wire_protocol import (
 from agent_core_lib.agent_core_lib.helpers.credential_scan import (
     scan_text_for_credentials_and_phishing,
 )
+from claude_core_lib.claude_core_lib.helpers.transcript_images import IMAGE_MEDIA_TYPES
 from claude_core_lib.claude_core_lib.helpers.result_failure import failure_reason
 from claude_core_lib.claude_core_lib.helpers.spawn_utils import (
     append_additional_dirs,
@@ -148,12 +149,9 @@ _FAILURE_DETAIL_MAX_CHARS = 600
 
 _MAX_IMAGES_PER_MESSAGE = 10
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
-_ALLOWED_IMAGE_MEDIA_TYPES = frozenset({
-    'image/png',
-    'image/jpeg',
-    'image/gif',
-    'image/webp',
-})
+# One list of the image types a chat message may carry: the transcript image
+# reader answers only these too.
+_ALLOWED_IMAGE_MEDIA_TYPES = IMAGE_MEDIA_TYPES
 
 
 def _validate_image_blocks(images) -> list[dict]:
@@ -1111,6 +1109,7 @@ class StreamingClaudeSession(object):
         with self._user_messages_sent_lock:
             self._user_messages_sent += 1
             self._last_user_message_sent_epoch = time.time()
+        self._record_sent_message(envelope, has_images=bool(image_blocks))
         self.logger.info(
             'forwarded user message to claude session for task %s '
             '(%s chars, %d image(s))',
@@ -1118,6 +1117,28 @@ class StreamingClaudeSession(object):
             len(normalized),
             len(image_blocks),
         )
+
+    def _record_sent_message(self, envelope: dict, *, has_images: bool) -> None:
+        """Put a message written to the CLI into the chat's own event log.
+
+        The CLI does not echo what it is sent, so a prompt nobody typed in the
+        browser — the task's FIRST prompt, written at spawn, and every prompt
+        the orchestrator sends by itself — never reached the live chat: it
+        showed up only after a reconnect re-read the transcript, and a chat
+        opened before the session id was known never showed it at all ("make
+        sure to include always the first default prompt"). The per-turn
+        transports already record theirs (``_record_user_message``).
+
+        Text only. The browser matches this copy to its own echo and to the
+        transcript's copy by its TEXT; an images-only message has none to
+        match (it would show twice), and a copy of a message with images would
+        win the merge without the transcript record id its thumbnails are
+        fetched by. Both keep their old path: the browser's own echo live, the
+        transcript after a reload.
+        """
+        if has_images:
+            return
+        self._publish_event(SessionEvent(raw=envelope))
 
     def send_permission_response(
         self,

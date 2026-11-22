@@ -15,8 +15,7 @@ const WORDS = {
 };
 
 // THE maximize toggle of a pane — the chat's header and the centre's tab strip
-// (and the plan view, which takes the centre without the strip) all render
-// this. The same control restores: whoever hid two panes must not have to
+// both render this (everything the centre shows is a tab under that strip). The same control restores: whoever hid two panes must not have to
 // guess where the way back is.
 export default function MaximizePaneButton({ pane }) {
   const maximized = useMaximizedPane() === pane;

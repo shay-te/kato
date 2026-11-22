@@ -1,0 +1,65 @@
+// The images of a "You asked" prompt: from the bytes sent just now, or by
+// record + position from a replay that dropped them.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  PROMPT_IMAGE_TYPES, drawablePromptImages, localImageRefs, promptImageRefs,
+} from './promptImages.js';
+
+const image = (source) => ({ type: 'image', source });
+
+test('a replayed prompt: each image by its record and its place among the images', () => {
+  const raw = {
+    type: 'user',
+    uuid: 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b',
+    message: { content: [
+      { type: 'text', text: 'look' },
+      image({ type: 'base64', media_type: 'image/png' }),  // bytes dropped by the replay
+      image({ type: 'base64', media_type: 'image/jpeg' }),
+    ] },
+  };
+  assert.deepEqual(promptImageRefs(raw), [
+    { src: '', record: 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b', index: 0 },
+    { src: '', record: 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b', index: 1 },
+  ]);
+});
+
+test('bytes still on the block are drawn straight from them', () => {
+  const raw = { uuid: 'abcdef12', message: { content: [image({ type: 'base64', media_type: 'IMAGE/PNG', data: 'AAAA' })] } };
+  assert.equal(promptImageRefs(raw)[0].src, 'data:image/png;base64,AAAA');
+});
+
+test('never an inline SVG or another type a browser could run', () => {
+  const raw = { message: { content: [
+    image({ type: 'base64', media_type: 'image/svg+xml', data: 'PHN2Zz4=' }),
+    image({ type: 'url', media_type: 'image/png', data: 'AAAA' }),
+  ] } };
+  assert.deepEqual(promptImageRefs(raw).map((ref) => ref.src), ['', '']);
+  assert.deepEqual(localImageRefs([{ media_type: 'text/html', data: 'PGI+' }]).map((ref) => ref.src), ['']);
+  assert.deepEqual([...PROMPT_IMAGE_TYPES], ['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+});
+
+test('the images just sent come with their bytes', () => {
+  assert.deepEqual(localImageRefs([{ media_type: 'image/webp', data: 'UklG' }]), [
+    { src: 'data:image/webp;base64,UklG', record: '', index: 0 },
+  ]);
+  assert.deepEqual(localImageRefs(undefined), []);
+});
+
+test('drawable: bytes here, or a record to fetch by when there is a task to ask', () => {
+  const refs = [
+    { src: 'data:image/png;base64,AAAA', record: '', index: 0 },
+    { src: '', record: 'abcdef12', index: 1 },
+    { src: '', record: '', index: 2 },  // a Codex replay: nothing to draw it from
+  ];
+  assert.deepEqual(drawablePromptImages(refs, { hasTask: true }).map((ref) => ref.index), [0, 1]);
+  assert.deepEqual(drawablePromptImages(refs).map((ref) => ref.index), [0]);
+  assert.deepEqual(drawablePromptImages(null), []);
+});
+
+test('no images, nothing to draw', () => {
+  assert.deepEqual(promptImageRefs({ message: { content: 'plain text' } }), []);
+  assert.deepEqual(promptImageRefs(null), []);
+});

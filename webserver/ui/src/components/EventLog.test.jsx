@@ -1304,3 +1304,73 @@ test('the jump-to-start tooltip is anchored so it cannot clip on the left', () =
   expect(button.className).toMatch(/tooltip-start/);
 });
 
+
+
+describe('EventLog — a prompt\'s images are thumbnails that open larger', () => {
+  // It said only "(2 images attached)": "allow me to see small preview of
+  // the images, and click on them and make the images larger".
+  const RECORD = 'f54ce4d7-fe7c-4922-b18a-cca493da3d6b';
+  const replayed = () => ({
+    source: ENTRY_SOURCE.HISTORY,
+    raw: {
+      type: CLAUDE_EVENT.USER,
+      uuid: RECORD,
+      // The replay keeps each block but drops its bytes.
+      message: { content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png' } },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png' } },
+      ] },
+    },
+  });
+  const thumbnails = (container) => [...container.querySelectorAll('.chat-prompt-image img')];
+
+  test('a replayed prompt draws each image from the task\'s transcript, by record and place', () => {
+    const { container } = render(<EventLog agentName="Claude" taskId="LOCAL-1" entries={[replayed()]} />);
+    expect(thumbnails(container).map((img) => img.getAttribute('src'))).toEqual([
+      `/api/sessions/LOCAL-1/chat-image?record=${RECORD}&index=0`,
+      `/api/sessions/LOCAL-1/chat-image?record=${RECORD}&index=1`,
+    ]);
+    // Loaded only once on screen, and no "(2 images attached)" any more.
+    expect(thumbnails(container)[0]).toHaveAttribute('loading', 'lazy');
+    expect(container.querySelector('.chat-sticky-prompt')).not.toHaveTextContent('images attached');
+  });
+
+  test('a click opens that image at full size; Escape closes it', async () => {
+    render(<EventLog agentName="Claude" taskId="LOCAL-1" entries={[replayed()]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 2 larger' }));
+    const dialog = screen.getByRole('dialog', { name: 'Image preview' });
+    expect(dialog).toHaveTextContent('Image 2 of 2');
+    expect(dialog.querySelector('.image-preview-full'))
+      .toHaveAttribute('src', `/api/sessions/LOCAL-1/chat-image?record=${RECORD}&index=1`);
+    // Over the whole window, not inside the (frosted, sticky) prompt.
+    expect(dialog.closest('.chat-sticky-prompt')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Image preview' })).toBeNull());
+  });
+
+  test('the images just sent are drawn from their own bytes, under the text', () => {
+    const entry = {
+      source: ENTRY_SOURCE.LOCAL,
+      kind: BUBBLE_KIND.USER,
+      text: 'check this',
+      imageCount: 1,
+      images: [{ media_type: 'image/png', data: 'AAAA' }],
+    };
+    const { container } = render(<EventLog agentName="Claude" taskId="LOCAL-1" entries={[entry]} />);
+    expect(container.querySelector('.chat-sticky-prompt-text')).toHaveTextContent(/^check this$/);
+    expect(thumbnails(container).map((img) => img.getAttribute('src'))).toEqual(['data:image/png;base64,AAAA']);
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 1 larger' }));
+    expect(screen.getByRole('dialog', { name: 'Image preview' })).toHaveTextContent('Image');
+  });
+
+  test('nothing to draw them from (no record, no task): the count, as before', () => {
+    const noRecord = replayed();
+    delete noRecord.raw.uuid;
+    const { container, rerender } = render(<EventLog agentName="Claude" taskId="LOCAL-1" entries={[noRecord]} />);
+    expect(thumbnails(container)).toEqual([]);
+    expect(container.querySelector('.chat-sticky-prompt-text')).toHaveTextContent('2 images attached');
+    rerender(<EventLog agentName="Claude" entries={[replayed()]} />);
+    expect(thumbnails(container)).toEqual([]);
+    expect(container.querySelector('.chat-sticky-prompt-text')).toHaveTextContent('2 images attached');
+  });
+});

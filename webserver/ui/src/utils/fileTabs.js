@@ -50,11 +50,13 @@ export function tabKeyFor(info) {
 //   - New file: inserted immediately after the current active tab
 //     (or appended if there is no active tab / it's not found) and
 //     made active.
-// What a tab shows. ``PLAN_QUEUE`` is not a file: it is the task's plan board,
-// opened as a tab so it lives in the strip like the files do (pinned, dragged,
-// closed the same way) instead of covering the whole window.
+// What a tab shows. ``PLAN_QUEUE``, ``TASK`` and ``PLAN`` are not files: the
+// task's plan board, its definition and the agent's plan, each opened as a tab
+// so it lives in the strip like the files do (pinned, dragged, closed the same
+// way). EVERYTHING the centre shows is a tab — none of them may cover the
+// column and hide the strip (the plan used to: "show plan as normal tab").
 export const TAB_VIEW = Object.freeze({
-  FILE: 'file', DIFF: 'diff', PLAN_QUEUE: 'plan_queue', TASK: 'task',
+  FILE: 'file', DIFF: 'diff', PLAN_QUEUE: 'plan_queue', TASK: 'task', PLAN: 'plan',
 });
 
 const TAB_VIEWS = new Set(Object.values(TAB_VIEW));
@@ -87,10 +89,22 @@ export function taskDefinitionTab(taskId) {
   };
 }
 
+// The open request for the agent's plan (``<workspace>/plan.md``), "UNA-1 Plan".
+// Opened by "View plan" and by itself when the agent presents a new plan.
+export function planTab(taskId) {
+  return {
+    absolutePath: `plan:${taskId}`,
+    relativePath: `${taskId} Plan`,
+    view: TAB_VIEW.PLAN,
+  };
+}
+
+const VIEW_TAB_VIEWS = new Set([TAB_VIEW.PLAN_QUEUE, TAB_VIEW.TASK, TAB_VIEW.PLAN]);
+
 // A tab that shows a view of the task, not a file — nothing to load, diff or
 // reveal in the file tree.
 export function isViewTab(tab) {
-  return !!tab && (tab.view === TAB_VIEW.PLAN_QUEUE || tab.view === TAB_VIEW.TASK);
+  return !!tab && VIEW_TAB_VIEWS.has(tab.view);
 }
 
 

@@ -71,7 +71,19 @@ test('the resting fill is weaker than the hover fill', () => {
 test('a disabled control is not left looking enabled', () => {
   // It used to get a FILL when disabled — which, now that resting is bare,
   // would make the disabled state the loudest of the three.
-  for (const selector of ['.tabs-action:disabled {', '.session-action:disabled {']) {
+  for (const selector of ['.tabs-action:disabled {', '.session-action:disabled:hover {']) {
     assert.match(ruleBody(selector), /background:\s*transparent/);
+  }
+});
+
+test('disabled wins over the coloured actions, hovered or not', () => {
+  // Same specificity as ``.session-action.is-primary``, so it has to come
+  // AFTER the variants: before them, a disabled Done kept its green and read
+  // as clickable with no task selected.
+  const disabled = css.indexOf('.session-action:disabled,');
+  assert.ok(disabled > 0, 'the disabled rule must cover hover too');
+  for (const variant of ['.is-primary:hover {', '.is-warning:hover {', '.is-danger:hover {']) {
+    const at = css.indexOf(`.session-action${variant}`);
+    assert.ok(at > 0 && at < disabled, `${variant} must come before the disabled rule`);
   }
 });

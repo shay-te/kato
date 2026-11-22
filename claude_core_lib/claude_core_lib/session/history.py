@@ -250,10 +250,19 @@ def _coerce_event(raw_line: str) -> dict | None:
     if event_type not in _RELEVANT_EVENT_TYPES:
         return None
     if event_type == 'user':
+        # The CLI's own bookkeeping, never something the operator typed: the
+        # note of where it cached a pasted image ("[Image: source: <path>]"),
+        # a skill's base directory, a local command's caveat, "Continue from
+        # where you left off". Claude Code hides these itself; shown, the note
+        # read as "You asked [Image: source: /private/tmp/…]".
+        if payload.get('isMeta') is True:
+            return None
         message = payload.get('message')
         if _is_tool_result_only(message):
             return payload
-        if not _has_displayable_text(message):
+        # A prompt that is ONLY images (pasted, no words) is still a prompt:
+        # dropped for having no text, it vanished from the chat on a reload.
+        if not _has_displayable_text(message) and not _has_image(message):
             return None
     return payload
 
@@ -309,6 +318,13 @@ def _has_displayable_text(message) -> bool:
         if block.get('type') == 'text' and (block.get('text') or '').strip():
             return True
     return False
+
+
+def _has_image(message) -> bool:
+    content = message.get('content') if isinstance(message, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(block, dict) and block.get('type') == 'image' for block in content
+    )
 
 
 def _is_tool_result_only(message) -> bool:

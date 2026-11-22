@@ -126,3 +126,14 @@ test('the round header keeps its summary to one line and never squeezes the cloc
     assert.match(body, /white-space\s*:\s*nowrap\s*;/, `${selector} must not wrap`);
   }
 });
+
+test('the header button remembers how the last loop ended: green when it was clean', () => {
+  // The dot shows only until the outcome is seen; the glyph keeps it after.
+  assert.match(ruleBody('.review-loop-button[data-review-loop=good]'), /color:\s*#34d399/);
+  assert.match(ruleBody('.review-loop-dot.is-good'), /background:\s*#34d399/);
+  for (const tone of ['warn', 'bad']) {
+    assert.match(ruleBody(`.review-loop-button[data-review-loop=${tone}]`), /color:/);
+  }
+  // A running loop has its dot instead: the glyph is not tinted.
+  assert.equal(css.includes('.review-loop-button[data-review-loop=running]'), false);
+});

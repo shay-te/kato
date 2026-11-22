@@ -1499,3 +1499,12 @@ export async function fetchFullFileDiff(taskId, { repoId = '', path = '' } = {})
 export function discardWorkspaceFileChanges(taskId, { repoId = '', path = '' } = {}) {
   return postSession(taskId, 'files/discard-changes', { repo_id: repoId, path });
 }
+
+// Where an image pasted into a task's chat is drawn from, by the transcript
+// record that holds it and its place among that record's images (the chat's
+// replay drops the bytes). A URL for an ``<img>``, not a request: same-origin,
+// so the CSRF guard lets it through.
+export function chatImageUrl(taskId, recordId, index) {
+  const query = new URLSearchParams({ record: String(recordId || ''), index: String(index || 0) });
+  return `/api/sessions/${encodeURIComponent(taskId)}/chat-image?${query}`;
+}

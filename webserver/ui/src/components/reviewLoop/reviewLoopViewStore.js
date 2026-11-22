@@ -6,7 +6,8 @@
 // subscribes once and opens the view when a request names the task on screen.
 //
 // Also remembers which finished loops the operator has already looked at, so
-// the header chip stops announcing an outcome once it has been seen.
+// the header button's dot stops announcing an outcome once it has been seen
+// (the chip and the button's colour keep showing how the loop ended).
 
 import { createPubSub } from '../../stores/pubsub.js';
 
@@ -73,6 +74,6 @@ export function markReviewLoopSeen(loopId) {
   try {
     window.localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(next));
   } catch (_) {
-    // Storage full or blocked: the chip just keeps showing the outcome.
+    // Storage full or blocked: the button's dot just keeps showing.
   }
 }

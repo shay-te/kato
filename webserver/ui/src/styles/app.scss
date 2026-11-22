@@ -725,7 +725,6 @@ body {
 /* Bodies that are a single block filling the card — the ones that
  * bring their own inner flex column (``.center-pane-with-tabs``) sit
  * ON the content wrapper instead and need nothing here. */
-.panel-card-content > #plan-pane,
 .panel-card-content > #review-loop-pane,
 .panel-card-content > .orchestrator-feed {
   flex: 1;
@@ -2494,14 +2493,6 @@ button#session-task-summary:hover { text-decoration: underline; }
   transform: scale(0.94);
 }
 
-.session-action:disabled {
-  background: transparent;
-  color: $C-NEUTRAL-96-A28;
-  border-color: transparent;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
 .session-action.is-primary {
   background: $C-TEAL-30-A85; /* emerald-600 */
   border-color: $C-TEAL-39-A55;
@@ -2536,6 +2527,18 @@ button#session-task-summary:hover { text-decoration: underline; }
 .session-action.is-danger:hover {
   background: $C-RED-51-A95;
   box-shadow: $SHADOW-11;
+}
+
+/* Disabled wins over every look: after the coloured variants, hover included.
+ * It sat before them with the same specificity, so a disabled Done kept its
+ * green and read as clickable with no task selected (2026-11-20). */
+.session-action:disabled,
+.session-action:disabled:hover {
+  background: transparent;
+  color: $C-NEUTRAL-96-A28;
+  border-color: transparent;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 /* Legacy text-button per-id rules (stop / resume / push / pull /
@@ -2855,9 +2858,17 @@ button#session-task-summary:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 
+/* The right column: the prompt's text, then its images under it. */
+.chat-sticky-prompt-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $SPACE-6;
+}
+
 .chat-sticky-prompt-text-wrap {
   position: relative;
-  flex: 1;
   min-width: 0;
 }
 
@@ -4291,14 +4302,20 @@ button#session-task-summary:hover { text-decoration: underline; }
   padding: 0 $SPACE-4;
 }
 
-.message-attachment {
+/* An image tile: the composer's attachments and a chat prompt's images (a
+ * prompt's are smaller — it is a sticky header). */
+.message-attachment,
+.chat-prompt-image {
   position: relative;
-  width: 72px;
-  height: 72px;
   border-radius: $RADIUS-12;
   overflow: hidden;
   background: $C-NEUTRAL-100-A06;
   border: 1px solid $C-NEUTRAL-100-A06;
+}
+
+.message-attachment {
+  width: 72px;
+  height: 72px;
 }
 
 /* ``contain``, NOT ``cover``.
@@ -4307,11 +4324,33 @@ button#session-task-summary:hover { text-decoration: underline; }
  * screenshot showed a centre sliver — frequently an empty region of the UI,
  * which reads as "my attachment is a blank white square" rather than as a
  * crop. contain shows the whole frame, letterboxed against the tile. */
-.message-attachment img {
+.message-attachment img,
+.chat-prompt-image img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+/* A prompt's images, under its text; each opens at full size. Above the
+ * collapsed prompt's fade (its ``::after``), so they never read as dimmed. */
+.chat-prompt-images {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: $SPACE-6;
+}
+
+.chat-prompt-image {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.chat-prompt-image:hover {
+  border-color: $C-CYAN-52-A40;
 }
 
 /* The tile is a button now: even at 72px a thumbnail cannot answer "is that
@@ -4349,16 +4388,19 @@ button#session-task-summary:hover { text-decoration: underline; }
   background: $C-RED-51-A95;
 }
 
-/* Full-size attachment preview. Wider than the default modal box because the
- * whole point is seeing detail the tile cannot show. */
-.image-preview-modal {
-  width: min(1100px, 92vw);
+/* Full-size image (an attachment's, a chat prompt's): as big as the window
+ * allows, because the whole point is seeing detail the tile cannot show.
+ * Two classes: the shared ``.adopt-session-modal`` box (720px) comes later in
+ * this file, and with one class it won — the "full size" view was 718px wide. */
+.adopt-session-modal.image-preview-modal {
+  width: min(1600px, 94vw);
+  max-height: 94vh;
 }
 
 .image-preview-full {
   display: block;
   max-width: 100%;
-  max-height: 78vh;
+  max-height: calc(94vh - 64px);
   margin: 0 auto;
   object-fit: contain;
 }
@@ -5419,7 +5461,8 @@ code {
  * tabs, so its pane fills the space under the loop-tab strip the same way. */
 .center-pane-with-tabs > #review-loop-pane,
 .center-pane-with-tabs > #new-task-pane,
-.center-pane-with-tabs > .task-definition-pane {
+.center-pane-with-tabs > .task-definition-pane,
+.center-pane-with-tabs > #plan-pane {
   flex: 1;
   min-height: 0;
   border-left: 0;
@@ -9234,10 +9277,9 @@ $FILES-PANE-INSET: $SPACE-6;
   white-space: nowrap;
 }
 
-/* The plan pane's dismiss button shares this rule rather than restating it —
- * two centre-pane bodies, one close affordance. */
+/* The centre-pane bodies' dismiss buttons share this rule rather than
+ * restating it — one close affordance. */
 .orchestrator-feed-close,
-.plan-pane-close,
 .review-loop-pane-close,
 .approval-placement-toggle {
   /* Bare glyph, circle on hover — same treatment as .session-action and the
@@ -9261,7 +9303,6 @@ $FILES-PANE-INSET: $SPACE-6;
  * switch stands alone in the dialog header, so it takes the LG icon box
  * (constants.scss) like every other standalone header button. */
 .orchestrator-feed-close,
-.plan-pane-close,
 .review-loop-pane-close {
   width: 26px;
   height: 26px;
@@ -9273,7 +9314,6 @@ $FILES-PANE-INSET: $SPACE-6;
 }
 
 .orchestrator-feed-close:hover,
-.plan-pane-close:hover,
 .review-loop-pane-close:hover,
 .approval-placement-toggle:hover {
   background: $C-NEUTRAL-100-A10;
@@ -9282,7 +9322,7 @@ $FILES-PANE-INSET: $SPACE-6;
 }
 
 /* Pushed to the trailing edge — the title and its "review" pill lead. */
-.plan-pane-close {
+.plan-pane-split {
   margin-left: auto;
 }
 
@@ -14191,10 +14231,18 @@ button.settings-prompt-editor-head {
 
 .plan-queue-dot.is-running,
 .review-loop-dot.is-running { background: $C-CYAN-78; }
-.review-loop-dot.is-good { background: $C-GREEN-52; }
-.plan-queue-dot.is-warn,
-.review-loop-dot.is-warn { background: $C-ORANGE-50; }
-.review-loop-dot.is-bad { background: $C-RED-60; }
+.plan-queue-dot.is-warn { background: $C-ORANGE-50; }
+
+/* A finished review loop's outcome, by its tone: the dot while it is unseen,
+ * and the button's glyph AFTER — the button remembers how the last loop ended
+ * (green = clean), as the task's row in the menu does (2026-11-20: "if the
+ * last loop was clean I want the review loop button to remember it"). */
+$REVIEW-LOOP-OUTCOME: (good: $C-GREEN-52, warn: $C-ORANGE-50, bad: $C-RED-60);
+
+@each $tone, $color in $REVIEW-LOOP-OUTCOME {
+  .review-loop-dot.is-#{$tone} { background: $color; }
+  .review-loop-button[data-review-loop='#{$tone}'] { color: $color; }
+}
 
 /* A running review loop rings the whole task row in indigo, so an active loop
  * is visible from any tab — a SEPARATE axis from the status dot. Drawn as an

@@ -1631,6 +1631,8 @@ def create_app(
     register_plan_question_routes(app)
     from kato_webserver.task_definition_routes import register_task_definition_routes
     register_task_definition_routes(app)
+    from kato_webserver.chat_image_routes import register_chat_image_routes
+    register_chat_image_routes(app)
     from kato_webserver.handover_routes import register_handover_routes
     register_handover_routes(app)
     from kato_webserver.claude_models_routes import register_claude_models_routes

@@ -480,6 +480,72 @@ class StreamingClaudeSessionTests(unittest.TestCase):
         fake_proc.force_exit()
         session.terminate(grace_seconds=0.2)
 
+    def _live_session(self, fake_proc, initial_prompt: str = ''):
+        fake_proc._exit_after_close = False
+        with patch(
+            'claude_core_lib.claude_core_lib.session.streaming.subprocess.Popen',
+            return_value=fake_proc,
+        ), patch(
+            'claude_core_lib.claude_core_lib.session.streaming.shutil.which',
+            return_value='/usr/local/bin/claude',
+        ):
+            session = StreamingClaudeSession(task_id='PROJ-1', cwd=tempfile.gettempdir())
+            session.start(initial_prompt)
+        self.addCleanup(lambda: (fake_proc.force_exit(), session.terminate(grace_seconds=0.2)))
+        return session
+
+    @staticmethod
+    def _user_prompts(session) -> list:
+        return [
+            event.raw['message']['content'] for event in session.recent_events()
+            if event.event_type == 'user'
+        ]
+
+    def test_the_first_prompt_written_at_spawn_is_in_the_chat_s_own_log(self) -> None:
+        # The CLI does not echo what it is sent, so the task's first prompt
+        # (written at spawn, typed by no one in the browser) never reached the
+        # live chat — "make sure to include always the first default prompt".
+        session = self._live_session(_FakeProc(), initial_prompt='WORKSPACE SCOPE\n\nadd the funnel API')
+
+        self.assertEqual(
+            self._user_prompts(session),
+            [[{'type': 'text', 'text': 'WORKSPACE SCOPE\n\nadd the funnel API'}]],
+        )
+
+    def test_every_text_message_after_it_is_recorded_too_and_replays(self) -> None:
+        session = self._live_session(_FakeProc())
+        session.send_user_message('review findings from the orchestrator')
+        session.send_user_message('thanks')
+
+        self.assertEqual(
+            [blocks[0]['text'] for blocks in self._user_prompts(session)],
+            ['review findings from the orchestrator', 'thanks'],
+        )
+        # In the replayable log a reconnecting browser reads, not only live.
+        events, _next = session.events_after(0)
+        self.assertEqual(sum(1 for event in events if event.event_type == 'user'), 2)
+
+    def test_a_message_with_images_is_not_recorded_it_keeps_its_old_path(self) -> None:
+        # Images only: no text for the browser to match its copies by (it
+        # would show twice). With text: this copy would win a reload's merge
+        # without the transcript record id the thumbnails load by.
+        session = self._live_session(_FakeProc())
+        image = {'media_type': 'image/png', 'data': 'AAAA'}
+        session.send_user_message('', images=[image])
+        session.send_user_message('look at this', images=[image])
+
+        self.assertEqual(self._user_prompts(session), [])
+
+    def test_a_write_that_fails_records_nothing(self) -> None:
+        fake_proc = _FakeProc()
+        session = self._live_session(fake_proc)
+        fake_proc.stdin.write.side_effect = BrokenPipeError('gone')
+
+        with self.assertRaises(Exception):
+            session.send_user_message('never delivered')
+
+        self.assertEqual(self._user_prompts(session), [])
+
     def test_send_user_message_raises_when_subprocess_dead(self) -> None:
         session = StreamingClaudeSession(task_id='PROJ-1', cwd=tempfile.gettempdir())
         with self.assertRaisesRegex(RuntimeError, 'subprocess is not running'):

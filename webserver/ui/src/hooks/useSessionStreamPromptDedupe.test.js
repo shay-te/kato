@@ -387,3 +387,53 @@ test('a THIRD live copy of a twice-sent prompt is a genuine third send', () => {
   });
   assert.equal(userEvents(state).length, 3);
 });
+
+
+// ---------------------------------------------------------------------------
+// The session now records every text message it writes to the CLI as a live
+// ``user`` event (StreamingClaudeSession._record_sent_message): the CLI never
+// echoes what it is sent, so the task's FIRST prompt — written at spawn, typed
+// by no one in the browser — never reached a live chat ("make sure to include
+// always the first default prompt"). That copy has no transcript uuid, so it
+// leans on the text identity above. Pinned here end to end.
+// ---------------------------------------------------------------------------
+
+// What the session publishes: the envelope it wrote, no uuid.
+function sent(text) {
+  return { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } };
+}
+
+test('the first prompt, written at spawn, shows in a live chat with no history yet', () => {
+  // The tab connected before the session id was known: no transcript to
+  // replay, so this live copy is the only one there is.
+  const state = reducer(emptyState(), {
+    type: 'incoming_event', event: sent('WORKSPACE SCOPE\n\nadd the funnel API'), receivedAtEpoch: 10,
+  });
+  assert.equal(userEvents(state).length, 1);
+});
+
+test('the operator’s own message is not shown twice by the copy the session records', () => {
+  let state = withLocalEcho('thanks');
+  state = reducer(state, { type: 'incoming_event', event: sent('thanks'), receivedAtEpoch: 10 });
+  const prompts = state.events.filter((e) => e.source === 'local' || e?.raw?.type === 'user');
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].source, 'local');
+});
+
+test('a reload shows each prompt once: the recorded copy and the transcript’s pair up', () => {
+  // The connect replay merges both, oldest first; the recorded copy is
+  // published a moment BEFORE the CLI writes its transcript record.
+  let state = emptyState();
+  for (const [kind, event, at] of [
+    ['incoming_event', sent('WORKSPACE SCOPE\n\nadd the funnel API'), 10.0],
+    ['incoming_history', prompt('jsonl-1', 'WORKSPACE SCOPE\n\nadd the funnel API'), 10.1],
+    ['incoming_event', sent('continue'), 20.0],
+    ['incoming_history', prompt('jsonl-2', 'continue'), 20.1],
+  ]) {
+    state = reducer(state, { type: kind, event, receivedAtEpoch: at });
+  }
+  assert.deepEqual(
+    userEvents(state).map((entry) => entry.raw.message.content[0].text),
+    ['WORKSPACE SCOPE\n\nadd the funnel API', 'continue'],
+  );
+});

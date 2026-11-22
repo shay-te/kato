@@ -59,13 +59,15 @@ _DECLARED_EXTRA_MODULES = {
         # Claude Code's own: an auth probe, the chat tool floor, context-window
         # sizes, the built-in file editor, model-id aliases, the price table,
         # Remote Control, result subtypes, the safeguard refusal, the spawn
-        # argv for a persistent stream-json process, transcript usage, and the
-        # per-spawn write-scope settings file.
+        # argv for a persistent stream-json process, transcript usage, images
+        # read back from the transcript, and the per-spawn write-scope settings
+        # file.
         'helpers/auth_status.py', 'helpers/chat_floor.py', 'helpers/context_window.py',
         'helpers/file_editor_utils.py', 'helpers/model_ids.py', 'helpers/model_pricing.py',
         'helpers/remote_control.py', 'helpers/result_failure.py',
         'helpers/safeguard_error.py', 'helpers/spawn_utils.py',
-        'helpers/transcript_usage.py', 'helpers/write_scope_settings.py',
+        'helpers/transcript_images.py', 'helpers/transcript_usage.py',
+        'helpers/write_scope_settings.py',
         # The registry of live persistent processes (one per task).
         'session/registry.py',
         # Background jobs that outlive a turn (run_in_background / Monitor /
