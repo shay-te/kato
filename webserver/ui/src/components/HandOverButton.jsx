@@ -15,6 +15,20 @@ export const HANDOVER_TOOLTIP = 'Hand over — give this task to a teammate: kat
   + 'the agent here, and THEIR kato picks it up. '
   + "Anyone the ticket can be assigned to is listed — kato cannot tell who runs a kato.";
 
+// A task that cannot be handed over keeps its button, off, and the button says
+// why (AGENTS.md → "Never hide a button"). It used to vanish, and the operator
+// could not find it on a task created in kato.
+// Every reason is whole sentences that say WHY — the server's own words when
+// it has them (``task_handover.py``: how hand-over works + what this task lacks).
+export const CHECKING_HANDOVER = 'Kato is still checking whether this task can be handed over.';
+export const UNCHECKED_HANDOVER = "Kato could not check whether this task can be handed over — the server isn't "
+  + 'responding. Reopen the task to try again.';
+const NO_REASON_GIVEN = 'Kato did not say why.';
+
+export function handoverUnavailableTooltip(reason) {
+  return `Hand over is off for this task. ${reason || NO_REASON_GIVEN}`;
+}
+
 // "Their kato waits for them": on every time the picker opens — off, their kato
 // works on the ticket with no one watching. The two read about as long, so
 // flipping the switch does not move the dialog.
@@ -27,9 +41,10 @@ export const START_BY_ITSELF_HINT = 'Their kato starts on it by itself, unwatche
 export const CHECKING_REMOVE_HERE = 'kato is checking whether it can be deleted here';
 export const UNCHECKED_REMOVE_HERE = 'kato could not check whether deleting it here is safe';
 
-// The header's "Hand over" (change the task's owner). Hidden for a task no one
-// else's kato can see (one created in kato, a tracker that cannot) — asked of
-// the server once per task, without a tracker call. The picker asks the tracker
+// The header's "Hand over" (change the task's owner). Off, with the server's
+// reason as its tooltip, for a task no one else's kato can see (one created in
+// kato, a tracker that cannot) — asked of the server once per task, without a
+// tracker call. The picker asks the tracker
 // who the ticket can go to; work never pushed is warned about first (their kato
 // clones from the remote); the server does the rest and says how each step went.
 //
@@ -42,16 +57,17 @@ export const UNCHECKED_REMOVE_HERE = 'kato could not check whether deleting it h
 // the server says the ticket really reached them (``landed``). Not offered for a
 // task a plan this kato drives was split from — asked again each time the
 // picker opens, since a plan can be split while the header stays up.
-// Each task's answer, kept for this page: switching back to a task shows its
-// button at once instead of popping it in after a request. A task not asked
-// about yet starts from the last answer seen — it is mostly the tracker's, the
-// same for every task — so the header does not jump on every switch.
+// Each task's answer ({available, reason}), kept for this page: switching back
+// to a task shows its button in the right state at once. A task not asked about
+// yet starts from the last answer seen — it is mostly the tracker's, the same
+// for every task — so the button does not flick off and on at every switch.
+const CHECKING = Object.freeze({ available: false, reason: CHECKING_HANDOVER });
 const availabilityByTask = new Map();
-let lastAnswer = false;
+let lastAnswer = CHECKING;
 
 export function forgetHandoverAvailability() {
   availabilityByTask.clear();
-  lastAnswer = false;
+  lastAnswer = CHECKING;
 }
 
 function remembered(taskId) {
@@ -59,7 +75,7 @@ function remembered(taskId) {
 }
 
 export default function HandOverButton({ taskId, onRemoveHere = null }) {
-  const [available, setAvailable] = useState(() => remembered(taskId));
+  const [availability, setAvailability] = useState(() => remembered(taskId));
   const [picking, setPicking] = useState(false);
   // {user, waitForThem, removeHere}: who it goes to, whether their kato waits
   // for them, and whether to delete it here after.
@@ -79,20 +95,23 @@ export default function HandOverButton({ taskId, onRemoveHere = null }) {
 
   useEffect(() => {
     let live = true;
-    setAvailable(remembered(taskId));
+    setAvailability(remembered(taskId));
     const settle = (answer) => {
       availabilityByTask.set(taskId, answer);
       lastAnswer = answer;
-      if (live) { setAvailable(answer); }
+      if (live) { setAvailability(answer); }
     };
     fetchHandoverAvailability(taskId).then(
-      (body) => settle(!!(body && body.available)),
-      () => settle(false),
+      (body) => settle({
+        available: !!(body && body.available),
+        reason: body && typeof body.reason === 'string' ? body.reason : '',
+      }),
+      () => settle({ available: false, reason: UNCHECKED_HANDOVER }),
     );
     return () => { live = false; };
   }, [taskId]);
 
-  if (!available) { return null; }
+  const { available } = availability;
 
   return (
     <>
@@ -100,9 +119,9 @@ export default function HandOverButton({ taskId, onRemoveHere = null }) {
         id="session-handover"
         type="button"
         className="session-action"
-        data-tooltip={HANDOVER_TOOLTIP}
+        data-tooltip={available ? HANDOVER_TOOLTIP : handoverUnavailableTooltip(availability.reason)}
         onClick={() => setPicking(true)}
-        disabled={busy}
+        disabled={busy || !available}
         aria-label={busy ? 'Handing over…' : 'Hand over'}
       >
         <BusyIcon busy={busy} idle="user-handover" />

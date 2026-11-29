@@ -32,7 +32,7 @@ from kato_core_lib.data_layers.service.task_handover import (
 from kato_webserver.driven_plan import plan_driven_from
 from kato_webserver.task_agent_stop import stop_task_agent
 
-STARTING_REASON = 'kato is still starting'
+STARTING_REASON = 'Kato is still starting — try again in a moment.'
 PLAN_SOURCE_REASON = (
     'a plan was split from this task here: deleting it would delete the plan\'s sub-tasks too '
     'and decline their pull requests'

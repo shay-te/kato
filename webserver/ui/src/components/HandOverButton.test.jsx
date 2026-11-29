@@ -16,8 +16,8 @@ import {
 } from '../api.js';
 import { toastResult } from '../stores/toastStore.js';
 import HandOverButton, {
-  CHECKING_REMOVE_HERE, HANDOVER_TOOLTIP, START_BY_ITSELF_HINT, UNCHECKED_REMOVE_HERE, WAIT_FOR_THEM_HINT,
-  forgetHandoverAvailability,
+  CHECKING_HANDOVER, CHECKING_REMOVE_HERE, HANDOVER_TOOLTIP, START_BY_ITSELF_HINT, UNCHECKED_HANDOVER,
+  UNCHECKED_REMOVE_HERE, WAIT_FOR_THEM_HINT, forgetHandoverAvailability, handoverUnavailableTooltip,
 } from './HandOverButton.jsx';
 import { KEPT_HERE_LINE } from './sessionHeaderFormatters.js';
 
@@ -26,10 +26,11 @@ const CLEAN = { repositories: [], unchecked: [] };
 const UNPUSHED = { repositories: [{ repository: 'api', commits: 2, files: 0 }], unchecked: [] };
 
 const headerButton = (container) => container.querySelector('#session-handover');
+const usable = (container) => !!headerButton(container) && !headerButton(container).disabled;
 
 async function shown(taskId = 'UNA-1') {
   const view = render(<HandOverButton taskId={taskId} />);
-  await waitFor(() => expect(headerButton(view.container)).not.toBeNull());
+  await waitFor(() => expect(usable(view.container)).toBe(true));
   return view;
 }
 
@@ -57,18 +58,38 @@ describe('HandOverButton', () => {
     });
   });
 
-  test('hidden for a task no one else\'s kato can see', async () => {
-    fetchHandoverAvailability.mockResolvedValue({ available: false, reason: 'created in kato' });
+  // Never hidden: a button that is not there cannot say why (AGENTS.md → "Never hide a button").
+  test('a task no one else\'s kato can see keeps the button, off, saying why', async () => {
+    const why = 'Hand over gives a task to a teammate through its ticket. This task has no ticket.';
+    fetchHandoverAvailability.mockResolvedValue({ available: false, reason: why });
     const { container } = render(<HandOverButton taskId="LOCAL-1" />);
-    await waitFor(() => expect(fetchHandoverAvailability).toHaveBeenCalledWith('LOCAL-1'));
-    expect(headerButton(container)).toBeNull();
+    await waitFor(() => expect(headerButton(container).getAttribute('data-tooltip'))
+      .toBe(`Hand over is off for this task. ${why}`));
+    expect(headerButton(container).disabled).toBe(true);
+    fireEvent.click(headerButton(container));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  test('hidden when the server cannot be asked', async () => {
+  test('off and says so while kato is still being asked', () => {
+    fetchHandoverAvailability.mockReturnValue(new Promise(() => {}));
+    const { container } = render(<HandOverButton taskId="UNA-1" />);
+    expect(headerButton(container).disabled).toBe(true);
+    expect(headerButton(container).getAttribute('data-tooltip')).toBe(handoverUnavailableTooltip(CHECKING_HANDOVER));
+  });
+
+  test('off and says so when the server cannot be asked', async () => {
     fetchHandoverAvailability.mockRejectedValue(new Error('offline'));
     const { container } = render(<HandOverButton taskId="UNA-1" />);
-    await waitFor(() => expect(fetchHandoverAvailability).toHaveBeenCalled());
-    expect(headerButton(container)).toBeNull();
+    await waitFor(() => expect(headerButton(container).getAttribute('data-tooltip'))
+      .toBe(handoverUnavailableTooltip(UNCHECKED_HANDOVER)));
+    expect(headerButton(container).disabled).toBe(true);
+  });
+
+  test('an answer with no reason still says something', async () => {
+    fetchHandoverAvailability.mockResolvedValue({ available: false });
+    const { container } = render(<HandOverButton taskId="UNA-1" />);
+    await waitFor(() => expect(headerButton(container).getAttribute('data-tooltip'))
+      .toBe('Hand over is off for this task. Kato did not say why.'));
   });
 
   test('says what it does: their kato picks it up, anyone assignable is listed', async () => {
@@ -148,11 +169,12 @@ describe('HandOverButton', () => {
     let resolve;
     fetchHandoverAvailability.mockReturnValue(new Promise((done) => { resolve = done; }));
     const again = render(<HandOverButton taskId="UNA-1" />);
-    expect(headerButton(again.container)).not.toBeNull();
+    expect(usable(again.container)).toBe(true);
     again.rerender(<HandOverButton taskId="UNA-2" />);
+    expect(usable(again.container)).toBe(true);
+    resolve({ available: false, reason: 'created in kato' });
+    await waitFor(() => expect(usable(again.container)).toBe(false));
     expect(headerButton(again.container)).not.toBeNull();
-    resolve({ available: false });
-    await waitFor(() => expect(headerButton(again.container)).toBeNull());
   });
 
   describe('their kato waits for them', () => {
@@ -231,7 +253,7 @@ describe('HandOverButton', () => {
 
     async function openPicker(onRemoveHere) {
       const view = render(<HandOverButton taskId="UNA-1" onRemoveHere={onRemoveHere} />);
-      await waitFor(() => expect(headerButton(view.container)).not.toBeNull());
+      await waitFor(() => expect(usable(view.container)).toBe(true));
       fireEvent.click(headerButton(view.container));
       const dialog = await screen.findByRole('dialog');
       await within(dialog).findByText('Jane Doe');

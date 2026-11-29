@@ -252,6 +252,28 @@ The goal is to keep the code:
 
 The planning UI under [`webserver/ui/`](webserver/ui/) is a small Vite + React app. The rules below apply only to JS/JSX files there; they don't apply to Python.
 
+### Never hide a button — disable it and say why
+
+**A button that cannot be used here stays on screen, disabled, and its tooltip says WHY** (operator, 2026-11-28:
+"don't hide buttons, this is bad ui"). A hidden button cannot explain itself: the operator looks for it, does not
+find it, and has no way to learn whether it exists, moved, or is off for this task. Hand over vanished on every task
+created in kato, and the operator asked where it was.
+
+- The tooltip names the action AND explains WHY — how the action works and what is missing for it here, not just
+  what state the thing is in. "Not available for this task: it was created in kato" was not enough (operator: "explain
+  why"); this is: `Hand over is off for this task. Hand over gives a task to a teammate through its ticket: kato
+  assigns the ticket to them in YouTrack or Jira, and their kato picks it up from there. This task was created here in
+  kato, not in a ticket system, so there is no ticket to assign — only your kato knows about it.` Never just
+  "disabled", never an env var name. When the server knows the reason, show ITS words (`HandOverButton` shows the
+  route's `reason`, written in `task_handover.py`).
+- Each state gets its own words: still checking ("kato is checking whether…"), could not check ("the server isn't
+  responding…"), and every real refusal. An answer with no reason still says something.
+- Same pattern as the header's git buttons (`gitBlockedReason` in `SessionHeader.jsx`): `disabled={…}` +
+  `data-tooltip={reason || whatItDoes}`. `.session-action:disabled` keeps its tooltip on hover.
+- Test it: the button is THERE, disabled, with the reason — never `toBeNull()` for "not available".
+- Not covered: two buttons sharing one place as a toggle (Stop ⇄ Resume), and a whole panel that is not open.
+  The rule is about an action the operator could expect to find and cannot use right now.
+
 ### No logic inside JSX
 
 **The JSX returned from a component renders variables and components — nothing else.** All logic, including conditions, loops, and derived values, is computed before the `return` statement and assigned to a variable.

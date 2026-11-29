@@ -41,6 +41,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from kato_core_lib.data_layers.data.fields import TaskTags
+from kato_core_lib.data_layers.service.connection_health import provider_label
 from kato_core_lib.data_layers.service.pickup_block import clear_pickup_block
 from kato_core_lib.data_layers.service.restart_resume.running_agents import is_mid_turn
 from kato_core_lib.data_layers.service.task_moves import HANDED_OVER, OPEN, TaskMoves
@@ -60,8 +61,26 @@ STEP_NOTE = 'note'
 STEP_OPEN = 'open'
 STEP_STOP = 'stop'
 
-LOCAL_TASK_REASON = 'this task was created in kato and lives only here — no one else\'s kato can see it'
-NO_HANDOVER_REASON = 'the issue tracker ({provider}) cannot hand a ticket over from kato yet'
+# Why a task cannot be handed over, shown as the greyed-out button's tooltip
+# (AGENTS.md → "Never hide a button"). Each says HOW hand-over works and what
+# this task lacks for it — "created in kato" alone left the operator asking why
+# that mattered. YouTrack and Jira are the trackers whose clients
+# ``supports_handover``; name a new one here when its client gains it.
+HOW_HANDOVER_WORKS = (
+    'Hand over gives a task to a teammate through its ticket: kato assigns the ticket to them in '
+    'YouTrack or Jira, and their kato picks it up from there.'
+)
+LOCAL_TASK_REASON = (
+    f'{HOW_HANDOVER_WORKS} This task was created here in kato, not in a ticket system, so there is '
+    'no ticket to assign — only your kato knows about it.'
+)
+NO_TRACKER_REASON = (
+    f'{HOW_HANDOVER_WORKS} No ticket system is connected to this kato, so there is no ticket to assign.'
+)
+NO_HANDOVER_REASON = (
+    HOW_HANDOVER_WORKS + ' This task\'s ticket is in {tracker}, and kato cannot assign {tracker} '
+    'tickets to a teammate yet.'
+)
 
 
 class HandoverUnavailableError(ValueError):
@@ -95,7 +114,10 @@ class TaskHandover(object):
         is_local = getattr(self._task_service, 'is_local', None)
         if callable(is_local) and is_local(task_id):
             return LOCAL_TASK_REASON
-        return NO_HANDOVER_REASON.format(provider=self._provider())
+        provider = str(getattr(self._task_service, 'provider_name', '') or '').strip()
+        if provider.lower() == 'local':
+            return NO_TRACKER_REASON
+        return NO_HANDOVER_REASON.format(tracker=provider_label(provider) if provider else 'this ticket system')
 
     def users(self, task_id: str) -> list[dict[str, str]]:
         """Everyone the ticket can be handed to: ``[{handle, name}]``."""
@@ -165,10 +187,6 @@ class TaskHandover(object):
     def _tracker(self, task_id: str):
         lookup = getattr(self._task_service, 'handover_tracker', None)
         return lookup(task_id) if callable(lookup) else None
-
-    def _provider(self) -> str:
-        return str(getattr(self._task_service, 'provider_name', '') or 'this one')
-
 
 # What makes the ticket theirs and visible to their kato. The comments, the
 # note and this kato's own Stop are reported, but none of them decides it.

@@ -35,7 +35,9 @@ from kato_core_lib.data_layers.service.pickup_block import (
 )
 from kato_core_lib.data_layers.service.task_handover import (
     HANDED_OVER_COMMENT,
+    HOW_HANDOVER_WORKS,
     LOCAL_TASK_REASON,
+    NO_TRACKER_REASON,
     STEP_ASSIGN,
     STEP_COMMENTS,
     STEP_NOTE,
@@ -227,12 +229,15 @@ class AvailabilityTests(_Setup):
     def test_a_local_task_cannot_no_one_else_s_kato_sees_it(self) -> None:
         local_id = self.store.create('local', 'details').id
         self.assertEqual(self.handover.unavailable_reason(local_id), LOCAL_TASK_REASON)
-        with self.assertRaisesRegex(HandoverUnavailableError, 'lives only here'):
+        self.assertIn('assigns the ticket to them', LOCAL_TASK_REASON)  # says how it works
+        self.assertIn('created here in kato', LOCAL_TASK_REASON)       # and what this task lacks
+        with self.assertRaisesRegex(HandoverUnavailableError, 'no ticket to assign'):
             self.handover.users(local_id)
 
     def test_an_install_without_a_tracker_cannot(self) -> None:
         handover = self._handover(NoTrackerClient())
-        self.assertIn('(local) cannot hand a ticket over', handover.unavailable_reason('UNA-1'))
+        self.assertEqual(handover.unavailable_reason('UNA-1'), NO_TRACKER_REASON)
+        self.assertIn('No ticket system is connected', NO_TRACKER_REASON)
 
     def test_a_tracker_that_cannot_hand_over_says_which(self) -> None:
         for flags in ({'supports_handover': False}, {'supports_subtasks': False}):
@@ -243,11 +248,13 @@ class AvailabilityTests(_Setup):
                 board.provider_name = 'bitbucket'
                 tasks = TaskService(_config(), TaskDataAccess(_config(), board))
                 handover = TaskHandover(task_service=tasks, task_state_service=None, session_manager=None)
-                self.assertIn('(bitbucket) cannot hand a ticket over', handover.unavailable_reason('UNA-1'))
+                reason = handover.unavailable_reason('UNA-1')
+                self.assertTrue(reason.startswith(HOW_HANDOVER_WORKS), reason)
+                self.assertIn('ticket is in Bitbucket, and kato cannot assign Bitbucket tickets', reason)
 
     def test_a_service_without_the_accessors_reads_as_unavailable(self) -> None:
         handover = TaskHandover(task_service=object(), task_state_service=None, session_manager=None)
-        self.assertIn('(this one)', handover.unavailable_reason('UNA-1'))
+        self.assertIn('ticket is in this ticket system', handover.unavailable_reason('UNA-1'))
 
     def test_users_are_the_tracker_s_by_handle_and_name(self) -> None:
         self.assertEqual(self.handover.users('UNA-1'), [

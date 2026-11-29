@@ -975,7 +975,7 @@ auto-wait row in the tasks rail has a green border (`.tabs-pane-side .tab.is-aut
 
 ### Hand over a task to another kato user (the header's "Hand over")
 ```
-header ⇄ (lifecycle group, before Stop; hidden unless GET /api/sessions/<t>/handover → available)
+header ⇄ (lifecycle group, before Stop; DISABLED with the route's `reason` as its tooltip unless GET /api/sessions/<t>/handover → available — never hidden, AGENTS.md → "Never hide a button")
   → picker: GET …/handover/users (the tracker's assignable people) → pick one
   → UnpushedWorkWarning purpose="handover" (their kato clones from the remote) → POST …/handover {handle, name, wait_for_them}
   → TaskHandover.hand_over: 409 while the agent is mid-turn (running_agents.is_mid_turn)
@@ -1007,7 +1007,7 @@ A person's comment is never deleted (author must be the token's `current_user()`
 worded like kato's but written by someone else is cleared by step 4's override instead. Trackers: `supports_handover`
 (on top of `supports_subtasks`) — YouTrack (Assignee field's user bundle, else `/api/users`; `DELETE` comment) and Jira
 (`user/assignable/search`, people only; `DELETE` comment). GitHub / GitLab / Bitbucket / no tracker / a LOCAL task:
-the button is hidden (`unavailable_reason`). Kato cannot know who runs a kato: anyone assignable is listed. Written
+the button is greyed out and its tooltip says why (`unavailable_reason`) — it used to vanish, and the operator could not find it. Kato cannot know who runs a kato: anyone assignable is listed. Written
 from the trackers' docs; not yet run against a live YouTrack/Jira (the bundle read may need project-admin read access —
 it falls back to every user).
 

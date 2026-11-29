@@ -909,7 +909,7 @@ describe('SessionHeader — Hand over can delete the task here', () => {
     );
     const button = await waitFor(() => {
       const found = container.querySelector('#session-handover');
-      expect(found).not.toBeNull();
+      expect(found && !found.disabled).toBe(true);
       return found;
     });
     fireEvent.click(button);

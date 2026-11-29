@@ -4,7 +4,7 @@
 import { describe, test, expect } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import PlanPane from './PlanPane.jsx';
+import PlanPane, { SPLIT_PLAN_TOOLTIP } from './PlanPane.jsx';
 import { planQueueView } from './planQueue/planQueueViewStore.js';
 
 describe('PlanPane', () => {
@@ -53,11 +53,27 @@ test('a plan can be split into a queue of small tasks from here', () => {
   expect(seen.at(-1)).toBe('UNA-1');
 });
 
-test('nothing to split without a plan, or without the task it belongs to', () => {
+// Never hidden (AGENTS.md → "Never hide a button"): off, and it says why.
+test('nothing to split: the button stays, off, saying why', () => {
+  const seen = [];
+  const unsubscribe = planQueueView.subscribe((request) => seen.push(request.taskId));
+  const split = () => screen.getByRole('button', { name: /split plan/i });
   const { rerender } = render(<PlanPane content="" taskId="UNA-1" />);
-  expect(screen.queryByRole('button', { name: /split plan/i })).toBeNull();
+  const before = seen.length;  // the view replays its last request to a new subscriber
+  expect(split()).toBeDisabled();
+  expect(split().getAttribute('data-tooltip')).toMatch(/there is no plan yet/);
+  fireEvent.click(split());
+  rerender(<PlanPane content="" loaded={false} taskId="UNA-1" />);
+  expect(split()).toBeDisabled();
+  expect(split().getAttribute('data-tooltip')).toMatch(/still reading the plan/);
   rerender(<PlanPane content="# hi" />);
-  expect(screen.queryByRole('button', { name: /split plan/i })).toBeNull();
+  expect(split()).toBeDisabled();
+  expect(split().getAttribute('data-tooltip')).toMatch(/belongs to no task/);
+  rerender(<PlanPane content="# hi" taskId="UNA-1" />);
+  expect(split()).toBeEnabled();
+  expect(split().getAttribute('data-tooltip')).toBe(SPLIT_PLAN_TOOLTIP);
+  unsubscribe();
+  expect(seen.length).toBe(before);
 });
 
 test('a tab restored by a reload shows nothing until its plan is read — no "No plan yet" flash', () => {
