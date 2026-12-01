@@ -1,4 +1,4 @@
-"""``kato:auto-wait``: Auto mode, the work, the review loop — then the operator's Done.
+"""``kato:auto-wait``: Auto mode, the work, its review loop if tagged — then the operator's Done.
 
 Real stores on disk (``KATO_AUTOPILOT_PATH`` / ``KATO_PLAN_MODE_PATH`` in a temp
 folder), the real ``AgentService``, ``WaitPlanningService`` and
@@ -7,7 +7,9 @@ call is a recorder that must never be reached. No mocks.
 
 Pinned: the tag is read (auto-wait wins over autopilot) and remembered per task;
 the task starts in Auto and its agent is told to finish by itself; the park
-starts the review loop (default rounds, or the ticket's own) even with
+starts the review loop ONLY when the ticket has a ``kato:review-loop`` tag (the
+ticket's own rounds) — untagged, neither the park nor the done token starts one
+(it used to default to five rounds nobody asked for); it parks even with
 auto-push on; neither the park, the done token nor a CLEAN loop presses Done;
 the tag removed releases it; the tasks rail gets the level; a task that already
 had its review loop gets no second one from a later done token.
@@ -55,6 +57,9 @@ from review_loop_core_lib.review_loop_core_lib.data.state import ReviewLoopState
 from review_loop_core_lib.review_loop_core_lib.store import ReviewLoopStore
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+#: An auto-wait ticket that ALSO asks for a review loop (the default rounds).
+REVIEWED = [TaskTags.AUTO_WAIT, TaskTags.REVIEW_LOOP]
 
 
 class _Isolated(unittest.TestCase):
@@ -148,6 +153,8 @@ class ModeAndGuidanceTests(_Isolated):
         self.assertIn(KATO_TASK_DONE_SENTINEL, prompt)
         self.assertIn('nothing is pushed', prompt)
         self.assertNotIn('presses Done itself', prompt)
+        # The agent is not promised a review it will not get.
+        self.assertIn('if a review loop was asked for', prompt)
         self.assertEqual(with_autopilot_guidance('UNA-1', ''), AUTO_WAIT_GUIDANCE)
 
     def test_tests_off_drops_its_tests_pass(self) -> None:
@@ -271,9 +278,24 @@ class AgentServiceTests(_Isolated):
         prepared = PreparedTaskContext(repositories=[], repository_branches={}, branch_name=task.id)
         return agent._pause_for_push_approval(task, prepared, {'success': True})
 
-    def test_the_park_starts_the_review_loop_with_the_default_rounds_and_presses_nothing(self) -> None:
+    def test_an_untagged_park_starts_no_review_loop_and_presses_nothing(self) -> None:
+        # The report (2026-11-30): an Auto task with no review-loop tag ran a
+        # five-round loop nobody asked for. Only the tag starts one.
         set_automation_level('UNA-1', AUTO_WAIT)
         task = Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT])
+        agent = self._agent(task)
+        with self.assertLogs(self.logger, level='INFO') as logs:
+            result = self._park(agent, task)
+        self.assertEqual(self.loops.calls, [])
+        self.assertEqual(self.done.calls, [])
+        self.assertNotIn('autopilot', result)
+        self.assertEqual(result['status'], 'awaiting_push_approval')
+        self.assertTrue(any('no review loop was asked for' in line for line in logs.output))
+        self.assertFalse(any('the review loop runs' in line for line in logs.output))
+
+    def test_a_tagged_park_starts_the_review_loop_with_the_default_rounds_and_presses_nothing(self) -> None:
+        set_automation_level('UNA-1', AUTO_WAIT)
+        task = Task(id='UNA-1', tags=REVIEWED)
         agent = self._agent(task)
         with self.assertLogs(self.logger, level='INFO') as logs:
             result = self._park(agent, task)
@@ -300,13 +322,23 @@ class AgentServiceTests(_Isolated):
         self.assertIn('the review loop ended clean — the task waits for you to press Done', said[0])
         self.assertIn('ended without a verdict', said[1])
 
-    def test_the_done_token_from_a_chat_starts_the_loop_and_never_publishes(self) -> None:
+    def test_the_done_token_from_a_tagged_chat_starts_the_loop_and_never_publishes(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)
-        agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+        agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
         with patch.object(AgentService, 'publish', new=_MustNotRun('publish')):
             self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
         self.assertEqual(self.loops.calls, [('UNA-1', DEFAULT_MAX_ROUNDS)])
         self.assertEqual(self.done.calls, [])
+
+    def test_the_done_token_from_an_untagged_chat_starts_no_loop_and_never_publishes(self) -> None:
+        set_automation_level('UNA-1', AUTO_WAIT)
+        agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+        with self.assertLogs(self.logger, level='INFO') as logs:
+            with patch.object(AgentService, 'publish', new=_MustNotRun('publish')):
+                self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
+        self.assertEqual(self.loops.calls, [])
+        self.assertEqual(self.done.calls, [])
+        self.assertTrue(any('no review loop was asked for' in line for line in logs.output))
 
     @staticmethod
     def _had_a_loop(task_id: str, status: ReviewLoopStatus) -> None:
@@ -323,7 +355,7 @@ class AgentServiceTests(_Isolated):
             with self.subTest(status=status.value):
                 set_automation_level('UNA-1', AUTO_WAIT)
                 self._had_a_loop('UNA-1', status)
-                agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+                agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
                 with self.assertLogs(self.logger, level='INFO') as logs:
                     with patch.object(AgentService, 'publish', new=_MustNotRun('publish')):
                         self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
@@ -335,21 +367,21 @@ class AgentServiceTests(_Isolated):
     def test_a_loop_that_found_nothing_to_review_read_nothing_so_the_next_done_token_reviews(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)
         self._had_a_loop('UNA-1', ReviewLoopStatus.NOTHING_TO_REVIEW)
-        agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+        agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
         self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
         self.assertEqual(self.loops.calls, [('UNA-1', DEFAULT_MAX_ROUNDS)])
 
     def test_another_task_s_loop_does_not_count(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)
         self._had_a_loop('UNA-2', ReviewLoopStatus.CLEAN)
-        agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+        agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
         self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
         self.assertEqual(self.loops.calls, [('UNA-1', DEFAULT_MAX_ROUNDS)])
 
     def test_a_deleted_task_s_loops_go_with_it_so_added_again_it_is_reviewed(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)
         self._had_a_loop('UNA-1', ReviewLoopStatus.CLEAN)
-        agent = self._agent(Task(id='UNA-1', tags=[TaskTags.AUTO_WAIT]))
+        agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
         agent.review_loops.forget('UNA-1')
         self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
         self.assertEqual(self.loops.calls, [('UNA-1', DEFAULT_MAX_ROUNDS)])
@@ -361,7 +393,7 @@ class AgentServiceTests(_Isolated):
         with self.assertLogs(self.logger, level='INFO') as logs:
             self.assertTrue(agent._autopilot.agent_said_done('UNA-1'))
         self.assertEqual(self.loops.calls, [])
-        self.assertTrue(any('the review loop runs once kato\'s own run parks' in line for line in logs.output))
+        self.assertTrue(any('kato\'s own run parks next' in line for line in logs.output))
 
     def test_an_unreadable_task_starts_no_loop_and_publishes_nothing(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)
@@ -393,6 +425,16 @@ class AgentServiceTests(_Isolated):
     def test_no_tag_no_loop(self) -> None:
         agent = self._agent()
         self.assertEqual(agent._review_loop_rounds(Task(id='UNA-9', tags=[])), 0)
+
+    def test_no_level_implies_a_loop_only_the_tag_does(self) -> None:
+        agent = self._agent()
+        for level, tags in ((AUTO_WAIT, [TaskTags.AUTO_WAIT]), (AUTOPILOT, [TaskTags.AUTOPILOT])):
+            with self.subTest(level=level):
+                set_automation_level('UNA-1', level)
+                self.assertEqual(agent._review_loop_rounds(Task(id='UNA-1', tags=tags)), 0)
+                self.assertEqual(
+                    agent._review_loop_rounds(Task(id='UNA-1', tags=[*tags, 'kato:review-loop:3'])), 3,
+                )
 
     def test_autopilot_still_presses_done(self) -> None:
         set_automation_level('UNA-1', AUTOPILOT)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AgentBackendTabs from './AgentBackendTabs.jsx';
 import AgentBackendSetup from './AgentBackendSetup.jsx';
+import ChatPermissionSlot from './ChatPermissionSlot.jsx';
 import { backendLabel } from './AgentBackendChip.jsx';
 import { useActiveBackend } from '../stores/activeBackendStore.js';
 import { createPortal } from 'react-dom';
@@ -975,22 +976,13 @@ export default function SessionDetail({
             reads as part of the chat and the transcript never bleeds
             through it (the earlier "floating dock" overlapped chat
             text that scrolled behind it). */}
-        {/* The agent's permission ask lands HERE, portaled in by
-            GlobalPermissionContainer (which stays the single owner of the
-            submit/resolve path — see there). It is anchored above the
-            composer, so its position does not depend on where it sits in
-            this list.
-
-            Rendered UNCONDITIONALLY, outside the ready/unready branch, the
-            same way Layout keeps ``#task-header-slot`` alive. Inside the
-            branch the node was destroyed and re-created whenever the
-            operator clicked an agent tab whose CLI is not installed — and
-            the container caches this node, so the portal went on writing
-            into a DETACHED element: the ask vanished while the subprocess
-            was still blocked waiting for the answer. An always-present slot
-            has no such state to get stale. */}
-        <div id="chat-permission-slot" />
         {backendUnready ? (
+          <>
+          {/* No transcript on this branch, so the agent's approval ask
+              (portaled in by GlobalPermissionContainer) sits above the
+              setup panel instead: the agent that asked is still blocked
+              waiting for it. */}
+          <ChatPermissionSlot />
           <AgentBackendSetup
             backend={activeBackendEntry.id}
             error={activeBackendEntry.error}
@@ -998,6 +990,7 @@ export default function SessionDetail({
             rechecking={rechecking}
             onRecheck={recheckBackends}
           />
+          </>
         ) : (
         <>
         <EventLog
@@ -1011,6 +1004,12 @@ export default function SessionDetail({
           onOpenFile={onOpenFile}
           pinRequestId={pinRequestId}
           footer={
+            <>
+            {/* The agent's approval ask (in-chat mode), portaled in by
+                GlobalPermissionContainer: right after the tool call that
+                asked, as part of the transcript, so the operator can
+                scroll up and read what the agent said before asking. */}
+            <ChatPermissionSlot />
             <WorkingIndicator
               active={stream.turnInFlight || hasPendingPermission}
               waitingForApproval={hasPendingPermission}
@@ -1019,6 +1018,7 @@ export default function SessionDetail({
               // indicator's nudge button, not something they typed.
               onContinue={() => deliverMessage('continue', [], { fromKato: true })}
             />
+            </>
           }
         />
         <QueuedMessageList

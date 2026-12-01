@@ -22,8 +22,8 @@ _AFTER_IT = {
     AUTO_WAIT: (
         '## Auto-wait — this task finishes by itself, then waits for the operator',
         'The operator put this task on auto-wait.',
-        'Kato then reviews the change in a review loop and leaves the task for the operator: '
-        'nothing is pushed and no pull request is opened until they press Done.',
+        'Kato then reviews the change if a review loop was asked for, and leaves the task for '
+        'the operator: nothing is pushed and no pull request is opened until they press Done.',
     ),
 }
 

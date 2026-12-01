@@ -14,6 +14,11 @@ export function ticketStateOf(session) {
   return String((session && session.ticket_state) || '').trim();
 }
 
+// How a picked state reads on screen: the "no status" option by its label.
+export function ticketStateLabel(state) {
+  return state === NO_TICKET_STATE ? 'No status' : String(state || '');
+}
+
 // ``[{ value, label, count }]``: "All" first, then each state the tasks are in
 // (alphabetical, so the list does not jump as counts change), then "No
 // status". The state picked stays offered at 0 when no task is in it any more,
@@ -31,7 +36,7 @@ export function ticketStateOptions(sessions, picked = ALL_TICKET_STATES) {
     { value: ALL_TICKET_STATES, label: 'All', count: list.length },
     ...states.map((state) => ({ value: state, label: state, count: counts.get(state) })),
     ...(counts.has(NO_TICKET_STATE)
-      ? [{ value: NO_TICKET_STATE, label: 'No status', count: counts.get(NO_TICKET_STATE) }]
+      ? [{ value: NO_TICKET_STATE, label: ticketStateLabel(NO_TICKET_STATE), count: counts.get(NO_TICKET_STATE) }]
       : []),
   ];
 }

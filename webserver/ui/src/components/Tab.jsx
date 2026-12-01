@@ -194,7 +194,7 @@ function Tab({
     // SEPARATE axis from the status dot (``dotClass``), which the single
     // agent-status derivation owns — this never touches that dot.
     isReviewLoopRunning(session.review_loop) && 'has-review-loop',
-    // ``kato:auto-wait``: kato does the work and its review, then waits for
+    // ``kato:auto-wait``: kato does the work (its review if tagged), then waits for
     // the operator's Done — the row says so with a green border.
     session.automation === AUTOMATION_LEVEL.AUTO_WAIT && 'is-auto-wait',
   );

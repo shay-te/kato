@@ -958,14 +958,15 @@ CLEAN (stuck, max rounds, stopped, failed, nothing to review), the done token du
 before). A finished Done now also drops the task's parked "Approve push" entry (it was just published). Anyone
 who can tag the ticket can turn this on: it skips the operator's look before the push (the PR is still reviewed).
 
-**`kato:auto-wait`: the same road, and it stops before Done.** Auto mode, the work, then the review loop — the default
-rounds unless the ticket's own `kato:review-loop:<n>` names them (`AgentService._review_loop_rounds`) — and then the
-task waits for the operator's own Done: never a push, a PR or a ticket move of its own, whatever the loop says
-(`AutopilotFinisher` asks the level; only `autopilot` presses). Its done token never publishes (in a chat it starts the
-loop — ONCE per task: the agent prints the token after every later request too, and each one started a whole new loop,
+**`kato:auto-wait`: the same road, and it stops before Done.** Auto mode, the work, then — ONLY when the ticket also
+has a `kato:review-loop` tag — the review loop (`AgentService._review_loop_rounds`: the tag is the one thing that starts
+a loop, for every level; auto-wait used to default to 5 rounds and an untagged Auto task ran five reviews nobody asked
+for, 2026-11-30 — do not bring the default back), and then the task waits for the operator's own Done: never a push, a
+PR or a ticket move of its own, whatever the loop says (`AutopilotFinisher` asks the level; only `autopilot` presses).
+Its done token never publishes (in a tagged chat it starts the loop — ONCE per task: the agent prints the token after every later request too, and each one started a whole new loop,
 "whenever I tell him a prompt to fix something he will start the review loops again … wastes tokens". A task that already
 had a loop, any ending but `nothing_to_review`, the operator's own included — `AgentService._task_was_reviewed`, read from
-the loop store, so deleting the task resets it — gets none; the loop button starts another. Autopilot still reviews every
+the loop store, so deleting the task resets it — gets none; the loop button starts another. A tagged autopilot task still reviews every
 time: its token pushes), and `KATO_AUTO_PUSH_ENABLED` does not skip its park (`_should_pause_for_push_approval`). With both tags auto-wait
 wins — not pressing Done is the stricter statement. ONE store holds the level: `helpers/autopilot_store.py`
 (`automation_level` → `'autopilot' | 'auto-wait' | ''`, `~/.kato/autopilot_tasks.json` as `{task: level}`; an older file —

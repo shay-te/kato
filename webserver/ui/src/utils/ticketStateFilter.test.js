@@ -6,6 +6,7 @@ import {
   NO_TICKET_STATE,
   filterByTicketState,
   hasTicketStates,
+  ticketStateLabel,
   ticketStateOptions,
 } from './ticketStateFilter.js';
 
@@ -49,4 +50,11 @@ test('the dropdown is worth showing once a state is known, or one is picked', ()
   assert.equal(hasTicketStates([{ task_id: 'GH-1' }], 'In Review'), true);
   assert.equal(hasTicketStates(null), false);
   assert.deepEqual(filterByTicketState(null, 'x'), []);
+});
+
+test('a picked state reads as itself, and the no-status option by its label', () => {
+  assert.equal(ticketStateLabel('In Review'), 'In Review');
+  assert.equal(ticketStateLabel(NO_TICKET_STATE), 'No status');
+  assert.equal(ticketStateLabel(''), '');
+  assert.equal(ticketStateLabel(null), '');
 });

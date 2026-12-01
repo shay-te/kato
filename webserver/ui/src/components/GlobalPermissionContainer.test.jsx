@@ -17,6 +17,7 @@ vi.mock('../api.js', () => ({
 
 import { fetchPendingPermissions, postSession } from '../api.js';
 import { permissionStore } from '../stores/permissionStore.js';
+import { chatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
 import GlobalPermissionContainer from './GlobalPermissionContainer.jsx';
 import {
   APPROVAL_MODE_GLOBAL,
@@ -46,10 +47,13 @@ beforeEach(() => {
   const slot = document.createElement('div');
   slot.id = 'chat-permission-slot';
   document.body.appendChild(slot);
+  chatPermissionSlot.attach(slot);
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  document.getElementById('chat-permission-slot')?.remove();
+  const slot = document.getElementById('chat-permission-slot');
+  chatPermissionSlot.detach(slot);
+  slot?.remove();
 });
 
 
@@ -312,6 +316,34 @@ describe('GlobalPermissionContainer — the approval-mode setting', () => {
     await screen.findByRole('heading');
     expect(document.querySelector('.modal.is-inline')).toBeTruthy();
     expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+  });
+
+  test('in IN-CHAT mode the card follows the slot when the chat moves it', async () => {
+    // The slot moves: it is the transcript's last entry while the chat is
+    // shown, and sits above the agent setup panel while a tab whose CLI is
+    // missing is shown. A cached node would leave the card in a DETACHED
+    // element — gone from the screen while the agent waits for the answer.
+    writeApprovalMode(APPROVAL_MODE_IN_CHAT);
+    fetchPendingPermissions.mockResolvedValue({ pending: [_ask('POJ-9')] });
+    render(<GlobalPermissionContainer activeTaskId="POJ-9" />);
+    await screen.findByRole('heading');
+    const first = document.getElementById('chat-permission-slot');
+    expect(first.querySelector('.modal.is-inline')).toBeTruthy();
+
+    const moved = document.createElement('div');
+    act(() => {
+      chatPermissionSlot.detach(first);
+      first.remove();
+      document.body.appendChild(moved);
+      chatPermissionSlot.attach(moved);
+    });
+    expect(moved.querySelector('.modal.is-inline')).toBeTruthy();
+    expect(screen.getByRole('heading')).toHaveTextContent(/POJ-9.*wants permission/);
+
+    act(() => { chatPermissionSlot.detach(moved); });
+    moved.remove();
+    // No chat on screen → nothing drawn in-chat (the roster still says so).
+    expect(document.querySelector('.modal.is-inline')).toBeNull();
   });
 
   test('the roster still lists waiting chats in BOTH modes', async () => {

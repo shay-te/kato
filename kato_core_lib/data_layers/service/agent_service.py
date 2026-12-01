@@ -29,7 +29,6 @@ from kato_core_lib.validation.startup_dependency_validator import (
 from kato_core_lib.helpers.automation_switches_utils import run_tests_enabled
 from kato_core_lib.helpers.autopilot_store import is_auto_wait
 from kato_core_lib.helpers.kato_tag_utils import (
-    DEFAULT_MAX_ROUNDS,
     is_review_loop_tag,
     review_rounds_from_tag,
 )
@@ -1094,8 +1093,8 @@ class AgentService(MissionStepLoggerMixin, Service):
         """
         if not auto_push_enabled():
             return True
-        # ``kato:auto-wait`` stops before Done whatever the switch says: its
-        # review loop runs at the park, and the push is the operator's.
+        # ``kato:auto-wait`` stops before Done whatever the switch says: the
+        # push is the operator's (its review loop, when tagged, runs at the park).
         if is_auto_wait(getattr(task, 'id', '')):
             return True
         return AgentService._task_has_wait_before_push_tag(task)
@@ -1215,9 +1214,11 @@ class AgentService(MissionStepLoggerMixin, Service):
         """The rounds the task's ``kato:review-loop`` tags ask for; 0 means no loop.
 
         Two tags on one ticket take the larger, so the answer does not depend on
-        the order the tracker lists them in. A task on ``kato:auto-wait`` always
-        has its loop — the default rounds unless a tag names them: reviewing the
-        work before the operator's Done is what that tag asks for.
+        the order the tracker lists them in. ONLY the tag starts a loop: a task
+        on ``kato:auto-wait`` or ``kato:autopilot`` without one gets none. Auto-wait
+        used to default to the full rounds, and an untagged Auto task ran five
+        review rounds nobody asked for (2026-11-30) — a loop spends tokens, so it
+        is asked for per ticket, never implied by another tag.
         """
         rounds = 0
         for tag in getattr(task, 'tags', None) or []:
@@ -1229,8 +1230,6 @@ class AgentService(MissionStepLoggerMixin, Service):
                     'ignoring malformed tag %r on task %s', tag, task.id,
                 )
             rounds = max(rounds, tag_rounds)
-        if not rounds and is_auto_wait(task.id):
-            return DEFAULT_MAX_ROUNDS
         return rounds
 
 

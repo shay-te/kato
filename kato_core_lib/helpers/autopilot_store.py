@@ -4,8 +4,8 @@ Two ticket tags set it (``kato_tag_utils.automation_level_from_tags``):
 
 * ``kato:autopilot`` → :data:`AUTOPILOT`: Auto mode, the work, its review loop if
   tagged, and Done pressed for the operator (push, pull request, ticket);
-* ``kato:auto-wait`` → :data:`AUTO_WAIT`: Auto mode, the work, the review loop —
-  and then it waits: the operator presses Done. With both tags, auto-wait wins:
+* ``kato:auto-wait`` → :data:`AUTO_WAIT`: Auto mode, the work, its review loop if
+  tagged — and then it waits: the operator presses Done. With both tags, auto-wait wins:
   "do not press Done" is the stricter statement.
 
 The tags live on the ticket, but a chat is spawned — and its work finishes —
@@ -81,7 +81,7 @@ def is_autopilot(task_id: object) -> bool:
 
 
 def is_auto_wait(task_id: object) -> bool:
-    """Does kato do the work and its review loop, then wait for the operator's Done?"""
+    """Does kato do the work (and its review loop, if tagged), then wait for the operator's Done?"""
     return automation_level(task_id) == AUTO_WAIT
 
 

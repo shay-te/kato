@@ -119,3 +119,104 @@ describe('BulkForgetModal', () => {
     expect(screen.getByLabelText('Select every task')).toBeDisabled();
   });
 });
+
+// ── "on the delete task dialog also filter by the task status from youtrack"
+describe('BulkForgetModal — the ticket status filter', () => {
+  const tracked = [
+    { task_id: 'UNA-1', task_summary: 'one', ticket_state: 'Done' },
+    { task_id: 'UNA-2', task_summary: 'two', ticket_state: 'In Progress' },
+    { task_id: 'UNA-3', task_summary: 'three', ticket_state: 'Done' },
+    { task_id: 'LOCAL-4', task_summary: 'four', ticket_state: '' },
+  ];
+  const filter = () => screen.getByLabelText('Show the tasks in one status');
+  const pick = (state) => fireEvent.change(filter(), { target: { value: state } });
+  const shownIds = () => screen.queryAllByLabelText(/^Select (?!every)/)
+    .map((box) => box.getAttribute('aria-label').replace('Select ', ''));
+
+  beforeEach(() => { deleteQueue.reset(); });
+  afterEach(() => { cleanup(); deleteQueue.reset(); });
+
+  test('no dropdown while no task has a known status', () => {
+    renderModal();
+    expect(screen.queryByLabelText('Show the tasks in one status')).toBeNull();
+  });
+
+  test('it starts at All and offers each status with its count', () => {
+    renderModal({ sessions: tracked });
+    expect(filter()).toHaveValue('');
+    expect(Array.from(filter().options).map((option) => option.textContent)).toEqual([
+      'All (4)', 'Done (2)', 'In Progress (1)', 'No status (1)',
+    ]);
+    expect(shownIds()).toEqual(['UNA-1', 'UNA-2', 'UNA-3', 'LOCAL-4']);
+  });
+
+  test('picking a status shows only its tasks, and says how many of all', () => {
+    renderModal({ sessions: tracked });
+    pick('Done');
+    expect(shownIds()).toEqual(['UNA-1', 'UNA-3']);
+    expect(screen.getByText('Showing 2 of 4')).toBeInTheDocument();
+    pick('(no status)');
+    expect(shownIds()).toEqual(['LOCAL-4']);
+  });
+
+  test('each row shows its ticket status', () => {
+    renderModal({ sessions: tracked });
+    const row = within(screen.getByLabelText('Select UNA-2').closest('label'));
+    expect(row.getByText('In Progress')).toHaveClass('bulk-forget-ticket-state');
+    const local = screen.getByLabelText('Select LOCAL-4').closest('label');
+    expect(local.querySelector('.bulk-forget-ticket-state')).toBeNull();
+  });
+
+  test('select-all takes only the shown tasks, and only they are deleted', () => {
+    const { onRun } = renderModal({ sessions: tracked });
+    pick('Done');
+    fireEvent.click(screen.getByLabelText('Select every task'));
+    fireEvent.click(screen.getByRole('button', { name: /Delete 2 tasks/ }));
+    expect(onRun).toHaveBeenCalledWith(['UNA-1', 'UNA-3']);
+  });
+
+  test('a task ticked and then hidden by the filter is neither counted nor deleted', () => {
+    const { onRun } = renderModal({ sessions: tracked });
+    fireEvent.click(screen.getByLabelText('Select UNA-2'));
+    fireEvent.click(screen.getByLabelText('Select UNA-1'));
+    pick('Done');
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Delete 1 task/ }));
+    expect(onRun).toHaveBeenCalledWith(['UNA-1']);
+    // Back to All, the earlier tick is still there.
+    pick('');
+    expect(screen.getByLabelText('Select UNA-2')).toBeChecked();
+  });
+
+  test('select-all off clears only the shown tasks', () => {
+    renderModal({ sessions: tracked });
+    fireEvent.click(screen.getByLabelText('Select UNA-2'));
+    pick('Done');
+    fireEvent.click(screen.getByLabelText('Select every task'));
+    fireEvent.click(screen.getByLabelText('Select every task'));
+    expect(screen.getByRole('button', { name: /Delete 0 tasks/ })).toBeDisabled();
+    pick('');
+    expect(screen.getByLabelText('Select UNA-2')).toBeChecked();
+  });
+
+  test('a status left with no tasks says so, and stays picked', () => {
+    const view = renderModal({ sessions: tracked });
+    pick('In Progress');
+    view.rerender(
+      <BulkForgetModal
+        sessions={tracked.filter((s) => s.task_id !== 'UNA-2')}
+        onRun={view.onRun}
+        onClose={view.onClose}
+      />,
+    );
+    expect(screen.getByText('No tasks in “In Progress”.')).toBeInTheDocument();
+    expect(filter()).toHaveValue('In Progress');
+  });
+
+  test('the filter locks while a delete runs', () => {
+    renderModal({ sessions: tracked });
+    act(() => { deleteQueue.enqueue(['UNA-1']); });
+    act(() => { deleteQueue.starting('UNA-1'); });
+    expect(filter()).toBeDisabled();
+  });
+});

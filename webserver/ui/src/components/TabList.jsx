@@ -10,7 +10,7 @@ import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useHoverExpandPanel } from '../hooks/useHoverExpandPanel.js';
 import { useTicketStateFilter } from '../hooks/useTicketStateFilter.js';
-import { NO_TICKET_STATE, filterByTicketState } from '../utils/ticketStateFilter.js';
+import { filterByTicketState, ticketStateLabel } from '../utils/ticketStateFilter.js';
 import TicketStateFilter from './TicketStateFilter.jsx';
 import { revealInView } from '../utils/scrollUtils.js';
 import TaskMenuResizer from './TaskMenuResizer.jsx';
@@ -444,8 +444,8 @@ export default function TabList({
   // where the dropdown is out of sight), with the way back to all of them.
   const filterNote = stateFilter ? (
     <p className="tabs-filter-note">
-      <span className="tabs-filter-note-label" title={`Showing the tasks in “${stateFilter === NO_TICKET_STATE ? 'No status' : stateFilter}”`}>
-        {stateFilter === NO_TICKET_STATE ? 'No status' : stateFilter}
+      <span className="tabs-filter-note-label" title={`Showing the tasks in “${ticketStateLabel(stateFilter)}”`}>
+        {ticketStateLabel(stateFilter)}
       </span>
       <button type="button" className="tabs-filter-note-clear" aria-label="Show all tasks" title="Show all tasks"
         onClick={() => setStateFilter('')}>

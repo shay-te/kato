@@ -4,6 +4,14 @@ import DialogShell from './DialogShell.jsx';
 import { useEscapeKey } from '../hooks/useEscapeKey.js';
 import { DELETE_STATE, deleteQueue } from '../stores/deleteQueueStore.js';
 import { toggledSet } from '../utils/toggledSet.js';
+import {
+  ALL_TICKET_STATES,
+  filterByTicketState,
+  hasTicketStates,
+  ticketStateLabel,
+  ticketStateOf,
+} from '../utils/ticketStateFilter.js';
+import TicketStateFilter from './TicketStateFilter.jsx';
 
 // Pick several tasks and delete them in one go, with per-task progress.
 //
@@ -13,9 +21,14 @@ import { toggledSet } from '../utils/toggledSet.js';
 // tasks multiple times" — so the run has to say, per task, which are waiting,
 // which is going, and which are finished.
 //
-// The list is deliberately NOT filtered to "safe" tasks. The operator manages
+// The list is never filtered to "safe" tasks by kato. The operator manages
 // their own board; hiding rows would just send them back to deleting one at a
-// time from the tab strip.
+// time from the tab strip. THEY can narrow it by the ticket's status (YouTrack
+// / Jira — "filter by the task status", 2026-12-01): the tasks menu's own
+// dropdown and functions, starting at "All" every time the dialog opens (a
+// delete dialog never hides rows on a remembered pick). Each row shows its
+// ticket's status. Only what is on screen is deleted: a task ticked and then
+// hidden by the filter is neither counted nor deleted.
 
 function StateCell({ entry }) {
   if (!entry) { return <span className="bulk-forget-state" />; }
@@ -43,6 +56,7 @@ function StateCell({ entry }) {
 
 export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
   const [selected, setSelected] = useState(() => new Set());
+  const [stateFilter, setStateFilter] = useState(ALL_TICKET_STATES);
   const [progress, setProgress] = useState(() => deleteQueue.snapshot());
   useEffect(() => deleteQueue.subscribe(setProgress), []);
 
@@ -53,17 +67,25 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
     [progress],
   );
 
-  // Rows still on the board. A task that finished deleting drops out of
-  // ``sessions`` on the next poll, so the run naturally shrinks the list.
-  const rows = sessions;
-  const allSelected = rows.length > 0 && rows.every((s) => selected.has(s.task_id));
+  // Rows still on the board, in the status picked. A task that finished
+  // deleting drops out of ``sessions`` on the next poll, so the run naturally
+  // shrinks the list.
+  const rows = useMemo(() => filterByTicketState(sessions, stateFilter), [sessions, stateFilter]);
+  const picked = rows.filter((s) => selected.has(s.task_id)).map((s) => s.task_id);
+  const allSelected = rows.length > 0 && picked.length === rows.length;
 
   function toggle(taskId) {
     setSelected((prev) => toggledSet(prev, taskId));
   }
 
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(rows.map((s) => s.task_id)));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const s of rows) {
+        if (allSelected) { next.delete(s.task_id); } else { next.add(s.task_id); }
+      }
+      return next;
+    });
   }
 
   const counts = useMemo(() => {
@@ -90,6 +112,22 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
       backdropClose={!running}
     >
       <div className="bulk-forget-body">
+        {hasTicketStates(sessions, stateFilter) && (
+          <div className="bulk-forget-toolbar">
+            <TicketStateFilter
+              sessions={sessions}
+              value={stateFilter}
+              onChange={setStateFilter}
+              className="bulk-forget-state-filter"
+              disabled={running}
+            />
+            {stateFilter !== ALL_TICKET_STATES && (
+              <span className="bulk-forget-filter-note">
+                {`Showing ${rows.length} of ${sessions.length}`}
+              </span>
+            )}
+          </div>
+        )}
         <div className="bulk-forget-list" role="group" aria-label="Tasks">
           <label className="bulk-forget-row is-head">
             <input
@@ -100,10 +138,11 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
               aria-label="Select every task"
             />
             <span className="bulk-forget-id">Task</span>
-            <span className="bulk-forget-state-head">Status</span>
+            <span className="bulk-forget-state-head">Progress</span>
           </label>
           {rows.map((session) => {
             const id = session.task_id;
+            const ticketState = ticketStateOf(session);
             return (
               <label className="bulk-forget-row" key={id}>
                 <input
@@ -114,7 +153,14 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
                   aria-label={`Select ${id}`}
                 />
                 <span className="bulk-forget-id">
-                  {id}
+                  <span className="bulk-forget-id-line">
+                    {id}
+                    {ticketState && (
+                      <span className="bulk-forget-ticket-state" title="The ticket's status">
+                        {ticketState}
+                      </span>
+                    )}
+                  </span>
                   {session.task_summary && (
                     <span className="bulk-forget-summary">{session.task_summary}</span>
                   )}
@@ -124,7 +170,11 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
             );
           })}
           {rows.length === 0 && (
-            <p className="bulk-forget-empty">No tasks to delete.</p>
+            <p className="bulk-forget-empty">
+              {sessions.length === 0
+                ? 'No tasks to delete.'
+                : `No tasks in “${ticketStateLabel(stateFilter)}”.`}
+            </p>
           )}
         </div>
 
@@ -138,7 +188,7 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
             <span className="bulk-forget-progress">
               {counts.done > 0 || counts.failed > 0
                 ? `${counts.done} deleted${counts.failed ? `, ${counts.failed} failed` : ''}`
-                : `${selected.size} selected`}
+                : `${picked.length} selected`}
             </span>
           )}
           <span className="bulk-forget-buttons">
@@ -148,10 +198,10 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
             <button
               type="button"
               className="danger"
-              disabled={running || selected.size === 0}
-              onClick={() => onRun(Array.from(selected))}
+              disabled={running || picked.length === 0}
+              onClick={() => onRun(picked)}
             >
-              {running ? 'Deleting…' : `Delete ${selected.size} task${selected.size === 1 ? '' : 's'}`}
+              {running ? 'Deleting…' : `Delete ${picked.length} task${picked.length === 1 ? '' : 's'}`}
             </button>
           </span>
         </div>

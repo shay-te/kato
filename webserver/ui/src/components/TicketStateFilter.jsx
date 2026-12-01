@@ -1,13 +1,17 @@
 import { hasTicketStates, ticketStateOptions } from '../utils/ticketStateFilter.js';
 
-// The tasks menu's status dropdown: "All", or one state of the tasks' tickets
-// (YouTrack / Jira / local), each with how many tasks are in it. Nothing to
-// show until some task's state is known.
-export default function TicketStateFilter({ sessions, value, onChange }) {
+// The status dropdown: "All", or one state of the tasks' tickets (YouTrack /
+// Jira / local), each with how many tasks are in it. Nothing to show until some
+// task's state is known. Used by the tasks menu and the Delete tasks dialog —
+// ``className`` places it in each.
+export default function TicketStateFilter({
+  sessions, value, onChange, className = 'tabs-state-filter', disabled = false,
+}) {
   if (!hasTicketStates(sessions, value)) { return null; }
   return (
     <select
-      className="pill-select tabs-state-filter"
+      className={`pill-select ${className}`}
+      disabled={disabled}
       aria-label="Show the tasks in one status"
       title="Show only the tasks whose ticket is in one status (YouTrack / Jira), or all of them"
       value={value}

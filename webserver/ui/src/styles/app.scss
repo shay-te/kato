@@ -1234,7 +1234,7 @@ body {
   outline: none;
 }
 
-/* ``kato:auto-wait`` — kato does the work and its review loop, then waits for
+/* ``kato:auto-wait`` — kato does the work (its review loop if tagged), then waits for
  * the operator's Done: a green border, collapsed or not (it keeps its box like
  * the task on screen does). After hover and active so it wins over their rims;
  * a task waiting for you (orange, below) still wins over it. The review loop's
@@ -13454,89 +13454,69 @@ button.settings-prompt-editor-head {
   cursor: default;
 }
 
+/* The slot the chat renders as the last entry of its transcript
+ * (ChatPermissionSlot). ``display: contents`` so the card inside it is a
+ * flex item of the log like every bubble, and an EMPTY slot generates no box
+ * at all — otherwise it would still cost the log an extra row gap. */
+#chat-permission-slot {
+  display: contents;
+}
+
 /* The ask rendered INSIDE the chat rather than over the app. Reuses the
  * modal's own card so the content is identical; only the overlay is
- * dropped. */
+ * dropped.
+ *
+ * In the transcript's normal flow, NOT floating over it. It used to be
+ * absolutely positioned above the composer, covering the replies the
+ * question was about, and the operator could not scroll up to read what the
+ * agent had just said ("make it part of the chat, let me scroll to the top").
+ * The log already reserves room for the floating composer at its bottom
+ * (``#event-log``'s padding-bottom, from --composer-h / --queued-h), so the
+ * last entry — this card — always clears it. */
 .modal.is-inline {
-  /* Anchored ABOVE the floating composer, exactly like
-   * ``.queued-message-list`` — the app's existing answer to "sit above the
-   * capsule". ``#message-form`` is absolutely positioned over the chat, so
-   * a card left in normal flow competes with an element that is not in
-   * flow: whatever margin it reserves, the composer still paints over its
-   * bottom edge, and the Allow/Deny row ends up underneath the input.
-   *
-   * Same positioning context (the panel card) and the same centring and
-   * width as the composer and the queued list, so the three read as one
-   * stack rather than three things that happen to overlap.
-   *
-   * ``--composer-h`` and ``--queued-h`` are published by those components,
-   * so the offset tracks a composer that grows a second input line or a
-   * queue that gains rows. */
-  position: absolute;
-  left: 50%;
-  /* The composer sits 8px off the bottom, so clearing it needs its height
-   * plus that inset plus a real gap. 26px (what the queued list uses) left
-   * the capsule clipping the card's bottom edge — and the bottom edge is
-   * where the Deny / Allow buttons are, so a few pixels of overlap there
-   * costs more than anywhere else on the card. */
-  /* The fallback errs HIGH on purpose. --composer-h is measured from the
-   * real element, so it is normally exact; but if it is ever missing, too
-   * much clearance costs a little empty space, while too little puts the
-   * Deny / Allow buttons under the input — the one thing that must never
-   * happen. */
-  bottom: calc(
-    var(--composer-h, 140px) + var(--queued-h, 0px) + #{$SPACE-40}
-  );
-  transform: translateX(-50%);
-  width: min(720px, 100% - 32px);
-  /* Under the composer (z-index 10) — the operator must always be able to
-   * reach the input, even with an ask open. */
-  z-index: 9;
+  position: static;
   display: flex;
+  /* Lined up with the bubbles' content column (14px dot + 10px gap), like
+   * the turn's copy button — a reply in the chat, not a popup centred in
+   * it (the base ``.modal`` centres its card). */
+  justify-content: flex-start;
+  margin: 0 0 0 $SPACE-24;
   padding: 0;
-  margin: 0;
   background: none;
   min-height: 0;
+  flex-shrink: 0;
 }
 
 .modal.is-inline .modal-card {
   display: flex;
   flex-direction: column;
-  width: auto;
-  max-width: none;
+  width: 100%;
+  max-width: 720px;
   min-height: 0;
   margin: 0;
-  /* The card is the scroller AND owns its own cap.
-   *
-   * Both live here on purpose: a cap on the wrapper only works if the wrapper
-   * can hand a definite height down, and an earlier attempt using ``50%``
-   * resolved against a parent with no definite height, so it silently did
-   * nothing — the card grew to full content height and its TOP (the task
-   * name, "wants permission", and the sandbox / action-guard warnings) ran
-   * off the pane. Losing the warnings is the worst half to lose: they are
-   * the reason to think twice before approving.
-   *
-   * ``vh`` is always definite, and putting it on the element that scrolls
-   * means the cap and the overflow cannot disagree. A long command, the
-   * guard banners and the raw envelope routinely outrun the space, so this
-   * has to scroll rather than clip. */
-  overflow-y: auto;
-  max-height: 60vh;
-  /* Momentum scrolling, and never let a stray horizontal overflow (a long
-   * one-line command) turn into a page-wide scrollbar. */
-  overscroll-behavior: contain;
+  /* No cap and no scroller of its own: the chat is the one scroller. A card
+   * with its own (``max-height`` + ``overflow``, plus
+   * ``overscroll-behavior: contain``) swallowed the wheel whenever the
+   * pointer was over it, so scrolling up to read the chat stopped dead at
+   * the card. The base ``.modal-card`` caps at 80vh and clips; both are
+   * undone here. ``overflow: visible`` also keeps the card from becoming the
+   * scroll container the decision row below sticks to. */
+  max-height: none;
+  overflow: visible;
   /* Accented edge: this is the one block in the transcript that is waiting
    * on the operator, and it has to be findable when scrolled past. */
   border-color: $C-CYAN-52;
 }
 
-/* The decision row is pinned to the bottom of the card.
+/* The decision row stays reachable while the card is on screen.
  *
- * It is the entire point of the block, and it was the first thing to go
- * out of reach: the content above it (an out-of-sandbox warning, an action
- * guard banner, the command, description, timeout, raw envelope) is easily
- * taller than the pane. Sticky rather than a fixed footer so a short ask
- * still sits directly under its own content. */
+ * It is the entire point of the block, and the content above it (an
+ * out-of-sandbox warning, an action guard banner, the command, a long plan)
+ * is easily taller than the pane. Sticky to the CHAT'S scrollport, whose
+ * content box already ends above the floating composer (the log's
+ * padding-bottom), so ``bottom: 0`` parks it just above the input while the
+ * operator reads the top of a tall ask. A short ask still sits directly
+ * under its own content. */
 .modal.is-inline .modal-actions {
   position: sticky;
   bottom: 0;
@@ -13605,6 +13585,30 @@ button.settings-prompt-editor-head {
   min-width: 520px;
 }
 
+/* The ticket-status filter above the list (the tasks menu's own dropdown), and
+ * how many rows it leaves. */
+.bulk-forget-toolbar {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-10;
+}
+
+/* The dialog has room the rail does not: a status like "Waiting Deploy (12)"
+ * shows whole. */
+.bulk-forget-state-filter {
+  max-width: 260px;
+}
+
+.bulk-forget-state-filter:disabled {
+  color: $C-NEUTRAL-96-A28;
+  cursor: default;
+}
+
+.bulk-forget-filter-note {
+  color: $C-NEUTRAL-64;
+  font-size: $TEXT-12_5;
+}
+
 .bulk-forget-list {
   display: flex;
   flex-direction: column;
@@ -13647,6 +13651,23 @@ button.settings-prompt-editor-head {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+/* The task id, then its ticket's status as a quiet chip. */
+.bulk-forget-id-line {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-8;
+  min-width: 0;
+}
+
+.bulk-forget-ticket-state {
+  padding: $SPACE-2 $SPACE-6;
+  border-radius: $RADIUS-PILL;
+  background: $C-NEUTRAL-100-A06;
+  color: $C-NEUTRAL-64;
+  font-size: $TEXT-11;
+  white-space: nowrap;
 }
 
 .bulk-forget-summary {

@@ -148,6 +148,7 @@ import { BUBBLE_KIND } from '../constants/bubbleKind.js';
 import { _resetQueuedMessagesStore, forgetQueuedMessages, readQueuedMessages } from '../utils/queuedMessagesStore.js';
 import { writeSteerWhileWorking, _resetSteerWhileWorkingPref } from '../utils/composerSteerPref.js';
 import { toast, toastResult } from '../stores/toastStore.js';
+import { chatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
 
 
 describe('lifecycleBanner', () => {
@@ -404,6 +405,36 @@ describe('SessionDetail — working indicator placement', () => {
     const composer = container.querySelector('#message-form');
     expect(composer).toBeInTheDocument();
     expect(log.contains(composer)).toBe(false);
+  });
+
+  test('the approval ask is part of the transcript, before the indicator', async () => {
+    // Reported: the in-chat approval card floated over the chat above the
+    // composer, hiding what the agent had said, and the operator could not
+    // scroll up to read it. Its slot is now an entry INSIDE the scrolling
+    // log — right after the transcript, before the working indicator — and
+    // it announces itself so the ask is portaled into it.
+    useSessionStream.mockReturnValue(_stream({ turnInFlight: true }));
+
+    const { container, unmount } = render(
+      <SessionDetail session={{ task_id: 'T1', agent_backend: 'claude' }} />,
+    );
+
+    const log = await waitFor(() => {
+      const el = container.querySelector('#event-log');
+      expect(el).toBeInTheDocument();
+      return el;
+    });
+    const slot = container.querySelector('#chat-permission-slot');
+    expect(log.contains(slot)).toBe(true);
+    const indicator = container.querySelector('.working-indicator');
+    expect(slot.compareDocumentPosition(indicator) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    // Exactly one slot, and it is the one the ask is drawn into.
+    expect(container.querySelectorAll('#chat-permission-slot')).toHaveLength(1);
+    expect(chatPermissionSlot.current()).toBe(slot);
+
+    unmount();
+    expect(chatPermissionSlot.current()).toBeNull();
   });
 
   test('no indicator in the log when no turn is in flight', async () => {

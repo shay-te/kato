@@ -6,6 +6,7 @@ import PermissionDecisionContainer from './PermissionDecisionContainer.jsx';
 import { postSession } from '../api.js';
 import { permissionStore } from '../stores/permissionStore.js';
 import { usePendingPermissions } from '../hooks/usePendingPermissions.js';
+import { useChatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
 import { unpackPermissionEnvelope } from '../utils/permissionEnvelope.js';
 import { countNoun } from '../utils/pluralize.js';
 import {
@@ -120,10 +121,6 @@ export default function GlobalPermissionContainer({
       ? `(${list.length}) Approval needed — kato`
       : 'Approval needed — kato',
   );
-  // Re-resolves the slot when an ask appears: the chat pane can mount its
-  // slot at any time relative to this component, and the ask may arrive long
-  // after both have settled.
-  const hasAsk = !!current;
   const currentTaskId = current ? unpackPermissionEnvelope(current).taskId : '';
   const currentRequestId = current ? unpackPermissionEnvelope(current).requestId : '';
   // The typing gate only decides whether an ask may OPEN over what the
@@ -243,36 +240,15 @@ export default function GlobalPermissionContainer({
     : null;
 
   // The ask itself, rendered INSIDE the task's own chat rather than over the
-  // whole app. Portaled into the slot SessionDetail renders between the
-  // transcript and the composer, so this component stays the single owner of
-  // the submit/resolve path instead of that logic being copied into the chat.
+  // whole app: portaled into the slot the chat renders as the last entry of
+  // its transcript (ChatPermissionSlot), so it scrolls with the messages and
+  // this component stays the single owner of the submit/resolve path.
   //
   // The slot only exists while that task's chat is mounted, which is exactly
-  // the condition for showing the ask at all.
-  // Resolved in an effect, not during render: the slot belongs to the chat
-  // pane, which mounts AFTER this component, so a render-time lookup finds
-  // nothing on the first pass and the ask never appears. Re-run per task,
-  // because switching tasks unmounts the old slot and mounts a new one.
-  const [cachedSlot, setCachedSlot] = useState(null);
-  useEffect(() => {
-    setCachedSlot(
-      (typeof document !== 'undefined'
-        && document.getElementById('chat-permission-slot')) || null,
-    );
-  }, [activeTaskId, hasAsk]);
-  // Never portal into a DETACHED node.
-  //
-  // Caching the element is what makes the first render work, but a cached
-  // node outlives the DOM it came from: anything that unmounts and remounts
-  // the chat pane without changing the deps above leaves this pointing at an
-  // element no longer in the document, and the ask renders into nothing
-  // while the agent is still blocked waiting for the answer. The
-  // ``isConnected`` check plus a live re-read costs one DOM lookup and makes
-  // that state unreachable rather than merely unlikely.
-  const slot = cachedSlot && cachedSlot.isConnected
-    ? cachedSlot
-    : ((typeof document !== 'undefined'
-      && document.getElementById('chat-permission-slot')) || null);
+  // the condition for showing the ask at all. It announces itself through a
+  // store — mount, move, unmount — so the portal never writes into a node
+  // that has left the document (see chatPermissionSlotStore.js).
+  const slot = useChatPermissionSlot();
 
   const card = current && open ? (
     <PermissionDecisionContainer

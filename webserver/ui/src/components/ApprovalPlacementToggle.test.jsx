@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ChatSettingsPanel from './ChatSettingsPanel.jsx';
 import GlobalPermissionContainer from './GlobalPermissionContainer.jsx';
 import { permissionStore } from '../stores/permissionStore.js';
+import { chatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
 import {
   APPROVAL_MODE_GLOBAL,
   APPROVAL_MODE_IN_CHAT,
@@ -49,10 +50,13 @@ beforeEach(() => {
   const slot = document.createElement('div');
   slot.id = 'chat-permission-slot';
   document.body.appendChild(slot);
+  chatPermissionSlot.attach(slot);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.getElementById('chat-permission-slot')?.remove();
+  const slot = document.getElementById('chat-permission-slot');
+  chatPermissionSlot.detach(slot);
+  slot?.remove();
   _resetApprovalModePref();
 });
 
