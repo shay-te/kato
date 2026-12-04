@@ -34,6 +34,7 @@ from dataclasses import dataclass
 
 from kato_core_lib.data_layers.data.fields import TaskTags
 from kato_core_lib.data_layers.data.task import Task
+from kato_core_lib.helpers.chat_agent_utils import chat_agent, start_on_chosen_agent
 from kato_core_lib.helpers.autopilot_store import automation_level, set_automation_level
 from kato_core_lib.data_layers.service.task_moves import CHAT_OPENED_FOR_IT, IN_PROGRESS, TaskMoves
 from kato_core_lib.data_layers.service.workspace_provisioning_service import (
@@ -443,6 +444,9 @@ class WaitPlanningService(object):
                 f'cannot start a hold session for task {task.id}: '
                 'no planning session runner is wired'
             )
+        start_on_chosen_agent(
+            self._session_manager, task.id, chat_agent(), task_summary=task.summary,
+        )
         return runner.start_session(
             task_id=str(task.id),
             task_summary=str(task.summary or ''),

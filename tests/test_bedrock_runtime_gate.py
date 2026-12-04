@@ -29,14 +29,14 @@ class BedrockRuntimeGateTests(unittest.TestCase):
             for path in package.rglob('*.py'):
                 relative = path.relative_to(repo)
                 if 'tests' in relative.parts or relative.as_posix() == (
-                    'bedrock_core_lib/bedrock_core_lib/runtime.py'
+                    'bedrock_core_lib/bedrock_core_lib/session/context.py'
                 ):
                     continue
                 for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                             and node.func.attr in {'converse', 'converse_stream'}):
                         violations.append(f'{relative}:{node.lineno}')
-        self.assertEqual(violations, [], 'Route Converse through BedrockRuntime')
+        self.assertEqual(violations, [], 'Route Converse through ConverseContext')
 
 
 class BedrockIntegrationTests(unittest.TestCase):
@@ -205,13 +205,13 @@ class BedrockIntegrationTests(unittest.TestCase):
         self.assertEqual(request['messages'][0]['content'], [{'text': 'Review the workspace'}])
         self.assertEqual(
             {tool['toolSpec']['name'] for tool in request['toolConfig']['tools']},
-            {'read_file', 'list_directory'},
+            {'read_file', 'list_directory', 'search_file'},
         )
         self.assertEqual(len(requests), 4)
         first_chat_request = requests[2][1]
         self.assertEqual(
             {tool['toolSpec']['name'] for tool in first_chat_request['toolConfig']['tools']},
-            {'read_file', 'list_directory', 'write_file'},
+            {'read_file', 'list_directory', 'search_file', 'write_file', 'replace_text'},
         )
         self.assertEqual([message['role'] for message in requests[-1][1]['messages']],
                          ['user', 'assistant', 'user'])

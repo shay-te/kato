@@ -91,6 +91,14 @@ class AllSettingsGetTests(_Base):
             for section in sections for field in section['fields']
         ), 1)
 
+    def test_default_chat_setting_offers_claude_bedrock_and_gpt(self) -> None:
+        with patch.dict(os.environ, self._env()):
+            sections = self._client().get('/api/all-settings').get_json()['sections']
+        general = next(section for section in sections if section['id'] == 'general')
+        field = next(field for field in general['fields'] if field['key'] == 'KATO_CHAT_AGENT')
+        self.assertTrue({'claude', 'bedrock', 'codex'} <= set(field['options']))
+        self.assertEqual(field['option_labels']['codex'], 'GPT (Codex)')
+
     def test_action_guard_section_present_with_concrete_defaults(self) -> None:
         # No settings.json / .env values → every Action Guard picker must
         # still resolve to a CONCRETE block/ask/allow (never blank/"Auto").

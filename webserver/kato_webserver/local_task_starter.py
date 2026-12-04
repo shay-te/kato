@@ -22,8 +22,7 @@ from kato_core_lib.data_layers.service.local_task_service import (
     START_PERMISSION_MODE,
     opening_message,
 )
-from kato_core_lib.helpers.chat_agent_utils import chat_agent
-from kato_webserver.chat_agent_choice import start_on_chosen_agent
+from kato_core_lib.helpers.chat_agent_utils import chat_agent, start_on_chosen_agent
 from kato_core_lib.helpers.mission_logging_utils import log_mission_step
 from kato_core_lib.helpers.plan_mode_store import picked_mode_to_store
 from kato_webserver.prompt_attachment_store import list_attachment_paths

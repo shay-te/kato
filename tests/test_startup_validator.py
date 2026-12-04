@@ -231,3 +231,41 @@ class StartupDependencyValidatorTests(unittest.TestCase):
         self.assertIn('- unable to validate claude:', message)
         self.assertIn('Claude CLI binary "claude" was not found on PATH', message)
         self.assertIn('[claude]', message)
+
+
+class ModelLimitStartupTests(unittest.TestCase):
+    def test_claude_quota_allows_startup_but_tracker_errors_still_block_it(self):
+        import logging
+
+        class Connection(object):
+            provider_name = 'tracker'
+            max_retries = 1
+
+            def __init__(self, failure=None):
+                self.failure = failure
+
+            def validate_connection(self):
+                if self.failure is not None:
+                    raise self.failure
+
+        class Repositories(object):
+            def validate(self):
+                return None
+
+        quota = RuntimeError("You've hit your limit · resets Sunday")
+        tracker = Connection()
+        implementation = Connection(quota)
+        validator = StartupDependencyValidator(
+            Repositories(), tracker, implementation, Connection(), False, agent_backend='claude',
+        )
+        log = logging.getLogger(__name__)
+        responses = []
+        validator.validate(log, on_step=lambda kind, service, error: responses.append((kind, service, error)))
+        self.assertIn(('agent', 'claude', quota), responses)
+        tracker.failure = RuntimeError('tracker unavailable')
+        with self.assertRaisesRegex(RuntimeError, 'tracker unavailable'):
+            validator.validate(log)
+        tracker.failure = None
+        implementation.failure = RuntimeError('CLI could not start')
+        with self.assertRaisesRegex(RuntimeError, 'CLI could not start'):
+            validator.validate(log)

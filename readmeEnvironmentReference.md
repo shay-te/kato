@@ -205,6 +205,12 @@ environment configuration.
 To use Bedrock for unattended ticket work as well, select `bedrock` under
 **Settings → General → Agent backend** (`KATO_AGENT_BACKEND=bedrock`).
 
+Choose **Default chat for new tasks** in **Settings → General** to open new
+manual chats on Claude, Amazon Bedrock, or GPT through Codex. Enable the
+corresponding chat tab first. When the configured model is unavailable,
+Kato can prepare the task workspace so you can pick an available chat.
+
+
 Choose a model that supports Converse with client-side tools. A model copied
 from OpenHands may include a `bedrock/` prefix, which is removed before the
 request. Set `AWS_REGION`

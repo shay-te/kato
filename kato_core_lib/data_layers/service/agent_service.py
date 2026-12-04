@@ -28,6 +28,7 @@ from kato_core_lib.validation.startup_dependency_validator import (
 )
 from kato_core_lib.helpers.automation_switches_utils import run_tests_enabled
 from kato_core_lib.helpers.autopilot_store import is_auto_wait
+from kato_core_lib.helpers.chat_agent_utils import chat_agent, start_on_chosen_agent
 from kato_core_lib.helpers.kato_tag_utils import (
     is_review_loop_tag,
     review_rounds_from_tag,
@@ -1056,6 +1057,7 @@ class AgentService(MissionStepLoggerMixin, Service):
             ),
             branch_preparation_failure_handler=self._task_failure_handler.handle_task_failure,
             branch_push_failure_handler=self._task_failure_handler.handle_started_task_failure,
+            manual_chat_ready=self._initialize_task_chat,
         )
         if prepared_task is None or isinstance(prepared_task, dict):
             return prepared_task
@@ -1075,6 +1077,11 @@ class AgentService(MissionStepLoggerMixin, Service):
         if self._should_pause_for_push_approval(task):
             return self._pause_for_push_approval(task, prepared_task, execution)
         return self.publish.publish_execution(task, prepared_task, execution)
+
+    def _initialize_task_chat(self, task: Task) -> None:
+        start_on_chosen_agent(
+            self._session_manager, task.id, chat_agent(), task_summary=task.summary,
+        )
 
     def _plan_step_wait_reason(self, task: Task) -> str:
         """Why a plan's sub-task must not start yet ('' = it may)."""
@@ -1412,6 +1419,7 @@ class AgentService(MissionStepLoggerMixin, Service):
                 'adopted': False, 'task_id': normalized,
                 'error': f'workspace provisioning failed: {exc}',
             }
+        self._initialize_task_chat(task_obj)
         cloned_ids = [
             str(getattr(r, 'id', '') or '') for r in (provisioned or [])
         ]

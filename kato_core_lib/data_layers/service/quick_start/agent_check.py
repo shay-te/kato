@@ -28,7 +28,7 @@ from kato_core_lib.helpers.agent_version_utils import (
     installed_version,
     upgrade_plan,
 )
-from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
+from kato_core_lib.helpers.chat_agent_utils import INSTALLABLE_CHAT_AGENTS
 
 CLAUDE = 'claude'
 LOGIN_COMMANDS = {
@@ -75,7 +75,7 @@ def agent_status(
 
 def all_agents_status(env: dict, **options) -> dict:
     """Every chat agent's status, in tab order."""
-    return {agent: agent_status(agent, env, **options) for agent in CHAT_AGENTS}
+    return {agent: agent_status(agent, env, **options) for agent in INSTALLABLE_CHAT_AGENTS}
 
 
 def _login_status(binary: str) -> dict:

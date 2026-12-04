@@ -45,6 +45,7 @@ def main():
             _, usage = BedrockRuntime(runtime_client()).run(
                 model=model, messages=messages, workspace=workspace,
                 max_turns=options.max_turns, emit=_emit,
+                checkpoint=conversation.setdefault('checkpoint', {}),
             )
             if not options.probe:
                 save_conversation(session_id, conversation)

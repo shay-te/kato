@@ -30,6 +30,7 @@ from agent_core_lib.agent_core_lib.helpers.command_policy import (
     CONFIGURABLE_CATEGORIES,
     CommandPolicy,
 )
+from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
 from kato_core_lib.helpers.agent_git_access_utils import AGENT_GIT_STRICT_KEY
 from kato_core_lib.helpers.automation_switches_utils import (
     RUN_TESTS_KEY,
@@ -205,10 +206,12 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_AGENT_BACKEND', 'select', 'Agent backend',
              'Which agent runs implementation/testing/review work.',
              {'options': ['openhands', 'claude', 'bedrock']}),
-            ('KATO_CHAT_AGENT', 'select', 'Agent for new tasks',
-             'The agent a new task\'s chat starts on (Claude Code, Codex, Grok or OpenCode). '
-             'Tickets kato runs by itself still use the agent backend above.',
-             {'options': ['claude', 'codex', 'grok', 'opencode']}),
+            ('KATO_CHAT_AGENT', 'select', 'Default chat for new tasks',
+             'Select the first chat tab for a new task. Tickets kato runs by '
+             'itself still use the agent backend above.',
+             {'options': list(CHAT_AGENTS),
+              'option_labels': {'claude': 'Claude', 'codex': 'GPT (Codex)', 'grok': 'Grok',
+                                'opencode': 'OpenCode', 'bedrock': 'Amazon Bedrock'}}),
             ('KATO_LOG_LEVEL', 'select', 'Log level',
              'Root log verbosity.', {'options': LOG_LEVELS}),
             ('KATO_WORKFLOW_LOG_LEVEL', 'select', 'Workflow log level',

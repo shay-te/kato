@@ -18,7 +18,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENT_KEY, normalized_chat_agent
+from kato_core_lib.helpers.chat_agent_utils import (
+    CHAT_AGENT_KEY, INSTALLABLE_CHAT_AGENTS, normalized_chat_agent,
+)
 from kato_core_lib.helpers.issue_platform_utils import NO_TRACKER_ISSUE_PLATFORM
 
 
@@ -37,7 +39,7 @@ def save_quick_start(
 ) -> dict:
     """Write the settings; returns what was saved."""
     chosen = normalized_chat_agent(agent)
-    if not chosen:
+    if chosen not in INSTALLABLE_CHAT_AGENTS:
         raise QuickStartError(f'pick the agent you use — {agent!r} is not one kato knows')
     path = _usable_folder(folder, create=create, home=home or Path.home())
     updates = {

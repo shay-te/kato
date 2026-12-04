@@ -373,15 +373,9 @@ def _new_task_chat_agent(app: Flask) -> str:
     """The agent a new task's chat would start on, as ``start_on_chosen_agent``
     decides it: the operator's pick when this kato has it wired and it is not
     already the default; '' otherwise (the default agent)."""
-    from kato_core_lib.helpers.chat_agent_utils import chat_agent
+    from kato_core_lib.helpers.chat_agent_utils import chat_agent, preferred_chat_agent
 
-    agent = chat_agent()
-    manager = app.config.get('SESSION_MANAGER')
-    available = getattr(manager, 'available_backends', None)
-    default = getattr(manager, 'default_backend', None)
-    if not agent or not callable(available) or agent not in available():
-        return ''
-    return '' if callable(default) and agent == default() else agent
+    return preferred_chat_agent(app.config.get('SESSION_MANAGER'), chat_agent())
 
 
 def _live_settings_keys() -> frozenset[str]:

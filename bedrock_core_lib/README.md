@@ -15,3 +15,8 @@ workspace. Auto and Edit automatically offer the same workspace file tools.
 Shell commands, Docker mode, and permission bypass are unavailable.
 Its transcripts are stored under `~/.bedrock-agent/sessions` by default. Set
 `BEDROCK_SESSIONS_ROOT` to change the location.
+
+Large files are read in pages. The model can replace one exact match without
+rewriting the full file. When the context fills, the worker keeps the latest
+request and recent tool results in a shorter Converse request. The full local
+transcript stays available.

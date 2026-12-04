@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
 from kato_core_lib.validation.base import ValidationBase
 from provider_client_base.provider_client_base.helpers.retry_utils import is_retryable_exception
 
@@ -92,6 +93,9 @@ class StartupDependencyValidator(ValidationBase):
                 on_step(step.kind, step.service_name, exc)
             if exc is None:
                 continue
+            if self._can_prepare_tasks_with_agent_error(step, exc):
+                logger.warning('Claude usage limit reached; task workspaces can still be prepared: %s', exc)
+                continue
             summary = self._validation_failure_summary(step.service_name, exc, step.max_retries)
             detail = f'[{step.service_name}]\n{exc}'
             if step is repo_step:
@@ -111,6 +115,15 @@ class StartupDependencyValidator(ValidationBase):
             + '\n\nDetails:\n\n'
             + '\n\n'.join(details)
         )
+
+    def _can_prepare_tasks_with_agent_error(self, step: DependencyValidationStep, error: Exception) -> bool:
+        if step.kind != STEP_AGENT or self._agent_backend != AgentBackend.CLAUDE.value:
+            return False
+        message = str(error).lower().replace('’', "'")
+        return any(phrase in message for phrase in (
+            "you've hit your limit", "you have hit your limit",
+            "hit your weekly limit", "weekly usage limit reached",
+        ))
 
     def _dependency_steps(self) -> list[DependencyValidationStep]:
         backend_label = self._agent_backend

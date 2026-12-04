@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from codecs import utf_8_decode
 import os
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import boto3
 from botocore.config import Config
 
 from agent_core_lib.agent_core_lib.session import turn_events
+from bedrock_core_lib.bedrock_core_lib.session.context import ConverseContext
 from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 
@@ -21,13 +23,21 @@ def runtime_client():
 
 
 _MAX_FILE_BYTES = 256 * 1024
+_READ_PAGE_BYTES = 12 * 1024
+_MAX_REPLACEMENT_FILE_BYTES = 8 * 1024 * 1024
 _READ_TOOL = 'read_file'
 _LIST_TOOL = 'list_directory'
+_SEARCH_TOOL = 'search_file'
 _WRITE_TOOL = 'write_file'
+_REPLACE_TOOL = 'replace_text'
+_EDIT_TOOLS = frozenset({_WRITE_TOOL, _REPLACE_TOOL})
+_READ_TOOLS = (_READ_TOOL, _LIST_TOOL, _SEARCH_TOOL)
 _TOOL_DESCRIPTIONS = {
-    _READ_TOOL: 'Read a UTF-8 text file in the workspace.',
+    _READ_TOOL: 'Read a page of UTF-8 text from a workspace file. Follow the returned offset only as needed.',
     _LIST_TOOL: 'List entries in a workspace directory. Use "." for the working directory.',
-    _WRITE_TOOL: 'Write the full UTF-8 content of a file in an existing workspace directory.',
+    _SEARCH_TOOL: 'Find literal text in a workspace file and return nearby text with byte offsets.',
+    _WRITE_TOOL: 'Write the full UTF-8 content of a small file in an existing workspace directory.',
+    _REPLACE_TOOL: 'Replace one unique, exact text match in a workspace file. Use for small edits to large files.',
 }
 
 
@@ -38,7 +48,7 @@ class WorkspaceTools(object):
         requested = [Path(path).absolute() for path in (cwd, *additional_dirs)]
         self.roots = [(root, root.resolve(strict=True)) for root in requested]
         self.root = self.roots[0][1]
-        self.names = (_READ_TOOL, _LIST_TOOL) if read_only else tuple(_TOOL_DESCRIPTIONS)
+        self.names = _READ_TOOLS if read_only else tuple(_TOOL_DESCRIPTIONS)
 
     def spec(self):
         tools = []
@@ -46,12 +56,19 @@ class WorkspaceTools(object):
             properties = {'path': {'type': 'string'}}
             if name == _WRITE_TOOL:
                 properties['content'] = {'type': 'string'}
+            if name == _SEARCH_TOOL:
+                properties['text'] = {'type': 'string'}
+            if name == _REPLACE_TOOL:
+                properties.update(old_text={'type': 'string'}, new_text={'type': 'string'})
+            required = list(properties)
+            if name == _READ_TOOL:
+                properties['offset'] = {'type': 'integer', 'minimum': 0}
             tools.append({'toolSpec': {
                 'name': name,
                 'description': _TOOL_DESCRIPTIONS[name],
                 'inputSchema': {'json': {
                     'type': 'object', 'properties': properties,
-                    'required': list(properties), 'additionalProperties': False,
+                    'required': required, 'additionalProperties': False,
                 }},
             }})
         return {'tools': tools}
@@ -76,24 +93,78 @@ class WorkspaceTools(object):
             raise ValueError('Tool is unavailable in this mode')
         path = self._path(arguments['path'])
         if name == _LIST_TOOL:
-            return '\n'.join(sorted(entry.name for entry in path.iterdir()
-                                    if not entry.name.startswith('.')))[:_MAX_FILE_BYTES]
+            names = '\n'.join(sorted(entry.name for entry in path.iterdir()
+                                     if not entry.name.startswith('.')))
+            return names.encode('utf-8')[:_READ_PAGE_BYTES].decode('utf-8', errors='ignore')
         if path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
             raise ValueError('Only regular, singly linked files are supported')
         if name == _READ_TOOL:
-            with path.open('rb') as handle:
-                data = handle.read(_MAX_FILE_BYTES + 1)
+            return self._read_page(path, arguments.get('offset', 0))
+        if name == _SEARCH_TOOL:
+            return self._search_file(path, arguments['text'])
+        if name == _REPLACE_TOOL:
+            data = self._replace_text(path, arguments['old_text'], arguments['new_text'])
+        else:
+            data = arguments['content'].encode('utf-8')
             if len(data) > _MAX_FILE_BYTES:
-                raise ValueError('File exceeds the maximum size')
-            return wrap_untrusted_workspace_content(
-                data.decode('utf-8'), source_path=str(path.relative_to(self.root))
-                if path.is_relative_to(self.root) else path.name,
-            )
-        data = arguments['content'].encode('utf-8')
-        if len(data) > _MAX_FILE_BYTES:
-            raise ValueError('File exceeds the maximum size')
+                raise ValueError('File exceeds the maximum size. Use replace_text for targeted edits.')
         path.write_bytes(data)
         return 'File written'
+
+    def _read_page(self, path, offset):
+        if type(offset) is not int or offset < 0:
+            raise ValueError('offset must be a non-negative byte offset')
+        with path.open('rb') as handle:
+            handle.seek(offset)
+            data = handle.read(_READ_PAGE_BYTES + 1)
+        has_more = len(data) > _READ_PAGE_BYTES
+        decoded, consumed = utf_8_decode(data[:_READ_PAGE_BYTES], 'strict', not has_more)
+        source = str(path.relative_to(self.root)) if path.is_relative_to(self.root) else path.name
+        text = wrap_untrusted_workspace_content(decoded, source_path=source)
+        if has_more:
+            text += f'\nFile continues. Call read_file with offset={offset + consumed}.'
+        return text
+
+    @staticmethod
+    def _replace_text(path, old_text, new_text):
+        old_data = old_text.encode('utf-8')
+        new_data = new_text.encode('utf-8')
+        if not old_data:
+            raise ValueError('old_text must be non-empty')
+        if max(len(old_data), len(new_data)) > _READ_PAGE_BYTES:
+            raise ValueError('Use a smaller replacement')
+        original = WorkspaceTools._read_target_file(path)
+        match = original.find(old_data)
+        if match < 0:
+            raise ValueError('old_text was not found. Read the current file before editing.')
+        if original.find(old_data, match + 1) >= 0:
+            raise ValueError('old_text matched more than once. Include more surrounding text.')
+        return original[:match] + new_data + original[match + len(old_data):]
+
+    def _search_file(self, path, text):
+        needle = text.encode('utf-8')
+        if not 0 < len(needle) <= 512:
+            raise ValueError('Search text must be between 1 and 512 UTF-8 bytes')
+        data = self._read_target_file(path)
+        excerpts = []
+        position = data.find(needle)
+        while position >= 0 and len(excerpts) < 10:
+            nearby = data[max(0, position - 120):position + len(needle) + 120]
+            excerpts.append(f"offset={position}: {nearby.decode('utf-8', errors='ignore')}")
+            position = data.find(needle, position + len(needle))
+        if not excerpts:
+            return 'No matches'
+        if position >= 0:
+            excerpts.append('More matches exist. Search for a more specific phrase.')
+        return wrap_untrusted_workspace_content('\n'.join(excerpts), source_path=path.name)
+
+    @staticmethod
+    def _read_target_file(path):
+        with path.open('rb') as handle:
+            contents = handle.read(_MAX_REPLACEMENT_FILE_BYTES + 1)
+        if len(contents) > _MAX_REPLACEMENT_FILE_BYTES:
+            raise ValueError('File exceeds the maximum size for search or targeted edits')
+        return contents
 
 
 class BedrockRuntime(object):
@@ -102,13 +173,14 @@ class BedrockRuntime(object):
     def __init__(self, client):
         self._client = client
 
-    def run(self, *, model, messages, workspace=None, max_turns=25, emit=None):
+    def run(self, *, model, messages, workspace=None, max_turns=25, emit=None, checkpoint=None):
         if not model:
             raise ValueError('A Bedrock model ID or inference profile is required')
         options = {'toolConfig': workspace.spec()} if workspace else {}
         usage = {'input_tokens': 0, 'output_tokens': 0}
+        context = ConverseContext(messages, {} if checkpoint is None else checkpoint)
         for _ in range(max_turns):
-            response = self._client.converse(modelId=model, messages=messages, **options)
+            response = context.request(self._client, model, options)
             for key, aws_key in (('input_tokens', 'inputTokens'), ('output_tokens', 'outputTokens')):
                 usage[key] += response.get('usage', {}).get(aws_key, 0)
             message = response['output']['message']
@@ -134,7 +206,7 @@ class BedrockRuntime(object):
     def _tool_result(workspace, tool, emit):
         try:
             text = workspace.execute(tool['name'], tool['input'])
-            if emit and tool['name'] == _WRITE_TOOL:
+            if emit and tool['name'] in _EDIT_TOOLS:
                 emit(turn_events.file_change([tool['input']['path']]))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             text = f'Tool error: {exc}'

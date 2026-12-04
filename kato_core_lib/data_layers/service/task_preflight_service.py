@@ -87,6 +87,7 @@ class TaskPreflightService(MissionStepLoggerMixin, Service):
         task_definition_failure_handler: Callable[[Task], None] | None = None,
         branch_preparation_failure_handler: Callable[[Task, Exception, PreparedTaskContext | None], None] | None = None,
         branch_push_failure_handler: Callable[[Task, Exception, PreparedTaskContext | None], None] | None = None,
+        manual_chat_ready: Callable[[Task], None] | None = None,
     ) -> PreparedTaskContext | dict | None:
         blocking_comment = self._active_execution_blocking_comment(task)
         if blocking_comment and not self._can_retry_without_explicit_override(blocking_comment):
@@ -100,6 +101,8 @@ class TaskPreflightService(MissionStepLoggerMixin, Service):
                 task,
                 task_failure_handler=task_failure_handler,
             ):
+                if manual_chat_ready is not None and self._workspace_provisioner is not None:
+                    manual_chat_ready(task)
                 return None
             self._clear_blocked_task_log_state(task.id)
             self._log_task_step(task.id, 'Kato model access validated')
@@ -114,6 +117,7 @@ class TaskPreflightService(MissionStepLoggerMixin, Service):
             task,
             task_failure_handler=task_failure_handler,
         ):
+            self._stage_workspace_without_model(task, manual_chat_ready)
             return None
         self._clear_blocked_task_log_state(task.id)
         self._log_task_step(task.id, 'Kato model access validated')
@@ -145,6 +149,23 @@ class TaskPreflightService(MissionStepLoggerMixin, Service):
                 task_failure_handler(task, exc, None)
             return False
         return True
+
+    def _stage_workspace_without_model(
+        self, task: Task, manual_chat_ready: Callable[[Task], None] | None,
+    ) -> None:
+        if self._workspace_provisioner is None:
+            return
+        repositories = self._resolve_task_repositories(task)
+        if not repositories:
+            return
+        try:
+            self._provision_workspace_clones(task, repositories)
+        except Exception:
+            self.logger.exception('failed to prepare a workspace for manual chat on %s', task.id)
+            return
+        if manual_chat_ready is not None:
+            manual_chat_ready(task)
+        self._log_task_step(task.id, 'workspace ready: choose an agent in the chat pane')
 
     def _prepare_initial_task_start(
         self,

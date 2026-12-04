@@ -191,8 +191,7 @@ class BedrockFlowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 workspace.execute('write_file', {'path': str(target), 'content': 'x' * 300_000})
             target.write_text('x' * 300_000)
-            with self.assertRaises(ValueError):
-                workspace.execute('read_file', {'path': str(target)})
+            self.assertIn('Call read_file with offset=', workspace.execute('read_file', {'path': str(target)}))
 
     def test_runtime_probes_and_emits_coding_events(self):
         import os
@@ -226,3 +225,148 @@ class BedrockFlowTests(unittest.TestCase):
                 emit=events.append,
             )
             self.assertEqual([event['item']['type'] for event in events], ['file_change', 'agent_message'])
+
+    def test_large_locale_edit_recovers_from_context_limit_without_repeating_the_write(self):
+        from copy import deepcopy
+        from botocore.exceptions import ClientError
+
+        class RuntimeEndpoint(object):
+            def __init__(self):
+                self.requests = []
+
+            def converse(self, **request):
+                self.requests.append(deepcopy(request['messages']))
+                if len(self.requests) == 1:
+                    return reply([{'toolUse': {
+                        'toolUseId': 'edit-1', 'name': 'replace_text',
+                        'input': {'path': 'locale.json', 'old_text': '"Hello"', 'new_text': '"Welcome"'},
+                    }}], reason='tool_use')
+                if len(self.requests) == 2:
+                    raise ClientError({'Error': {
+                        'Code': 'ValidationException',
+                        'Message': 'prompt is too long: 238033 tokens > 200000 maximum',
+                    }}, 'Converse')
+                return reply([{'text': 'Locale updated.'}])
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, 'locale.json')
+            original = '{"first":"' + 'é' * 150_000 + '","greeting":"Hello"}'
+            path.write_text(original, encoding='utf-8')
+            endpoint = RuntimeEndpoint()
+            workspace = WorkspaceTools(root, (), read_only=False)
+            found = workspace.execute('search_file', {'path': path.name, 'text': '"greeting"'})
+            self.assertIn('"greeting":"Hello"', found)
+            self.assertIn('offset=300', found)
+            messages = [{'role': 'user', 'content': [{'text': 'Update the locale greeting.'}]}]
+            checkpoint = {}
+            events = []
+            response, _ = BedrockRuntime(endpoint).run(
+                model='model', messages=messages, workspace=workspace,
+                checkpoint=checkpoint, emit=events.append,
+            )
+            self.assertEqual(response, 'Locale updated.')
+            self.assertEqual(path.read_text(encoding='utf-8'), original.replace('"Hello"', '"Welcome"'))
+            self.assertEqual([event['item']['type'] for event in events], ['file_change', 'agent_message'])
+            self.assertEqual(len(endpoint.requests), 3)
+            compacted = endpoint.requests[-1]
+            self.assertEqual(len(compacted), 1)
+            self.assertIn('replace_text locale.json: File written', compacted[0]['content'][0]['text'])
+            self.assertIn('Update the locale greeting.', checkpoint['summary'])
+            self.assertEqual(checkpoint['after'], 3)
+            self.assertIn('toolUse', messages[1]['content'][0])
+
+    def test_overlong_saved_context_is_compacted_before_it_is_sent(self):
+        from copy import deepcopy
+
+        class RuntimeEndpoint(object):
+            def converse(self, **request):
+                self.messages = deepcopy(request['messages'])
+                return reply([{'text': 'Ready'}])
+
+        endpoint = RuntimeEndpoint()
+        runtime = BedrockRuntime(endpoint)
+        messages = [
+            {'role': 'user', 'content': [{'text': 'Inspect the locale files.'}]},
+            {'role': 'assistant', 'content': [{'toolUse': {
+                'toolUseId': 'read-1', 'name': 'read_file', 'input': {'path': 'locale.json'},
+            }}, {'reasoningContent': {'redactedContent': b'reasoning'}}]},
+            {'role': 'user', 'content': [{'toolResult': {
+                'toolUseId': 'read-1', 'content': [{'text': 'old source contents ' * 15_000}],
+            }}]},
+            {'role': 'assistant', 'content': [{'text': 'I found the key.'}]},
+            {'role': 'user', 'content': [{'text': 'Update that key now.'}]},
+        ]
+        previous = deepcopy(messages)
+        checkpoint = {}
+        runtime.run(model='model', messages=messages, checkpoint=checkpoint)
+        compacted = endpoint.messages[0]['content'][0]['text']
+        self.assertIn('Inspect the locale files.', compacted)
+        self.assertIn('Update that key now.', compacted)
+        self.assertLess(len(compacted), 10_000)
+        self.assertEqual(messages[:-1], previous)
+        messages.append({'role': 'user', 'content': [{'text': 'Thanks'}]})
+        runtime.run(model='model', messages=messages, checkpoint=checkpoint)
+        self.assertEqual([message['role'] for message in endpoint.messages], ['user', 'assistant', 'user'])
+        self.assertEqual(endpoint.messages[0]['content'][0]['text'], compacted)
+
+    def test_read_paging_keeps_utf8_and_ambiguous_edits_leave_the_file_alone(self):
+        import re
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, 'locale.json')
+            original = 'a' * (12 * 1024 - 1) + 'éTAIL'
+            path.write_text(original, encoding='utf-8')
+            workspace = WorkspaceTools(root, (), read_only=False)
+            page = workspace.execute('read_file', {'path': path.name})
+            offset = int(re.search(r'offset=(\d+)', page)[1])
+            self.assertEqual(offset, 12 * 1024 - 1)
+            self.assertIn('éTAIL', workspace.execute('read_file', {'path': path.name, 'offset': offset}))
+            with self.assertRaisesRegex(ValueError, 'matched more than once'):
+                workspace.execute('replace_text', {'path': path.name, 'old_text': 'aaa', 'new_text': 'b'})
+            self.assertEqual(path.read_text(encoding='utf-8'), original)
+
+    def test_search_and_edit_reject_invalid_or_stale_input(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, 'locale.json')
+            original = 'translation ' * 11
+            path.write_text(original, encoding='utf-8')
+            workspace = WorkspaceTools(root, (), read_only=False)
+            for name, arguments, error in (
+                ('read_file', {'offset': -1}, 'non-negative byte offset'),
+                ('replace_text', {'old_text': '', 'new_text': 'x'}, 'must be non-empty'),
+                ('replace_text', {'old_text': 'translation', 'new_text': 'x' * 13_000}, 'smaller replacement'),
+                ('replace_text', {'old_text': 'stale', 'new_text': 'x'}, 'was not found'),
+                ('search_file', {'text': ''}, 'between 1 and 512'),
+            ):
+                with self.subTest(name=name, error=error), self.assertRaisesRegex(ValueError, error):
+                    workspace.execute(name, {'path': path.name, **arguments})
+            self.assertEqual(path.read_text(encoding='utf-8'), original)
+            self.assertEqual(workspace.execute('search_file', {'path': path.name, 'text': 'no such key'}), 'No matches')
+            self.assertIn('More matches exist', workspace.execute(
+                'search_file', {'path': path.name, 'text': 'translation'},
+            ))
+            with path.open('ab') as handle:
+                handle.truncate(9 * 1024 * 1024)
+            with self.assertRaisesRegex(ValueError, 'maximum size for search'):
+                workspace.execute('search_file', {'path': path.name, 'text': 'translation'})
+
+    def test_errors_without_a_smaller_context_are_returned_without_retry(self):
+        from botocore.exceptions import ClientError
+
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        for code, message, history in (
+            ('AccessDeniedException', 'Access denied', []),
+            ('ValidationException', 'The model identifier is invalid', []),
+            ('ValidationException', 'prompt is too long', [
+                {'role': 'user', 'content': [{'text': 'Keep this complete request.'}]},
+            ]),
+            ('ValidationException', 'prompt is too long', []),
+        ):
+            with self.subTest(code=code, message=message, history=history), Stubber(client) as stub:
+                stub.add_client_error('converse', service_error_code=code, service_message=message)
+                with self.assertRaisesRegex(ClientError, message):
+                    BedrockRuntime(client).run(model='model', messages=history)
+                stub.assert_no_pending_responses()

@@ -114,6 +114,56 @@ class ProvisionTaskWorkspaceClonesRealTests(unittest.TestCase):
         # Original inventory object was NOT mutated.
         self.assertNotEqual(repo.local_path, str(expected_clone))
 
+    def test_model_quota_still_clones_task_for_the_preferred_chat(self):
+        from functools import partial
+        from unittest.mock import patch
+
+        from bedrock_core_lib.bedrock_core_lib.session.manager import BedrockSessionManager
+        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from kato_core_lib.data_layers.service.agent_session_router import AgentSessionRouter
+        from kato_core_lib.data_layers.service.task_preflight_service import TaskPreflightService
+        from kato_core_lib.helpers.chat_agent_utils import chat_agent, start_on_chosen_agent
+        from kato_core_lib.helpers.kato_tag_utils import build_repository_tag
+        from kato_core_lib.validation.branch_publishability import TaskBranchPublishabilityValidator
+        from kato_core_lib.validation.branch_push import TaskBranchPushValidator
+        from kato_core_lib.validation.model_access import TaskModelAccessValidator
+        from tests.utils import build_task
+
+        class ExhaustedModel(object):
+            def validate_model_access(self):
+                raise RuntimeError("You've hit your limit · resets Sunday")
+
+        bare = _make_bare_with_initial_commit(self.root, 'client')
+        repo = self._repo('client', bare)
+        service = self._service([repo])
+        task = build_task(tags=[build_repository_tag(repo.id)])
+        preflight = TaskPreflightService(
+            task_model_access_validator=TaskModelAccessValidator(ExhaustedModel()),
+            task_service=None,
+            repository_service=service,
+            task_branch_push_validator=TaskBranchPushValidator(service),
+            task_branch_publishability_validator=TaskBranchPublishabilityValidator(service),
+            workspace_provisioner=partial(provision_task_workspace_clones, self.workspace_service, service),
+        )
+        state_dir = str(self.root / 'sessions')
+        owner = ClaudeSessionManager(state_dir=state_dir)
+        bedrock = BedrockSessionManager(state_dir=state_dir)
+        router = AgentSessionRouter(managers={'claude': owner, 'bedrock': bedrock}, record_manager=owner)
+        settings_path = self.root / 'settings.json'
+        settings_path.write_text('{"KATO_CHAT_AGENT":"bedrock"}', encoding='utf-8')
+        with patch.dict(os.environ, {'KATO_SETTINGS_FILE': str(settings_path)}):
+            prepared = preflight.prepare_task_execution_context(
+                task, manual_chat_ready=lambda staged: start_on_chosen_agent(
+                    router, staged.id, chat_agent(), task_summary=staged.summary,
+                ),
+            )
+        self.assertIsNone(prepared)
+        clone = self.workspace_service.repository_path(task.id, repo.id)
+        self.assertTrue((clone / '.git').is_dir())
+        self.assertEqual((clone / 'client.txt').read_text(encoding='utf-8'), 'hi')
+        self.assertEqual(owner.get_record(task.id).agent_backend, 'bedrock')
+        self.assertIsNone(router.get_session(task.id))
+
     def test_provisions_three_repos_in_parallel_all_land_on_disk(self) -> None:
         bares = [
             _make_bare_with_initial_commit(self.root, name)

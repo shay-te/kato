@@ -29,7 +29,9 @@ from kato_core_lib.data_layers.service.quick_start.claude_sign_in import ClaudeS
 from kato_core_lib.data_layers.service.quick_start.code_folders import find_code_folders, new_folder
 from kato_core_lib.data_layers.service.quick_start.git_check import git_status, start_mac_install
 from kato_core_lib.data_layers.service.quick_start.settings import QuickStartError, save_quick_start
-from kato_core_lib.helpers.chat_agent_utils import chat_agent, normalized_chat_agent
+from kato_core_lib.helpers.chat_agent_utils import (
+    INSTALLABLE_CHAT_AGENTS, chat_agent, normalized_chat_agent,
+)
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 from kato_core_lib.helpers.kato_settings_store_utils import effective_config_env, write_kato_settings
 
@@ -57,7 +59,9 @@ def register_quick_start_routes(app: Flask, *, sign_in: ClaudeSignIn | None = No
 
     @app.get('/api/setup/quick-start/checks')
     def quick_start_checks():
-        agent = normalized_chat_agent(request.args.get('agent')) or CLAUDE
+        agent = normalized_chat_agent(request.args.get('agent'))
+        if agent not in INSTALLABLE_CHAT_AGENTS:
+            agent = CLAUDE
         return jsonify({'agent': agent_status(agent, effective_config_env()), 'git': git_status()})
 
     @app.post('/api/setup/quick-start')

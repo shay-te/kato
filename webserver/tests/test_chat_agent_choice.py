@@ -15,7 +15,7 @@ from unittest import mock
 from kato_core_lib.helpers import agent_backend_readiness, agent_version_utils, chat_agent_utils
 from kato_webserver import local_task_starter
 from kato_webserver.app import _new_task_chat_agent
-from kato_webserver.chat_agent_choice import start_on_chosen_agent
+from kato_core_lib.helpers.chat_agent_utils import start_on_chosen_agent
 
 
 class FakeRouter(object):
