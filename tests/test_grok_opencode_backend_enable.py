@@ -101,9 +101,10 @@ class WiringTests(unittest.TestCase):
 
 
 class ReadinessAndRunnerTests(unittest.TestCase):
-    def test_every_chat_cli_gets_a_tab_and_a_label(self) -> None:
+    def test_every_chat_backend_has_a_label(self) -> None:
         from kato_core_lib.helpers.agent_backend_readiness import CHAT_BACKENDS, backend_label
-        self.assertEqual(CHAT_BACKENDS, ('claude', 'codex', 'grok', 'opencode'))
+        self.assertEqual(CHAT_BACKENDS, ('claude', 'codex', 'grok', 'opencode', 'bedrock'))
+        self.assertEqual(backend_label('bedrock'), 'Amazon Bedrock')
         self.assertEqual(backend_label('grok'), 'Grok')
         self.assertEqual(backend_label('opencode'), 'OpenCode')
 

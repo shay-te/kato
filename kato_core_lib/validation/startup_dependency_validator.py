@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 # client resolves a SEPARATE base_url/container (``resolved_openhands_base_url(
 # ..., testing=True)``), so its testing step validates a genuinely different
 # endpoint and must still run.
-_SINGLE_BINARY_BACKENDS = frozenset({'claude', 'codex', 'grok', 'opencode'})
+_SINGLE_AGENT_ENDPOINT_BACKENDS = frozenset({'claude', 'codex', 'grok', 'opencode', 'bedrock'})
 
 
 # What each step checks, for whoever is told the outcome (connection_health:
@@ -130,7 +130,7 @@ class StartupDependencyValidator(ValidationBase):
         # Skip the testing-connection probe when it would just re-validate the
         # same local CLI the implementation step already checked (a CLI backend);
         # keep it for OpenHands, whose testing client hits a separate endpoint.
-        redundant_for_backend = self._agent_backend in _SINGLE_BINARY_BACKENDS
+        redundant_for_backend = self._agent_backend in _SINGLE_AGENT_ENDPOINT_BACKENDS
         if not self._skip_testing and not redundant_for_backend:
             steps.append(
                 DependencyValidationStep(

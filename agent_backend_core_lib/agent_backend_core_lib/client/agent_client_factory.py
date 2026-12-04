@@ -50,6 +50,7 @@ _PLATFORM_ALIASES: dict[str, AgentPlatform] = {
     'opencode-cli': AgentPlatform.OPENCODE,
     'opencode_cli': AgentPlatform.OPENCODE,
     'openhands': AgentPlatform.OPENHANDS,
+    'bedrock': AgentPlatform.BEDROCK,
     'open-hands': AgentPlatform.OPENHANDS,
     'open_hands': AgentPlatform.OPENHANDS,
     '': AgentPlatform.OPENHANDS,  # historical default
@@ -63,6 +64,7 @@ _CLI_CLIENTS: dict[AgentPlatform, tuple[str, str]] = {
     AgentPlatform.CLAUDE: ('claude_core_lib.claude_core_lib.cli_client', 'ClaudeCliClient'),
     AgentPlatform.CODEX: ('codex_core_lib.codex_core_lib.cli_client', 'CodexCliClient'),
     AgentPlatform.GROK: ('grok_core_lib.grok_core_lib.cli_client', 'GrokCliClient'),
+    AgentPlatform.BEDROCK: ('bedrock_core_lib.bedrock_core_lib.cli_client', 'BedrockCliClient'),
     AgentPlatform.OPENCODE: (
         'opencode_core_lib.opencode_core_lib.cli_client', 'OpenCodeCliClient',
     ),

@@ -28,6 +28,7 @@ class AgentBackend(str, Enum):
     CODEX = 'codex'
     GROK = 'grok'
     OPENCODE = 'opencode'
+    BEDROCK = 'bedrock'
     OPENHANDS = 'openhands'
 
     @classmethod

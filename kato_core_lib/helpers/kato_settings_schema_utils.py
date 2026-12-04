@@ -204,7 +204,7 @@ SETTINGS_SCHEMA: list[dict] = [
         'fields': [
             ('KATO_AGENT_BACKEND', 'select', 'Agent backend',
              'Which agent runs implementation/testing/review work.',
-             {'options': ['openhands', 'claude']}),
+             {'options': ['openhands', 'claude', 'bedrock']}),
             ('KATO_CHAT_AGENT', 'select', 'Agent for new tasks',
              'The agent a new task\'s chat starts on (Claude Code, Codex, Grok or OpenCode). '
              'Tickets kato runs by itself still use the agent backend above.',
@@ -927,10 +927,20 @@ SETTINGS_SCHEMA: list[dict] = [
     },
     {
         'id': 'aws',
-        'label': 'AWS / Bedrock',
-        'title': 'AWS / Bedrock',
-        'description': 'Optional — only for Bedrock-backed LLM setups.',
+        'label': 'Amazon Bedrock',
+        'title': 'Amazon Bedrock',
+        'description': 'Connect directly to Amazon Bedrock. The AWS credentials '
+                       'are also used by OpenHands when it uses a Bedrock model.',
         'fields': [
+            ('KATO_BEDROCK_ENABLED', 'bool', 'Enable Bedrock chat',
+             'Add a Bedrock tab to task chats after restarting kato. Selecting '
+             'Bedrock as the agent backend in General also enables its chat.', {}),
+            ('KATO_BEDROCK_MODEL', 'text', 'Amazon Bedrock model',
+             'Foundation model ID or inference profile that supports Converse and tools.', {}),
+            ('KATO_BEDROCK_MAX_TURNS', 'number', 'Maximum model calls per turn',
+             'Limits the number of model requests a single turn can make. Defaults to 25.', {}),
+            ('KATO_BEDROCK_TIMEOUT_SECONDS', 'number', 'Per-task timeout (s)',
+             'Maximum time to wait for one-shot task work. Defaults to 1800 seconds.', {}),
             ('AWS_ACCESS_KEY_ID', 'text', 'Access key id',
              'AWS IAM access key ID for authenticating with Bedrock.', {}),
             ('AWS_SECRET_ACCESS_KEY', 'secret', 'Secret access key',

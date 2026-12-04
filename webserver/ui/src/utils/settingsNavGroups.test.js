@@ -9,7 +9,7 @@ test('tabs fall into their groups, in each group\'s order', () => {
   const groups = groupSettingsTabs([tab('repositories'), tab('schema:aws'), tab('task-provider'), tab('git-provider')]);
   assert.deepEqual(groups.map((group) => [group.label, group.tabs.map((t) => t.id)]), [
     ['Connections', ['task-provider', 'git-provider', 'repositories']],
-    ['Infrastructure', ['schema:aws']],
+    ['Agents', ['schema:aws']],
   ]);
 });
 

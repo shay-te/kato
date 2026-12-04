@@ -25,6 +25,7 @@ PER_TURN_CHAT_PLATFORMS = (
     AgentPlatform.CODEX,
     AgentPlatform.GROK,
     AgentPlatform.OPENCODE,
+    AgentPlatform.BEDROCK,
 )
 
 #: Every backend with an interactive chat, in tab order.
@@ -34,6 +35,7 @@ _MANAGER_CLASSES = {
     AgentPlatform.CLAUDE: ('claude_core_lib.claude_core_lib.session.manager', 'ClaudeSessionManager'),
     AgentPlatform.CODEX: ('codex_core_lib.codex_core_lib.session.manager', 'CodexSessionManager'),
     AgentPlatform.GROK: ('grok_core_lib.grok_core_lib.session.manager', 'GrokSessionManager'),
+    AgentPlatform.BEDROCK: ('bedrock_core_lib.bedrock_core_lib.session.manager', 'BedrockSessionManager'),
     AgentPlatform.OPENCODE: (
         'opencode_core_lib.opencode_core_lib.session.manager', 'OpenCodeSessionManager',
     ),

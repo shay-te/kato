@@ -2764,7 +2764,7 @@ def _register_http_routes(app: Flask) -> None:
             # A host with a single (unrouted) manager still has one backend.
             wired = {str(getattr(manager, 'AGENT_BACKEND', '') or '')}
         entries = []
-        for probe in probe_chat_backends(app.config.get('AGENT_BINARIES') or {}):
+        for probe in probe_chat_backends(app.config.get('AGENT_BINARIES') or {}, wired=wired):
             # ``wired`` and ``ready`` are DIFFERENT questions and both matter:
             # wired = kato built a session manager for it; ready = its CLI is
             # installed and answers. A tab is shown either way — an unready
@@ -6259,7 +6259,12 @@ def _stop_live_session_on_restriction_change(
         session = manager.get_session(task_id)
         if session is None or not getattr(session, 'is_alive', False):
             return False
-        if _live_restriction(session) == _requested_restriction(requested):
+        same_restriction = _live_restriction(session) == _requested_restriction(requested)
+        requires_restart = (
+            getattr(session, 'restart_on_permission_mode_change', False) is True
+            and getattr(session, 'permission_mode', '') != requested
+        )
+        if same_restriction and not requires_restart:
             return False
         # Keep the record: the mode change must not lose the chat history
         # or the resume id — the next message picks the session back up.

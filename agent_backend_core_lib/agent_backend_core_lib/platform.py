@@ -28,4 +28,5 @@ class AgentPlatform(Enum):
     CODEX = AgentBackend.CODEX.value
     GROK = AgentBackend.GROK.value
     OPENCODE = AgentBackend.OPENCODE.value
+    BEDROCK = AgentBackend.BEDROCK.value
     OPENHANDS = AgentBackend.OPENHANDS.value

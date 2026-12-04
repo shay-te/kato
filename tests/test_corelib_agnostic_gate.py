@@ -37,6 +37,7 @@ _MAX_KATO_LINES = {
     'agent_core_lib': 0,
     'agent_provider_contracts': 0,
     'azure_devops_core_lib': 0,
+    'bedrock_core_lib': 0,
     'bitbucket_core_lib': 0,
     'claude_core_lib': 0,
     'codex_core_lib': 0,

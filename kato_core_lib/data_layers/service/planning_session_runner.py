@@ -118,6 +118,7 @@ _CHAT_BACKENDS = (
     AgentBackend.CODEX,
     AgentBackend.GROK,
     AgentBackend.OPENCODE,
+    AgentBackend.BEDROCK,
 )
 
 

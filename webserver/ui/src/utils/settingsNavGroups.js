@@ -9,7 +9,7 @@ export const SETTINGS_NAV_GROUPS = Object.freeze([
   { label: 'Connections', ids: ['task-provider', 'git-provider', 'repositories'] },
   {
     label: 'Agents',
-    ids: ['schema:claude_agent', 'schema:codex_agent', 'schema:grok_agent', 'schema:opencode_agent', 'schema:openhands'],
+    ids: ['schema:claude_agent', 'schema:codex_agent', 'schema:grok_agent', 'schema:opencode_agent', 'schema:aws', 'schema:openhands'],
   },
   {
     label: 'How kato works',
@@ -19,7 +19,7 @@ export const SETTINGS_NAV_GROUPS = Object.freeze([
     label: 'Safety',
     ids: ['claude-permissions', 'action-guard', 'strict-git', 'schema:sandbox', 'schema:security_scanner'],
   },
-  { label: 'Infrastructure', ids: ['schema:infra', 'schema:aws', 'schema:openrouter'] },
+  { label: 'Infrastructure', ids: ['schema:infra', 'schema:openrouter'] },
 ]);
 
 export const MORE_GROUP_LABEL = 'More';

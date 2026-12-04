@@ -451,8 +451,11 @@ class KatoCoreLib(CoreLib):
         self.parallel_task_runner = ParallelTaskRunner(
             max_workers=self.workspace_manager.max_parallel_tasks,
         )
+        chat_backend = (
+            self.session_manager.default_backend if self.session_manager is not None else agent_backend
+        )
         self.planning_session_runner = PlanningSessionRunner.from_config(
-            open_cfg, agent_backend, self.session_manager,
+            open_cfg, chat_backend, self.session_manager,
             docker_mode_on=docker_mode_on,
             hook_runner=self.hook_runner,
         )
@@ -465,8 +468,8 @@ class KatoCoreLib(CoreLib):
     def _build_session_manager(self, open_cfg, agent_backend: str):
         """One session-manager face over every backend that has chats.
 
-        Claude, Codex, Grok and OpenCode each offer an interactive chat;
-        OpenHands is an API client with no session model and gets ``None``.
+        A Bedrock chat can also run beside an OpenHands ticket backend.
+        OpenHands itself has no interactive session manager.
 
         The Claude manager owns RECORD bookkeeping for every backend — the
         records are backend-agnostic and share one state directory, so a
@@ -481,12 +484,20 @@ class KatoCoreLib(CoreLib):
         )
         state_dir = kato_session_state_dir()
         backend = AgentBackend.parse(agent_backend)
-        if backend is None or not has_chat(backend.value):
+        chat_only = backend is not None and not has_chat(backend.value)
+        if backend is None:
             return None
+        if chat_only:
+            bedrock_cfg = getattr(open_cfg, AgentBackend.BEDROCK.value, None)
+            if not getattr(bedrock_cfg, 'enabled', False):
+                return None
+            backend = AgentBackend.BEDROCK
         record_owner = ClaudeSessionManager(state_dir=state_dir)
-        managers = {AgentBackend.CLAUDE.value: record_owner}
+        managers = {} if chat_only else {AgentBackend.CLAUDE.value: record_owner}
         for platform in PER_TURN_CHAT_PLATFORMS:
             name = platform.value
+            if chat_only and name != backend.value:
+                continue
             # Each per-turn chat is opt-in. Its config block always resolves
             # (it has defaults), so presence cannot be the signal — the
             # operator has to say yes, or be running it as their agent backend.
@@ -664,17 +675,21 @@ class KatoCoreLib(CoreLib):
         # What kato could not reach on its last try (the ticket system, each git
         # host) — the scan and the review scan report, the screen shows it.
         self.connection_health = ConnectionHealth(tracker_label=str(open_cfg.issue_platform or 'youtrack'))
+        task_runner = (
+            self.planning_session_runner if AgentBackend.parse(agent_backend) != AgentBackend.OPENHANDS
+            else None
+        )
         review_comment_service = ReviewCommentService(
             connection_health=self.connection_health,
             task_service=task_service,
             implementation_service=implementation_service,
             repository_service=repository_service,
             state_registry=state_registry,
-            planning_session_runner=self.planning_session_runner,
+            planning_session_runner=task_runner,
             # Always stream review-fixes through the planning UI when the
             # streaming runner is wired (Claude backend). The user's tag
             # decides what gets executed, not bypass mode.
-            use_streaming_for_review_fixes=self.planning_session_runner is not None,
+            use_streaming_for_review_fixes=task_runner is not None,
             # Per-task workspace clones isolate parallel review-fix
             # workers from each other's git state on the shared repo.
             workspace_manager=self.workspace_manager,
@@ -708,7 +723,7 @@ class KatoCoreLib(CoreLib):
             startup_validator=startup_validator,
             task_preflight_service=task_preflight_service,
             skip_testing=skip_testing_enabled(open_cfg.openhands),
-            planning_session_runner=self.planning_session_runner,
+            planning_session_runner=task_runner,
             session_manager=self.session_manager,
             workspace_manager=self.workspace_manager,
             parallel_task_runner=self.parallel_task_runner,

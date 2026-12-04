@@ -76,6 +76,21 @@ class AllSettingsGetTests(_Base):
         for k in ('key', 'type', 'label', 'value', 'source'):
             self.assertIn(k, sample)
 
+    def test_bedrock_settings_group_contains_chat_and_connection_fields(self) -> None:
+        with patch.dict(os.environ, self._env()):
+            response = self._client().get('/api/all-settings')
+        sections = response.get_json()['sections']
+        section = next(section for section in sections if section['label'] == 'Amazon Bedrock')
+        keys = {field['key'] for field in section['fields']}
+        self.assertTrue({
+            'KATO_BEDROCK_ENABLED', 'KATO_BEDROCK_MODEL',
+            'AWS_REGION_NAME', 'AWS_BEARER_TOKEN_BEDROCK',
+        } <= keys)
+        self.assertEqual(sum(
+            field['key'] == 'AWS_BEARER_TOKEN_BEDROCK'
+            for section in sections for field in section['fields']
+        ), 1)
+
     def test_action_guard_section_present_with_concrete_defaults(self) -> None:
         # No settings.json / .env values → every Action Guard picker must
         # still resolve to a CONCRETE block/ask/allow (never blank/"Auto").

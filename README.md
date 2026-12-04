@@ -133,6 +133,7 @@ Pick the page that matches what you're trying to do:
 | Understand what tags control kato behavior | [readmeTags.md](readmeTags.md) |
 | Connect kato to your ticket tracker | [readmeIssuePlatforms.md](readmeIssuePlatforms.md) |
 | Switch from OpenHands to Claude Code (or vice-versa) | [readmeAgentBackend.md](readmeAgentBackend.md) |
+| Configure Amazon Bedrock as a direct backend | [Bedrock setup](readmeEnvironmentReference.md#direct-amazon-bedrock-backend) |
 | Configure OpenHands with Bedrock or OpenRouter | [readmeOpenHands.md](readmeOpenHands.md) |
 | See every env var kato reads | [readmeEnvironmentReference.md](readmeEnvironmentReference.md) |
 | Walk through full setup / Docker Compose / manual flow | [readmeHowToUse.md](readmeHowToUse.md) — or the shorter [SETUP.md](SETUP.md) |

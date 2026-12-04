@@ -144,13 +144,11 @@ def _make_compliant_backend():
 # ---------------------------------------------------------------------------
 
 class AgentPlatformTests(unittest.TestCase):
-    def test_enum_has_exactly_five_members(self) -> None:
-        members = list(AgentPlatform)
-        self.assertEqual(len(members), 5, f'expected 5 members, got {members}')
-
-    def test_enum_members_are_the_four_clis_and_openhands(self) -> None:
-        for member in ('CLAUDE', 'CODEX', 'GROK', 'OPENCODE', 'OPENHANDS'):
-            self.assertIn(getattr(AgentPlatform, member), list(AgentPlatform))
+    def test_enum_members_are_the_supported_backends(self) -> None:
+        self.assertEqual(
+            {member.name for member in AgentPlatform},
+            {'CLAUDE', 'CODEX', 'GROK', 'OPENCODE', 'OPENHANDS', 'BEDROCK'},
+        )
 
     def test_enum_values_are_lowercase_string_slugs(self) -> None:
         self.assertEqual(AgentPlatform.CLAUDE.value, 'claude')

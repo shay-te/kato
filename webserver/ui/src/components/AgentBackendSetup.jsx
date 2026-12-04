@@ -21,20 +21,32 @@ export default function AgentBackendSetup({
   // that isn't there; they just need to restart kato.
   const needsRestart = !wired && !detail;
 
+  const isBedrock = backend === 'bedrock';
+  const setupLead = isBedrock
+    ? 'Configure the model and AWS credentials in Settings → Amazon Bedrock, then restart kato.'
+    : `This tab will become a normal chat as soon as the ${label} CLI is installed and reachable. Your other agent tabs are unaffected.`;
+  const restartDetail = isBedrock
+    ? 'Restart kato to enable the Bedrock chat.'
+    : `The ${label} CLI is installed and answering — kato just hasn’t wired it into this session yet. Restart kato to pick it up.`;
+  const missingDetail = isBedrock
+    ? 'Check the model ID, AWS region and credentials in Settings → Amazon Bedrock.'
+    : `No detail was reported — check that the binary path in Settings → ${label} agent points at the CLI.`;
+  const recheckHint = isBedrock
+    ? 'The latest connection result is cached for a minute. “Check again” refreshes it now.'
+    : 'Already installed? The result is cached for a minute — “Check again” re-runs it now.';
+
   return (
     <section className="agent-backend-setup" aria-labelledby="agent-backend-setup-title">
       <h3 id="agent-backend-setup-title" className="agent-backend-setup-title">
         {label} isn&apos;t set up on this host
       </h3>
       <p className="agent-backend-setup-lead">
-        This tab will become a normal chat as soon as the {label} CLI is
-        installed and reachable. Your other agent tabs are unaffected.
+        {setupLead}
       </p>
 
       {needsRestart ? (
         <p className="agent-backend-setup-detail is-empty">
-          The {label} CLI is installed and answering — kato just hasn&apos;t
-          wired it into this session yet. Restart kato to pick it up.
+          {restartDetail}
         </p>
       ) : detail ? (
         // Pre-formatted: the validator's message is deliberately laid out
@@ -42,8 +54,7 @@ export default function AgentBackendSetup({
         <pre className="agent-backend-setup-detail">{detail}</pre>
       ) : (
         <p className="agent-backend-setup-detail is-empty">
-          No detail was reported — check that the binary path in
-          Settings → {label} agent points at the CLI.
+          {missingDetail}
         </p>
       )}
 
@@ -57,8 +68,7 @@ export default function AgentBackendSetup({
           {rechecking ? 'Checking…' : 'Check again'}
         </button>
         <span className="agent-backend-setup-hint">
-          Already installed? The result is cached for a minute — “Check
-          again” re-runs it now.
+          {recheckHint}
         </span>
       </div>
     </section>

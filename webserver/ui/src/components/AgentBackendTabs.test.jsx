@@ -727,3 +727,17 @@ describe('AgentBackendTabs — the sid chip during a brand-new chat', () => {
     );
   });
 });
+
+it('opens the Amazon Bedrock conversation from its tab', async () => {
+  fetchAgentBackends.mockResolvedValue({
+    backends: [backendEntry('claude'), backendEntry('bedrock', { label: 'Amazon Bedrock' })],
+  });
+  switchTaskBackend.mockResolvedValue({ ok: true, body: {} });
+
+  render(<AgentBackendTabs taskId="T1" activeBackend="claude" onBackendChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Amazon Bedrock' }));
+
+  await waitFor(() => {
+    expect(switchTaskBackend).toHaveBeenCalledWith('T1', 'bedrock');
+  });
+});

@@ -35,7 +35,7 @@ def platform_for_binary(binary: str) -> AgentPlatform:
     name = str(binary or '').strip().lower()
     for platform in (
         AgentPlatform.OPENCODE, AgentPlatform.CODEX, AgentPlatform.GROK,
-        AgentPlatform.OPENHANDS,
+        AgentPlatform.OPENHANDS, AgentPlatform.BEDROCK,
     ):
         if platform.value in name:
             return platform
@@ -67,7 +67,10 @@ def discover_models(platform: AgentPlatform | str, *, force: bool = False) -> li
 
 def fallback_models(platform: AgentPlatform | str) -> list[dict]:
     """A sane static list, so the picker always renders."""
-    module = _helper_module(_as_platform(platform), 'model_catalog')
+    resolved = _as_platform(platform)
+    if resolved == AgentPlatform.BEDROCK:
+        return []
+    module = _helper_module(resolved, 'model_catalog')
     fallback = getattr(module, 'FALLBACK_MODELS', ()) if module else ()
     if not fallback:
         from claude_core_lib.claude_core_lib.helpers.model_catalog import (
@@ -86,6 +89,8 @@ def discover_effort_levels(
     effort control", which is not what a missing discovery source means.
     """
     resolved = _as_platform(platform)
+    if resolved == AgentPlatform.BEDROCK:
+        return ()
     module = _helper_module(resolved, 'effort_levels')
     if module is not None:
         try:

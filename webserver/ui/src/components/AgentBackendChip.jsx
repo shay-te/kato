@@ -11,6 +11,7 @@ const LABELS = {
   codex: 'Codex',
   grok: 'Grok',
   opencode: 'OpenCode',
+  bedrock: 'Amazon Bedrock',
   openhands: 'OpenHands',
 };
 

@@ -193,3 +193,20 @@ The Hydra config is registered through [`hydra_plugins/kato/kato_searchpath.py`]
 ```bash
 python -m kato_core_lib.main kato.retry.max_retries=7
 ```
+
+## Direct Amazon Bedrock backend
+
+Open **Settings → Agents → Amazon Bedrock**. Enter an **Amazon Bedrock model**,
+turn on **Enable Bedrock chat**, and restart Kato. Task chats then show an
+**Amazon Bedrock** tab. Set `KATO_BEDROCK_ENABLED=true` and
+`KATO_BEDROCK_MODEL=<model ID or inference profile ID>` for the equivalent
+environment configuration.
+
+To use Bedrock for unattended ticket work as well, select `bedrock` under
+**Settings → General → Agent backend** (`KATO_AGENT_BACKEND=bedrock`).
+
+Choose a model that supports Converse with client-side tools. Set `AWS_REGION`
+or `AWS_REGION_NAME` and configure AWS credentials through the AWS SDK credential
+chain or `AWS_BEARER_TOKEN_BEDROCK`. The credentials need `bedrock:InvokeModel`
+for the configured model. See the [Bedrock provider notes](bedrock_core_lib/README.md)
+for tool and transcript behavior.

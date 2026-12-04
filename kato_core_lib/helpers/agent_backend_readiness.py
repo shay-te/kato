@@ -18,6 +18,7 @@ changes only when the operator installs something.
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -33,6 +34,7 @@ _LABELS = {
     AgentBackend.CODEX.value: 'Codex',
     AgentBackend.GROK.value: 'Grok',
     AgentBackend.OPENCODE.value: 'OpenCode',
+    AgentBackend.BEDROCK.value: 'Amazon Bedrock',
 }
 
 # Backends that offer an interactive chat, in tab order. OpenHands is an API
@@ -42,6 +44,7 @@ CHAT_BACKENDS = (
     AgentBackend.CODEX.value,
     AgentBackend.GROK.value,
     AgentBackend.OPENCODE.value,
+    AgentBackend.BEDROCK.value,
 )
 
 _cache: dict[str, tuple[float, dict]] = {}
@@ -68,7 +71,10 @@ def _build_probe_client(backend: str, binary: str):
         resolve_platform,
     )
     # Every CLI's default binary is its backend name (``claude``, ``grok``, …).
-    return cli_client_class(resolve_platform(backend))(binary=binary or backend)
+    client_class = cli_client_class(resolve_platform(backend))
+    if backend == AgentBackend.BEDROCK.value:
+        return client_class(model=os.environ.get('KATO_BEDROCK_MODEL', ''))
+    return client_class(binary=binary or backend)
 
 
 def probe_backend(backend: str, *, binary: str = '', now=None) -> dict:
@@ -128,7 +134,7 @@ def _configured_binary(backend: str) -> str:
         return ''
 
 
-def probe_chat_backends(binaries: dict | None = None) -> list[dict]:
+def probe_chat_backends(binaries: dict | None = None, *, wired=()) -> list[dict]:
     """Readiness for every chat backend, in tab order.
 
     ``binaries`` is an OVERRIDE, not the source of truth. It used to be the
@@ -141,6 +147,7 @@ def probe_chat_backends(binaries: dict | None = None) -> list[dict]:
     probe and ``/api/config-status`` give.
     """
     resolved = binaries or {}
+    bedrock_wired = AgentBackend.BEDROCK.value in wired
     return [
         probe_backend(
             backend,
@@ -150,6 +157,7 @@ def probe_chat_backends(binaries: dict | None = None) -> list[dict]:
             ),
         )
         for backend in CHAT_BACKENDS
+        if backend != AgentBackend.BEDROCK.value or bedrock_wired
     ]
 
 

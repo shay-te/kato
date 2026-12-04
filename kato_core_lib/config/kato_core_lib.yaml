@@ -277,6 +277,13 @@ kato:
     timeout_seconds: ${oc.decode:${oc.env:KATO_OPENCODE_TIMEOUT_SECONDS,"1800"}}
     model_smoke_test_enabled: ${oc.decode:${oc.env:KATO_OPENCODE_MODEL_SMOKE_TEST_ENABLED,"false"}}
     lessons_path: ${oc.env:KATO_LESSONS_PATH,""}
+  bedrock:
+    enabled: ${oc.decode:${oc.env:KATO_BEDROCK_ENABLED,"false"}}
+    binary: bedrock
+    model: ${oc.env:KATO_BEDROCK_MODEL,""}
+    max_turns: ${oc.env:KATO_BEDROCK_MAX_TURNS,"25"}
+    timeout_seconds: ${oc.decode:${oc.env:KATO_BEDROCK_TIMEOUT_SECONDS,"1800"}}
+    model_smoke_test_enabled: true
   task_scan:
     # Seconds between autonomous scans. 0 = manual-only.
     # Default lives in main.py: DEFAULT_SCAN_INTERVAL_SECONDS.

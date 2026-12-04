@@ -25,6 +25,7 @@ _HISTORY_MODULES = {
     AgentPlatform.CODEX: 'codex_core_lib.codex_core_lib.session.history',
     AgentPlatform.GROK: 'grok_core_lib.grok_core_lib.session.history',
     AgentPlatform.OPENCODE: 'opencode_core_lib.opencode_core_lib.session.history',
+    AgentPlatform.BEDROCK: 'bedrock_core_lib.bedrock_core_lib.session.history',
 }
 
 

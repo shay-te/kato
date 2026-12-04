@@ -35,7 +35,7 @@ OPENHANDS_REQUIRED_AGENT_KEYS = (
     'OPENHANDS_BASE_URL',
     'OPENHANDS_API_KEY',
 )
-SUPPORTED_AGENT_BACKENDS = ('openhands', 'claude')
+SUPPORTED_AGENT_BACKENDS = ('openhands', 'claude', AgentBackend.BEDROCK.value)
 REQUIRED_AGENT_KEYS_BY_PLATFORM = {
     'youtrack': (
         'YOUTRACK_API_BASE_URL',
@@ -156,6 +156,8 @@ def _required_agent_keys(issue_platform: str, backend: str) -> list[str]:
     keys = [*platform_keys, *SHARED_REQUIRED_AGENT_KEYS]
     if backend == 'openhands':
         keys.extend(OPENHANDS_REQUIRED_AGENT_KEYS)
+    elif backend == AgentBackend.BEDROCK.value:
+        keys.append('KATO_BEDROCK_MODEL')
     return keys
 
 
@@ -420,7 +422,7 @@ def _validate(
             if error not in validate_claude_runtime_env(env)
         ]
 
-    if mode == 'agent':
+    if mode == 'agent' or _configured_agent_backend(env) == AgentBackend.BEDROCK.value:
         return validate_agent_env(env)
     if mode == 'openhands':
         if AgentBackend.is_a(_configured_agent_backend(env), AgentBackend.CLAUDE):

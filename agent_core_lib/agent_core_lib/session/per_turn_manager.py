@@ -44,6 +44,7 @@ class PerTurnSessionManager(object):
     SESSION_CLASS = None
     #: Operator-facing CLI name, for log lines.
     DISPLAY_NAME = '<unnamed CLI>'
+    SESSION_OPTIONS: tuple[str, ...] = ()
 
     def __init__(
         self,
@@ -123,7 +124,7 @@ class PerTurnSessionManager(object):
         previous run learned and persisted. Without it the first turn starts
         fresh and learns its own.
         """
-        del kwargs  # accepted for parity with the other transports' managers
+        options = {name: kwargs[name] for name in self.SESSION_OPTIONS if name in kwargs}
         key = record_key(task_id)
         previous = self._existing_record(task_id)
         # An explicit id wins; otherwise resume whatever this task already has
@@ -150,6 +151,7 @@ class PerTurnSessionManager(object):
                 agent_session_id=resume_id,
                 additional_dirs=tuple(additional_dirs or ()),
                 logger=self.logger,
+                **options,
                 **extra,
             )
             self._sessions[key] = session
