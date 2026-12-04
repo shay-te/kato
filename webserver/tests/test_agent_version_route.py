@@ -52,6 +52,15 @@ class AgentVersionRouteTests(unittest.TestCase):
         self.assertEqual(second['version'], '2.1.142')
         probe.assert_called_once()  # cached after the first probe
 
+    def test_bedrock_has_no_cli_install_warning(self):
+        app = self._app()
+        body = app.test_client().get('/api/agent-version?backend=bedrock').get_json()
+        self.assertEqual(body['backend'], 'bedrock')
+        self.assertEqual(body['binary'], '')
+        self.assertTrue(body['found'])
+        self.assertTrue(body['up_to_date'])
+        self.assertFalse(body['can_upgrade'])
+
     def test_probe_failure_degrades_gracefully(self):
         app = self._app()
         with mock.patch(

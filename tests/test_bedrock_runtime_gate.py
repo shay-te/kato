@@ -131,7 +131,7 @@ class BedrockIntegrationTests(unittest.TestCase):
         self.assertTrue(any('KATO_BEDROCK_MODEL' in error for error in errors))
         self.assertFalse(any('OPENHANDS' in error for error in errors))
 
-    def test_investigation_uses_bedrock_runtime_from_a_workspace(self):
+    def test_bedrock_investigation_and_auto_chat_use_runtime_from_a_workspace(self):
         import json
         import os
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -180,7 +180,7 @@ class BedrockIntegrationTests(unittest.TestCase):
                     try:
                         chat = manager.start_session(
                             task_id='T-1', cwd=workspace, model=client.model,
-                            permission_mode='acceptEdits', initial_prompt='First message',
+                            permission_mode='bypassPermissions', initial_prompt='First message',
                         )
                         for next_message in ('Follow up', ''):
                             deadline = monotonic() + 10
@@ -209,9 +209,10 @@ class BedrockIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(len(requests), 4)
         first_chat_request = requests[2][1]
-        self.assertIn('write_file', {
-            tool['toolSpec']['name'] for tool in first_chat_request['toolConfig']['tools']
-        })
+        self.assertEqual(
+            {tool['toolSpec']['name'] for tool in first_chat_request['toolConfig']['tools']},
+            {'read_file', 'list_directory', 'write_file'},
+        )
         self.assertEqual([message['role'] for message in requests[-1][1]['messages']],
                          ['user', 'assistant', 'user'])
         self.assertEqual(requests[-1][1]['messages'][-1]['content'], [{'text': 'Follow up'}])

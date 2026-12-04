@@ -10,6 +10,9 @@ from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import (
 )
 
 
+_EDIT_MODES = frozenset({'acceptEdits', 'bypassPermissions'})
+
+
 class StreamingBedrockSession(PerTurnCliSession):
     """Resume a local transcript and stream events for each Bedrock turn."""
 
@@ -21,11 +24,11 @@ class StreamingBedrockSession(PerTurnCliSession):
     def __init__(self, **kwargs: Any) -> None:
         self.permission_mode = kwargs.pop('permission_mode', 'default')
         self.disallowed_tools = kwargs.pop('disallowed_tools', '')
-        validate_worker_mode(
-            docker_mode_on=kwargs.pop('docker_mode_on', False),
-            bypass_permissions=self.permission_mode == 'bypassPermissions',
+        validate_worker_mode(docker_mode_on=kwargs.pop('docker_mode_on', False))
+        # Auto uses the same scoped file tools as Edit automatically.
+        self._read_only = (
+            self.permission_mode not in _EDIT_MODES or is_read_only_tool_set(self.disallowed_tools)
         )
-        self._read_only = self.permission_mode != 'acceptEdits' or is_read_only_tool_set(self.disallowed_tools)
         self._max_turns = kwargs.pop('max_turns', None) or 25
         super().__init__(**kwargs)
 

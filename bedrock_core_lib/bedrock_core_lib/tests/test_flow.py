@@ -75,6 +75,26 @@ class BedrockFlowTests(unittest.TestCase):
                 workspace.execute('write_file', {'path': 'out.txt', 'content': 'new'})
             self.assertFalse(Path(root, 'out.txt').exists())
 
+    def test_worker_launch_ignores_shadow_packages_in_workspace(self):
+        import subprocess
+
+        from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import worker_arguments
+
+        with tempfile.TemporaryDirectory(prefix='workspace with spaces ') as root:
+            shadow = Path(root, 'bedrock_core_lib')
+            shadow.mkdir()
+            (shadow / '__init__.py').write_text(
+                'raise ModuleNotFoundError("workspace cannot provide Bedrock")',
+                encoding='utf-8',
+            )
+            command = worker_arguments(model='test-model', additional_dirs=[], resume_id='')
+            result = subprocess.run(
+                [*command, '--help'], cwd=root, capture_output=True, text=True,
+                timeout=15, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('--model', result.stdout)
+
     def test_worker_preserves_an_existing_conversation(self):
         import io
         import json
@@ -100,7 +120,7 @@ class BedrockFlowTests(unittest.TestCase):
                     {'role': 'user', 'content': [{'text': 'Second prompt'}]},
                 ],
             })
-            argv = ['bedrock-worker', '--model', 'test-model', '--max-turns', '2']
+            argv = ['bedrock-worker', '--model', 'bedrock/test-model', '--max-turns', '2']
             with patch.dict(os.environ, {'BEDROCK_SESSIONS_ROOT': root}):
                 with patch.object(worker, 'runtime_client', return_value=client):
                     with patch('sys.argv', argv), patch('sys.stdin', io.StringIO('First prompt')):
@@ -109,11 +129,14 @@ class BedrockFlowTests(unittest.TestCase):
                     events = [json.loads(line) for line in output.getvalue().splitlines()]
                     self.assertEqual(events[-1]['type'], 'turn.completed')
                     session_id = events[-2]['thread_id']
+                    argv[2] = 'test-model'
                     with patch('sys.argv', argv + ['--resume', session_id]):
                         with patch('sys.stdin', io.StringIO('Second prompt')):
                             with redirect_stdout(io.StringIO()) as output:
                                 worker.main()
-                self.assertEqual(len(read_conversation(session_id)['messages']), 4)
+                conversation = read_conversation(session_id)
+                self.assertEqual(conversation['model'], 'test-model')
+                self.assertEqual(len(conversation['messages']), 4)
             stub.assert_no_pending_responses()
 
     def test_tool_protocol_surfaces_failures_as_results(self):

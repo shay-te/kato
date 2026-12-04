@@ -27,22 +27,23 @@ def main():
     parser.add_argument('--read-only', action='store_true')
     parser.add_argument('--probe', action='store_true')
     options = parser.parse_args()
+    model = options.model.removeprefix('bedrock/')
     prompt = sys.stdin.read()
     session_id = options.resume or uuid4().hex
     cwd = str(Path.cwd())
     try:
         with nullcontext() if options.probe else lock_conversation(session_id):
             conversation = read_conversation(session_id) if options.resume else {
-                'cwd': cwd, 'model': options.model, 'messages': [],
+                'cwd': cwd, 'model': model, 'messages': [],
             }
-            if (conversation['cwd'], conversation['model']) != (cwd, options.model):
+            if (conversation['cwd'], conversation['model']) != (cwd, model):
                 raise ValueError('A Bedrock session must resume in its original workspace with its original model')
             messages = conversation['messages']
             messages.append({'role': 'user', 'content': [{'text': prompt}]})
             workspace = WorkspaceTools(cwd, options.directory, read_only=options.read_only)
             _emit(turn_events.turn_started())
             _, usage = BedrockRuntime(runtime_client()).run(
-                model=options.model, messages=messages, workspace=workspace,
+                model=model, messages=messages, workspace=workspace,
                 max_turns=options.max_turns, emit=_emit,
             )
             if not options.probe:

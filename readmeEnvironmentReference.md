@@ -205,7 +205,9 @@ environment configuration.
 To use Bedrock for unattended ticket work as well, select `bedrock` under
 **Settings → General → Agent backend** (`KATO_AGENT_BACKEND=bedrock`).
 
-Choose a model that supports Converse with client-side tools. Set `AWS_REGION`
+Choose a model that supports Converse with client-side tools. A model copied
+from OpenHands may include a `bedrock/` prefix, which is removed before the
+request. Set `AWS_REGION`
 or `AWS_REGION_NAME` and configure AWS credentials through the AWS SDK credential
 chain or `AWS_BEARER_TOKEN_BEDROCK`. The credentials need `bedrock:InvokeModel`
 for the configured model. See the [Bedrock provider notes](bedrock_core_lib/README.md)

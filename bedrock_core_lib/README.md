@@ -11,6 +11,7 @@ to Bedrock Runtime.
 
 The backend uses the shared agent provider, per-turn chat manager, and event
 format. It can list directories and read or write text files in the assigned
-workspace. Shell commands, Docker mode, and permission bypass are unavailable.
+workspace. Auto and Edit automatically offer the same workspace file tools.
+Shell commands, Docker mode, and permission bypass are unavailable.
 Its transcripts are stored under `~/.bedrock-agent/sessions` by default. Set
 `BEDROCK_SESSIONS_ROOT` to change the location.

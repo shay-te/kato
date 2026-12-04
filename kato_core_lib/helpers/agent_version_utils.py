@@ -300,9 +300,10 @@ def installed_version(
     """
     env = _config_env() if env is None else env
     backend = _resolve_backend(env, backend)
-    if backend == 'openhands':
+    binary = binary_for_backend(backend, env)
+    if not binary:
         return None
-    found, raw = _probe(binary_for_backend(backend, env), runner=runner)
+    found, raw = _probe(binary, runner=runner)
     if not found:
         return None
     version = parse_version(raw)
@@ -330,11 +331,14 @@ def agent_version_info(
         'can_upgrade': False, 'upgrade_command': '', 'detail': '',
         'upgrade_blocked_reason': '',
     }
-    if backend == 'openhands':
-        info['detail'] = 'OpenHands runs as a server — no local CLI to version-check.'
+    binary = binary_for_backend(backend, env)
+    if not binary:
+        info['detail'] = (
+            'OpenHands runs as a server — no local CLI to version-check.'
+            if backend == AgentBackend.OPENHANDS.value else 'No local CLI to version-check.'
+        )
         return info
 
-    binary = binary_for_backend(backend, env)
     info['binary'] = binary
     info['download_url'] = _download_url(backend, env)
     found, raw = _probe(binary, runner=runner)
