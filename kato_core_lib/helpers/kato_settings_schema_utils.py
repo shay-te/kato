@@ -30,6 +30,7 @@ from agent_core_lib.agent_core_lib.helpers.command_policy import (
     CONFIGURABLE_CATEGORIES,
     CommandPolicy,
 )
+from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS as BEDROCK_MAX_TURNS
 from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
 from kato_core_lib.helpers.agent_git_access_utils import AGENT_GIT_STRICT_KEY
 from kato_core_lib.helpers.automation_switches_utils import (
@@ -941,7 +942,7 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_BEDROCK_MODEL', 'text', 'Amazon Bedrock model',
              'Foundation model ID or inference profile that supports Converse and tools.', {}),
             ('KATO_BEDROCK_MAX_TURNS', 'number', 'Maximum model calls per turn',
-             'Limits the number of model requests a single turn can make. Defaults to 25.', {}),
+             f'Limits model rounds per turn. Defaults to {BEDROCK_MAX_TURNS}.', {}),
             ('KATO_BEDROCK_TIMEOUT_SECONDS', 'number', 'Per-task timeout (s)',
              'Maximum time to wait for one-shot task work. Defaults to 1800 seconds.', {}),
             ('AWS_ACCESS_KEY_ID', 'text', 'Access key id',

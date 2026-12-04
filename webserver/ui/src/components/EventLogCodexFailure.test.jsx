@@ -22,6 +22,13 @@ describe('codexFailureText', () => {
     expect(text).toContain("'opus' model is not supported");
   });
 
+  test('a Bedrock tool round limit tells the operator how to resume', () => {
+    const message = 'Progress is saved. Send “continue” to resume.';
+    expect(codexFailureText({
+      type: 'turn.failed', subtype: 'tool_round_limit', error: { message },
+    })).toBe(message);
+  });
+
   test('turn.aborted surfaces the reason the transport attached', () => {
     const text = codexFailureText({
       type: 'turn.aborted', returncode: 1, error: MODEL_REFUSAL,

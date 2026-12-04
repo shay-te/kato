@@ -9,6 +9,8 @@ def validate_worker_mode(*, docker_mode_on, bypass_permissions=False):
         raise RuntimeError('Amazon Bedrock does not support Docker or permission bypass')
 
 
+DEFAULT_MAX_TURNS = 60
+
 _WORKER_MODULE = 'bedrock_core_lib.bedrock_core_lib.worker'
 _WORKER_BOOTSTRAP = (
     'import runpy, sys; '
@@ -17,7 +19,7 @@ _WORKER_BOOTSTRAP = (
 )
 
 
-def worker_arguments(*, model, additional_dirs, resume_id, max_turns=25, read_only=False, probe=False):
+def worker_arguments(*, model, additional_dirs, resume_id, max_turns=DEFAULT_MAX_TURNS, read_only=False, probe=False):
     # Resolve imports from the running transport, even with an older editable install.
     # Isolated mode also keeps the task checkout off the worker's Python import path.
     code_root = str(Path(__file__).resolve().parents[3])

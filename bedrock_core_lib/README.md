@@ -20,3 +20,6 @@ Large files are read in pages. The model can replace one exact match without
 rewriting the full file. When the context fills, the worker keeps the latest
 request and recent tool results in a shorter Converse request. The full local
 transcript stays available.
+
+A turn that reaches its default 60 model rounds saves its progress. Send
+“continue” in the same chat to resume from that checkpoint.

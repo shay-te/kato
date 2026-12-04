@@ -281,7 +281,7 @@ kato:
     enabled: ${oc.decode:${oc.env:KATO_BEDROCK_ENABLED,"false"}}
     binary: bedrock
     model: ${oc.env:KATO_BEDROCK_MODEL,""}
-    max_turns: ${oc.env:KATO_BEDROCK_MAX_TURNS,"25"}
+    max_turns: ${oc.env:KATO_BEDROCK_MAX_TURNS,""}
     timeout_seconds: ${oc.decode:${oc.env:KATO_BEDROCK_TIMEOUT_SECONDS,"1800"}}
     model_smoke_test_enabled: true
   task_scan:

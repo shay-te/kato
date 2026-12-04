@@ -9,7 +9,7 @@ from threading import Event
 from agent_core_lib.agent_core_lib.helpers.cancellable_process import run_cancellable
 from agent_core_lib.agent_core_lib.per_turn_cli_shared import PerTurnCliAgentBehaviour
 from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import (
-    validate_worker_mode, worker_arguments,
+    DEFAULT_MAX_TURNS, validate_worker_mode, worker_arguments,
 )
 from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
@@ -66,7 +66,7 @@ class BedrockCliClient(PerTurnCliAgentBehaviour):
         )
         command = worker_arguments(
             model=model, additional_dirs=additional_dirs, resume_id=resume_id,
-            max_turns=self._max_turns or 25, read_only=read_only, probe=probe,
+            max_turns=self._max_turns or DEFAULT_MAX_TURNS, read_only=read_only, probe=probe,
         )
         process = run_cancellable(
             command, input_text=prompt, cwd=cwd or None, env=dict(os.environ),

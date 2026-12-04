@@ -48,8 +48,13 @@ class ConverseContext(object):
 
     def request(self, client, model, options):
         summary = self._checkpoint.get('summary')
-        prefix = [{'role': 'user', 'content': [{'text': summary}]}] if summary else []
-        request = prefix + self._messages[self._checkpoint.get('after', 0):]
+        request = self._messages[self._checkpoint.get('after', 0):]
+        if summary:
+            prefix = {'role': 'user', 'content': [{'text': summary}]}
+            if request and request[0]['role'] == 'user':
+                prefix['content'].extend(request[0]['content'])
+                request = request[1:]
+            request = [prefix, *request]
         size = _wire_size(request)
         if size > _REQUEST_BYTES:
             request = self._compact(_MAX_RECOVERY_BYTES)
@@ -63,6 +68,10 @@ class ConverseContext(object):
             if _wire_size(compacted) >= size:
                 raise
             return client.converse(modelId=model, messages=compacted, **options)
+
+    def prepare_resume(self):
+        """Start the next request from a summary of the paused tool exchange."""
+        self._compact(_MAX_RECOVERY_BYTES)
 
     def _compact(self, budget):
         user_prompts = []

@@ -11,6 +11,7 @@ from botocore.config import Config
 
 from agent_core_lib.agent_core_lib.session import turn_events
 from bedrock_core_lib.bedrock_core_lib.session.context import ConverseContext
+from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS
 from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 
@@ -33,11 +34,14 @@ _REPLACE_TOOL = 'replace_text'
 _EDIT_TOOLS = frozenset({_WRITE_TOOL, _REPLACE_TOOL})
 _READ_TOOLS = (_READ_TOOL, _LIST_TOOL, _SEARCH_TOOL)
 _TOOL_DESCRIPTIONS = {
-    _READ_TOOL: 'Read a page of UTF-8 text from a workspace file. Follow the returned offset only as needed.',
+    _READ_TOOL: 'Read a UTF-8 page. Pass the read_offset from search_file as offset for full edit context.',
     _LIST_TOOL: 'List entries in a workspace directory. Use "." for the working directory.',
-    _SEARCH_TOOL: 'Find literal text in a workspace file and return nearby text with byte offsets.',
+    _SEARCH_TOOL: 'Find literal text and get a read_offset for exact surrounding text. The preview may be clipped.',
     _WRITE_TOOL: 'Write the full UTF-8 content of a small file in an existing workspace directory.',
-    _REPLACE_TOOL: 'Replace one unique, exact text match in a workspace file. Use for small edits to large files.',
+    _REPLACE_TOOL: (
+        'Replace one unique, exact text match. Read the matching page first if the preview is clipped. '
+        'Batch independent replacements as multiple tool calls. Shell commands and helper scripts cannot run.'
+    ),
 }
 
 
@@ -150,7 +154,11 @@ class WorkspaceTools(object):
         position = data.find(needle)
         while position >= 0 and len(excerpts) < 10:
             nearby = data[max(0, position - 120):position + len(needle) + 120]
-            excerpts.append(f"offset={position}: {nearby.decode('utf-8', errors='ignore')}")
+            read_offset = max(0, position - _READ_PAGE_BYTES // 2)
+            while read_offset < position and data[read_offset] & 0xC0 == 0x80:
+                read_offset += 1
+            preview = nearby.decode('utf-8', errors='ignore')
+            excerpts.append(f'offset={position}, read_offset={read_offset}: {preview}')
             position = data.find(needle, position + len(needle))
         if not excerpts:
             return 'No matches'
@@ -167,13 +175,17 @@ class WorkspaceTools(object):
         return contents
 
 
+class ToolRoundLimit(RuntimeError):
+    """The agent reached its call budget before it could finish the turn."""
+
+
 class BedrockRuntime(object):
     """Own the Converse request and client-side tool loop."""
 
     def __init__(self, client):
         self._client = client
 
-    def run(self, *, model, messages, workspace=None, max_turns=25, emit=None, checkpoint=None):
+    def run(self, *, model, messages, workspace=None, max_turns=DEFAULT_MAX_TURNS, emit=None, checkpoint=None):
         if not model:
             raise ValueError('A Bedrock model ID or inference profile is required')
         options = {'toolConfig': workspace.spec()} if workspace else {}
@@ -200,7 +212,8 @@ class BedrockRuntime(object):
             if not results:
                 raise RuntimeError('Bedrock requested tool use without providing a tool call')
             messages.append({'role': 'user', 'content': results})
-        raise RuntimeError('Bedrock exceeded the maximum tool rounds')
+        context.prepare_resume()
+        raise ToolRoundLimit(f'Bedrock reached the limit of {max_turns} model rounds.')
 
     @staticmethod
     def _tool_result(workspace, tool, emit):

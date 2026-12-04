@@ -6,7 +6,7 @@ from typing import Any
 from agent_core_lib.agent_core_lib.helpers.read_only_tools import is_read_only_tool_set
 from agent_core_lib.agent_core_lib.session.per_turn_session import PerTurnCliSession
 from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import (
-    validate_worker_mode, worker_arguments,
+    DEFAULT_MAX_TURNS, validate_worker_mode, worker_arguments,
 )
 
 
@@ -29,7 +29,7 @@ class StreamingBedrockSession(PerTurnCliSession):
         self._read_only = (
             self.permission_mode not in _EDIT_MODES or is_read_only_tool_set(self.disallowed_tools)
         )
-        self._max_turns = kwargs.pop('max_turns', None) or 25
+        self._max_turns = kwargs.pop('max_turns', None) or DEFAULT_MAX_TURNS
         super().__init__(**kwargs)
 
     def _translate_event(self, raw):

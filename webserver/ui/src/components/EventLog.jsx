@@ -785,6 +785,7 @@ export function codexFailureText(raw) {
   const detail = String(
     raw?.error?.message ?? raw?.error ?? raw?.stderr ?? '',
   ).trim();
+  if (raw.subtype === 'tool_round_limit' && detail) { return detail; }
   const lead = type === 'turn.failed'
     ? 'The agent refused the turn'
     : 'The agent stopped before finishing this turn';

@@ -8,7 +8,9 @@ import sys
 from uuid import uuid4
 
 from agent_core_lib.agent_core_lib.session import turn_events
-from bedrock_core_lib.bedrock_core_lib.runtime import BedrockRuntime, WorkspaceTools, runtime_client
+from bedrock_core_lib.bedrock_core_lib.runtime import (
+    BedrockRuntime, ToolRoundLimit, WorkspaceTools, runtime_client,
+)
 from bedrock_core_lib.bedrock_core_lib.session.history import (
     lock_conversation, read_conversation, save_conversation,
 )
@@ -42,11 +44,23 @@ def main():
             messages.append({'role': 'user', 'content': [{'text': prompt}]})
             workspace = WorkspaceTools(cwd, options.directory, read_only=options.read_only)
             _emit(turn_events.turn_started())
-            _, usage = BedrockRuntime(runtime_client()).run(
-                model=model, messages=messages, workspace=workspace,
-                max_turns=options.max_turns, emit=_emit,
-                checkpoint=conversation.setdefault('checkpoint', {}),
-            )
+            try:
+                _, usage = BedrockRuntime(runtime_client()).run(
+                    model=model, messages=messages, workspace=workspace,
+                    max_turns=options.max_turns, emit=_emit,
+                    checkpoint=conversation.setdefault('checkpoint', {}),
+                )
+            except ToolRoundLimit as exc:
+                detail = str(exc)
+                if not options.probe:
+                    save_conversation(session_id, conversation)
+                    _emit(turn_events.session_started(session_id))
+                    detail += ' Progress is saved. Send “continue” to resume.'
+                _emit({
+                    **turn_events.turn_failed(detail),
+                    'subtype': 'tool_round_limit', 'is_error': True, 'result': detail,
+                })
+                return
             if not options.probe:
                 save_conversation(session_id, conversation)
             _emit(turn_events.session_started(session_id))

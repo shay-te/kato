@@ -170,7 +170,7 @@ class BedrockFlowTests(unittest.TestCase):
                 ('tool_use', [{'text': 'Missing tool call'}], 'without providing'),
                 ('tool_use', [{'toolUse': {
                     'toolUseId': 'id', 'name': 'list_directory', 'input': {'path': '.'},
-                }}], 'maximum tool rounds'),
+                }}], 'limit of 1 model rounds'),
             ):
                 with self.subTest(error=error), Stubber(client) as stub:
                     stub.add_response('converse', reply(content, reason=reason))
@@ -370,3 +370,70 @@ class BedrockFlowTests(unittest.TestCase):
                 with self.assertRaisesRegex(ClientError, message):
                     BedrockRuntime(client).run(model='model', messages=history)
                 stub.assert_no_pending_responses()
+
+    def test_paused_worker_saves_the_first_session_and_resumes_without_replaying_an_edit(self):
+        import io
+        import json
+        import os
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        from bedrock_core_lib.bedrock_core_lib import worker
+
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+
+        def run(argv, prompt):
+            with patch('sys.argv', argv), patch('sys.stdin', io.StringIO(prompt)):
+                with redirect_stdout(io.StringIO()) as output:
+                    worker.main()
+            return [json.loads(line) for line in output.getvalue().splitlines()]
+
+        with tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
+            path = Path(root, 'locales.json')
+            path.write_text('{"welcome":"Hello"}', encoding='utf-8')
+            argv = ['bedrock-worker', '--model', 'test-model', '--max-turns', '1', '--directory', root]
+            edit = {'toolUse': {
+                'toolUseId': 'edit-1', 'name': 'replace_text',
+                'input': {'path': str(path), 'old_text': 'Hello', 'new_text': 'Welcome'},
+            }}
+            with patch.dict(os.environ, {'BEDROCK_SESSIONS_ROOT': root}):
+                with patch.object(worker, 'runtime_client', return_value=client):
+                    stub.add_response('converse', reply([edit], reason='tool_use'))
+                    paused = run(argv, 'Update the welcome key.')
+                    session_id = paused[-2]['thread_id']
+                    self.assertEqual(paused[-1]['subtype'], 'tool_round_limit')
+                    self.assertTrue(paused[-1]['is_error'])
+                    self.assertIn('Progress is saved', paused[-1]['result'])
+                    saved = read_conversation(session_id)
+                    self.assertIn('File written', saved['checkpoint']['summary'])
+                    self.assertEqual(saved['messages'][1]['content'], [edit])
+                    stub.add_response('converse', reply([{'text': 'Updated.'}]), {
+                        'modelId': 'test-model',
+                        'toolConfig': WorkspaceTools(os.getcwd(), (root,), read_only=False).spec(),
+                        'messages': [{'role': 'user', 'content': [
+                            {'text': saved['checkpoint']['summary']}, {'text': 'continue'},
+                        ]}],
+                    })
+                    resumed = run(argv + ['--resume', session_id], 'continue')
+                    self.assertEqual(resumed[-2]['thread_id'], session_id)
+                    self.assertEqual(resumed[-1]['type'], 'turn.completed')
+                    self.assertEqual(path.read_text(encoding='utf-8'), '{"welcome":"Welcome"}')
+                    self.assertEqual(len(read_conversation(session_id)['messages']), 5)
+            stub.assert_no_pending_responses()
+
+    def test_search_returns_a_read_offset_with_complete_edit_context(self):
+        import re
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, 'locales.json')
+            entry = '"welcome":"' + ('prefix ' * 35) + 'target"'
+            path.write_text('é' * 10_000 + '\n' + entry, encoding='utf-8')
+            workspace = WorkspaceTools(root, (), read_only=True)
+            preview = workspace.execute('search_file', {'path': path.name, 'text': 'target'})
+            self.assertNotIn(entry, preview)
+            read_offset = int(re.search(r'read_offset=(\d+)', preview)[1])
+            page = workspace.execute('read_file', {'path': path.name, 'offset': read_offset})
+            self.assertIn(entry, page)
