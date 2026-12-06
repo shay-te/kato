@@ -79,9 +79,18 @@ test('the collapsed preview paints no border; the files rail keeps its card', ()
 test('the resizers stay hidden while maximized', () => {
   // Nothing to resize against, and a live drag would rewrite the stored
   // widths the restore depends on.
-  const bodies = ruleBodies('#layout.has-files-rail .pane-resizer');
+  const bodies = ruleBodies('#layout:is(.is-chat-maximized, .is-center-maximized) .pane-resizer');
   assert.ok(bodies.length > 0);
   assert.match(bodies[0], /display:\s*none/);
+});
+
+test('collapsing Files changes only its grid track and keeps its drag handle reachable', () => {
+  const collapsed = ruleBodies('#layout.has-top-tabs.is-files-collapsed {')[0];
+  assert.match(collapsed, /--files-column:\s*28px/);
+  assert.doesNotMatch(collapsed, /grid-template-columns/);
+  const card = ruleBodies('#layout.has-top-tabs.is-files-collapsed > #right-pane {')[0];
+  assert.match(card, /overflow:\s*visible/);
+  assert.ok(!CSS.includes('#layout.has-files-rail .pane-resizer'));
 });
 
 // The centre (file / diff view) maximizes the same way: zero-width tree and

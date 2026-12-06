@@ -152,6 +152,54 @@ describe('useResizable — clamping during drag', () => {
     expect(result.current.width).toBe(200);  // clamped at min
   });
 
+  test('snaps to a rail and reopens at minimum width while the reverse drag continues', () => {
+    localStorage.setItem(DEFAULTS.storageKey, '320');
+    const handle = document.createElement('div');
+    const { result } = renderHook(() => useResizable({
+      ...DEFAULTS, anchor: 'left', snapDistance: 24,
+    }));
+
+    act(() => {
+      result.current.onPointerDown({ preventDefault: () => {}, clientX: 320, currentTarget: handle });
+    });
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200 })); });
+    expect(result.current.width).toBe(200);
+    expect(result.current.collapsed).toBe(false);
+
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 177 })); });
+    expect(result.current.width).toBe(200);
+    expect(result.current.collapsed).toBe(false);
+
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 176 })); });
+    expect(result.current.collapsed).toBe(true);
+    expect(result.current.width).toBe(320);
+    expect(handle.classList.contains('is-dragging')).toBe(false);
+    expect(document.body.classList.contains('kato-resizing')).toBe(false);
+
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 150 }));
+      document.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    expect(result.current.collapsed).toBe(true);
+
+    act(() => {
+      result.current.onPointerDown({ preventDefault: () => {}, clientX: 28, currentTarget: handle });
+    });
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 51 })); });
+    expect(result.current.collapsed).toBe(true);
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 52 })); });
+    expect(result.current.collapsed).toBe(false);
+    expect(result.current.width).toBe(200);
+    expect(handle.classList.contains('is-dragging')).toBe(true);
+
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 102 })); });
+    expect(result.current.width).toBe(250);
+    expect(localStorage.getItem(DEFAULTS.storageKey)).toBe('320');
+    act(() => { document.dispatchEvent(new MouseEvent('mouseup')); });
+    expect(handle.classList.contains('is-dragging')).toBe(false);
+    expect(localStorage.getItem(DEFAULTS.storageKey)).toBe('250');
+  });
+
   test('re-clamps the width down when maxWidth shrinks (viewport got narrower)', () => {
     // The chat pane's maxWidth is dynamic = viewport − centre-min. When the
     // window narrows, the stored width must drop to the new max so the centre

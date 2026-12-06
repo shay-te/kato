@@ -4,6 +4,7 @@ services; only the tracker's HTTP client is an in-memory board (shared with
 
 from __future__ import annotations
 
+import ast
 import logging
 import tempfile
 import types
@@ -240,6 +241,28 @@ class StopRouteSharedHelperTests(unittest.TestCase):
         manager.records.add('UNA-1')
         self.assertEqual(client.post('/api/sessions/UNA-1/stop').get_json(), {'status': 'stopped'})
         self.assertEqual(manager.terminated, ['UNA-1'])
+
+    def test_stop_reaches_a_live_chat_before_its_record_is_persisted(self) -> None:
+        manager = _Manager()
+        manager.chats['UNA-1'] = _Chat()
+        client = create_app(session_manager=manager).test_client()
+        self.assertEqual(client.post('/api/sessions/UNA-1/stop').get_json(), {'status': 'stopped'})
+        self.assertEqual(manager.terminated, ['UNA-1'])
+
+    def test_only_the_shared_stop_handler_pauses_automatic_comment_runs(self) -> None:
+        package = Path(__file__).resolve().parents[1] / 'kato_webserver'
+        callers = {}
+        for path in sorted(package.rglob('*.py')):
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                direct = isinstance(node, ast.Attribute) and node.attr == 'pause_queue'
+                lookup = (
+                    isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == 'getattr' and len(node.args) >= 2
+                    and isinstance(node.args[1], ast.Constant) and node.args[1].value == 'pause_queue'
+                )
+                if direct or lookup:
+                    callers.setdefault(path.name, []).append(node.lineno)
+        self.assertEqual(set(callers), {'task_agent_stop.py'}, callers)
 
     def test_a_loop_that_fails_to_stop_does_not_stop_the_stop(self) -> None:
         manager = _Manager()

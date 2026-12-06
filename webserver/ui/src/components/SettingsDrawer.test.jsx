@@ -267,6 +267,32 @@ describe('SettingsDrawer — tab tooltips', () => {
     expect(tab('General').hasAttribute('title')).toBe(false);
   });
 
+  test('navigation uses branded icons and gives new sections a fallback icon', async () => {
+    const brandedSections = [
+      ['claude_agent', 'Claude', 'claude'],
+      ['codex_agent', 'Codex', 'gpt'],
+      ['grok_agent', 'Grok', 'grok'],
+      ['opencode_agent', 'OpenCode', 'opencode'],
+      ['aws', 'Amazon Bedrock', 'bedrock'],
+      ['openhands', 'OpenHands', 'openhands'],
+      ['openrouter', 'OpenRouter', 'openrouter'],
+    ];
+    _state.sections = [
+      ...brandedSections.map(([id, label]) => ({ id, label, fields: [] })),
+      { id: 'new_section', label: 'New section', fields: [] },
+    ];
+    render(<SettingsDrawer open onClose={() => {}} />);
+
+    await screen.findByRole('tab', { name: 'Codex' });
+    for (const [, label, icon] of brandedSections) {
+      expect(tab(label).querySelector(`img[data-icon="${icon}"]`)).toBeInTheDocument();
+    }
+    expect(tab('New section').querySelector('[data-icon="gear"]')).toBeInTheDocument();
+    for (const button of screen.getAllByRole('tab')) {
+      expect(button.querySelector('[data-icon]')).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
   test('every bespoke tab has one', async () => {
     // A missing description is invisible until someone hovers, so pin the set.
     render(<SettingsDrawer open onClose={() => {}} />);

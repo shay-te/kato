@@ -35,7 +35,8 @@ from __future__ import annotations
 WORKSPACE_SCOPE_ADDENDUM = (
     '# Workspace scope\n'
     '\n'
-    'Scope all filesystem search to the working directory tree. Do not run\n'
+    'Scope filesystem search to the working directory tree and any explicit '
+    'tool-only exceptions above. Do not run\n'
     'whole-filesystem scans like ``find /``, ``find ~``, ``grep -r /``,\n'
     "``locate``, or ``mdfind`` — they don't find what you need (the relevant\n"
     'code is in the working directory), they take many minutes to run, and\n'

@@ -84,6 +84,19 @@ describe('useBusyAction — scoped actions survive an unmount', () => {
     expect(result.current[0]).toBe(false);
     expect(gitActionStore.isBusy(SCOPE)).toBe(false);
   });
+
+  test('finishing an action releases its original scope after the task changes', async () => {
+    const gate = deferred();
+    const { result, rerender } = renderHook(
+      ({ scope }) => useBusyAction(() => gate.promise, { scope }),
+      { initialProps: { scope: SCOPE } },
+    );
+    act(() => { result.current[1](); });
+    expect(gitActionStore.isBusy(SCOPE)).toBe(true);
+    rerender({ scope: '' });
+    await act(async () => { gate.resolve({ ok: true }); await gate.promise; });
+    expect(gitActionStore.isBusy(SCOPE)).toBe(false);
+  });
 });
 
 describe('gitActionStore — a wedged action cannot cost the button forever', () => {

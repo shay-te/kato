@@ -1185,6 +1185,21 @@ class ValidateModelAccessTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'reported an error'):
                 client._run_model_access_validation()
 
+    def test_smoke_test_reports_weekly_limit_reset_without_cli_metadata(self) -> None:
+        client = ClaudeCliClient(binary='claude')
+        message = "You've hit your weekly limit · resets 8pm (Asia/Jerusalem)"
+        event = json.dumps({
+            'type': 'result', 'is_error': True, 'subtype': 'success', 'api_error_status': 429,
+            'api_error': 'usage_limit_reached', 'usage': {'input_tokens': 0}, 'result': message,
+        })
+        for completed in (_completed(event, returncode=1), _completed('', stderr=event, returncode=1)):
+            with self.subTest(stdout=bool(completed.stdout)), patch(
+                'claude_core_lib.claude_core_lib.cli_client.subprocess.run', return_value=completed,
+            ):
+                with self.assertRaises(RuntimeError) as raised:
+                    client._run_model_access_validation()
+                self.assertEqual(str(raised.exception), f'Claude CLI smoke test failed: {message}')
+
 
 class CoerceMaxTurnsTests(unittest.TestCase):
     def test_returns_none_for_none_or_empty(self) -> None:

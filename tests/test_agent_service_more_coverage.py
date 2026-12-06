@@ -1206,6 +1206,19 @@ class MaybeTriggerCommentRunTests(unittest.TestCase):
         self.assertEqual(live[first_id], KatoCommentStatus.IN_PROGRESS.value)
         self.assertEqual(live[second_id], KatoCommentStatus.QUEUED.value)
 
+    def test_stop_pauses_automatic_comment_dispatch_until_chat_resumes(self) -> None:
+        comment_id = self._seed_comment('T1')
+        runs = self.service.comment_runs
+        runs.pause_queue('T1')
+        self.assertFalse(runs.drain_next_queued_task_comment('T1')['started'])
+        self.assertEqual(real_store_for(self.workspace_service, 'T1').get(comment_id).kato_status,
+                         KatoCommentStatus.QUEUED.value)
+        runs.resume_queue('T1')
+        with patch.object(runs, '_run_comment_agent', return_value=True):
+            outcome = runs.drain_next_queued_task_comment('T1')
+        self.assertTrue(outcome['started'])
+        self.assertEqual(outcome['comment_id'], comment_id)
+
     # ----- _maybe_trigger_comment_run -----
 
     def test_returns_false_when_no_workspace(self) -> None:

@@ -81,8 +81,8 @@ describe('AgentBackendTabs against an old server', () => {
     fetchAgentBackends.mockResolvedValue({ backends: ['claude', 'codex'] });
     render(<AgentBackendTabs taskId="T1" activeBackend="claude" />);
 
-    expect(await screen.findByRole('tab', { name: /Claude/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /Codex/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /Codex/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Claude/ })).toBeTruthy();
   });
 
   test('the strip is not blank — the reported symptom', async () => {
@@ -90,7 +90,7 @@ describe('AgentBackendTabs against an old server', () => {
     const { container } = render(
       <AgentBackendTabs taskId="T1" activeBackend="claude" />,
     );
-    await screen.findByRole('tab', { name: /Claude/ });
+    await screen.findByRole('tab', { name: /Codex/ });
     const labels = [...container.querySelectorAll('.agent-backend-tab-button')]
       .map((b) => b.textContent.trim());
     expect(labels).toEqual(['Claude', 'Codex']);

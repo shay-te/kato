@@ -398,7 +398,7 @@ def task_uploaded_files_block(file_paths) -> str:
     )
 
 
-def task_boundary_system_block(task_folder: str, *, outside_files=()) -> str:
+def task_boundary_system_block(task_folder: str, *, outside_files=(), skills_directory=None) -> str:
     """The short, persistent task-folder rule for the agent's SYSTEM prompt.
 
     The full ``workspace_scope_block`` rides in the FIRST user message only —
@@ -423,7 +423,8 @@ def task_boundary_system_block(task_folder: str, *, outside_files=()) -> str:
 
     ``outside_files`` are exact paths the caller hands the agent on purpose
     (a shared reference document, a lessons file). One already inside the task
-    folder is not repeated as an exception. ``''`` when no task folder is known
+    folder is not repeated as an exception. ``skills_directory`` adds a separate
+    exception for shared skills. ``''`` when no task folder is known
     — a boundary without a path is not a boundary.
     """
     folder = str(task_folder or '').strip()
@@ -449,15 +450,15 @@ def task_boundary_system_block(task_folder: str, *, outside_files=()) -> str:
         '',
         f'YOUR TASK FOLDER IS: {folder}',
         '',
-        '- Work ONLY inside that folder. Do not read, write, list, search, '
-        '``cd`` into, or run anything against a path outside it: not to look, '
-        'not to check, not once.',
+        '- Work ONLY inside that folder, except for the explicit exceptions '
+        'below. Do not read, write, list, search, ``cd`` into, or run anything '
+        'against any other outside path: not to look, not to check, not once.',
         f'- YOUR MEMORY IS ONLY IN: {memory}{os.sep}',
         '  Every memory or note file goes there and nowhere else. Never use a '
         'memory, notes or config directory outside the task folder, even if '
         'something else names one.',
-        f'- Use ABSOLUTE paths that start with {folder}{os.sep} for every file '
-        'and every command. Do not use relative paths, ``..``, or chains of '
+        f'- Inside the task folder, use ABSOLUTE paths that start with {folder}{os.sep} '
+        'for files and commands. Do not use relative paths, ``..``, or chains of '
         '``cd`` to move around: they are checked as attempts to leave the task '
         'folder and stop your work for an approval.',
         '  In a long shell command you may name the folder once and build on '
@@ -465,12 +466,19 @@ def task_boundary_system_block(task_folder: str, *, outside_files=()) -> str:
     ]
     if exceptions:
         lines.append(
-            '- The ONLY files outside the task folder you may touch are listed '
+            '- The ONLY individual files outside the task folder you may touch are listed '
             'below. Reach each one by its exact absolute path with the Read, '
             'Edit or Grep tool. Never ``cd`` into its folder, and never run a '
             'shell command in or against that folder:'
         )
         lines.extend(f'  - {path}' for path in exceptions)
+    if skills_directory:
+        lines.append(
+            f'- Shared skills exception: {skills_directory}. Use Read and Grep '
+            'on its files and Edit on the skill the rule belongs to, using '
+            'absolute paths only. Never cd into it or run shell commands or git '
+            'in or against it.'
+        )
     lines.append(
         '- If you need anything else outside the task folder, stop and ask in '
         'the chat. Do not go and look for it.'
@@ -521,6 +529,8 @@ def workspace_scope_block(allowed_paths, extra_refusal_guidance: str = '') -> st
     block = (
         'WORKSPACE SCOPE — STRICT BOUNDARY (read this first):\n'
         f'\nYOUR TASK FOLDER IS: {primary}\n\n'
+        'Explicit tool-only exceptions in the system prompt still apply. '
+        'The rules below apply to every other project path.\n\n'
         'That folder is the ENTIRE ROOT of your world for this task. '
         'NEVER go outside it — not to read, not to write, not to list, '
         'not to search, not "just to check". There is nothing above it '

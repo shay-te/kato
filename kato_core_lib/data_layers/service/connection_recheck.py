@@ -53,7 +53,7 @@ class ConnectionRecheck(object):
     def __init__(
         self,
         *,
-        check: Callable[[], None],
+        check: Callable[..., None],
         saved_settings: Callable[[], Mapping[str, str]],
         working_tasks: Callable[[], list[str]],
         restart: Callable[[], None],
@@ -77,9 +77,9 @@ class ConnectionRecheck(object):
         """The saved connection settings are no longer the ones kato started with."""
         return self._fingerprint() != self._started_with
 
-    def recheck(self) -> dict:
+    def recheck(self, *, agent_only: bool = False) -> dict:
         """``{status: restarting | restart_needed | checked, ok, error, working}``."""
-        if self.settings_changed():
+        if not agent_only and self.settings_changed():
             working = list(self._working_tasks())
             if working:
                 by_itself = self._restart_once_free()
@@ -90,7 +90,10 @@ class ConnectionRecheck(object):
             self._restart()
             return {'status': RESTARTING, 'ok': True, 'working': [], 'error': ''}
         try:
-            self._check()
+            if agent_only:
+                self._check(agent_only=True)
+            else:
+                self._check()
         except Exception as exc:  # noqa: BLE001 - the check's failure is the answer
             return {'status': CHECKED, 'ok': False, 'working': [], 'error': str(exc) or exc.__class__.__name__}
         return {'status': CHECKED, 'ok': True, 'working': [], 'error': ''}

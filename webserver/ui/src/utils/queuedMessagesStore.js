@@ -16,6 +16,19 @@
 import { idbGet, idbSet, idbDelete } from './idbStore.js';
 
 const _byTask = new Map();
+const _paused = new Set();
+
+export function pauseQueuedMessages(taskId) {
+  _paused.add(taskId);
+}
+
+export function resumeQueuedMessages(taskId) {
+  _paused.delete(taskId);
+}
+
+export function queuedMessagesPaused(taskId) {
+  return _paused.has(taskId);
+}
 
 const QUEUE_IDB_PREFIX = 'kato.queued-messages.';
 
@@ -75,6 +88,7 @@ export async function hydrateQueuedMessages(taskId) {
 export function forgetQueuedMessages(taskId) {
   if (!taskId) { return Promise.resolve(); }
   _byTask.delete(taskId);
+  resumeQueuedMessages(taskId);
   return idbDelete(_idbKey(taskId));
 }
 
@@ -82,4 +96,5 @@ export function forgetQueuedMessages(taskId) {
 // so tests that mount SessionDetail must reset it between cases for isolation.
 export function _resetQueuedMessagesStore() {
   _byTask.clear();
+  _paused.clear();
 }

@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 
 import boto3
-from botocore.stub import Stubber
+from botocore.stub import ANY, Stubber
 
-from bedrock_core_lib.bedrock_core_lib.runtime import BedrockRuntime, WorkspaceTools
+from bedrock_core_lib.bedrock_core_lib.runtime import BedrockRuntime, ToolRoundLimit, WorkspaceTools
 from bedrock_core_lib.bedrock_core_lib.session.history import (
     load_history_events, read_conversation, save_conversation,
 )
@@ -37,7 +37,7 @@ class BedrockFlowTests(unittest.TestCase):
         }}]}
         with tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
             workspace = WorkspaceTools(root, (), read_only=False)
-            request = {'modelId': 'test-model', 'toolConfig': workspace.spec()}
+            request = {'modelId': 'test-model', 'toolConfig': workspace.spec(), 'system': ANY}
             stub.add_response('converse', first, {**request, 'messages': [user]})
             stub.add_response('converse', reply([
                 {'text': 'Done'}, {'reasoningContent': {'redactedContent': b'reasoning'}},
@@ -109,11 +109,12 @@ class BedrockFlowTests(unittest.TestCase):
             aws_access_key_id='test', aws_secret_access_key='test',
         )
         with tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
-            first = reply([{'text': 'First reply'}])
+            first = reply([{'text': 'First reply'}, {'reasoningContent': {'redactedContent': b'old-model'}}])
             stub.add_response('converse', first)
             stub.add_response('converse', reply([{'text': 'Second reply'}]), {
                 'modelId': 'test-model',
                 'toolConfig': WorkspaceTools(os.getcwd(), (), read_only=False).spec(),
+                'system': ANY,
                 'messages': [
                     {'role': 'user', 'content': [{'text': 'First prompt'}]},
                     first['output']['message'],
@@ -137,6 +138,62 @@ class BedrockFlowTests(unittest.TestCase):
                 conversation = read_conversation(session_id)
                 self.assertEqual(conversation['model'], 'test-model')
                 self.assertEqual(len(conversation['messages']), 4)
+            stub.assert_no_pending_responses()
+
+    def test_worker_changes_models_in_place_without_replaying_signed_reasoning(self):
+        import io
+        import json
+        import os
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        from bedrock_core_lib.bedrock_core_lib import worker
+
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        session_id = 'b' * 32
+        call = {'toolUse': {'toolUseId': 'read-id', 'name': 'read_file', 'input': {'path': 'file.txt'}}}
+        user = {'role': 'user', 'content': [{'text': 'Inspect file.txt.'}]}
+        result = {'toolResult': {'toolUseId': 'read-id', 'content': [{'text': 'File contents'}]}}
+        previous = [
+            user,
+            {'role': 'assistant', 'content': [{'reasoningContent': {'redactedContent': b'old'}}]},
+            {'role': 'user', 'content': [{'text': 'Keep its formatting.'}]},
+            {'role': 'assistant', 'content': [{'reasoningContent': {'redactedContent': b'old'}}, call]},
+            {'role': 'user', 'content': [result]},
+        ]
+        argv = ['bedrock-worker', '--model', 'bedrock/new-model', '--max-turns', '1', '--resume', session_id]
+        with tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
+            save_conversation(session_id, {'cwd': os.getcwd(), 'model': 'old-model', 'messages': previous},
+                              sessions_root=root)
+            message = reply([{'text': 'Ready'}, {'reasoningContent': {'redactedContent': b'new'}}])
+            request = {
+                'modelId': 'new-model', 'system': ANY,
+                'toolConfig': WorkspaceTools(os.getcwd(), (), read_only=False).spec(),
+            }
+            history = [
+                {'role': 'user', 'content': [*user['content'], *previous[2]['content']]},
+                {'role': 'assistant', 'content': [call]},
+                {'role': 'user', 'content': [result, {'text': 'Continue.'}]},
+            ]
+            stub.add_response('converse', message, {**request, 'messages': history})
+            stub.add_response('converse', reply([{'text': 'Done'}]), {
+                **request, 'messages': [*history, message['output']['message'],
+                                        {'role': 'user', 'content': [{'text': 'Finish.'}]}],
+            })
+            with patch.dict(os.environ, {'BEDROCK_SESSIONS_ROOT': root}), patch('sys.argv', argv):
+                with patch.object(worker, 'runtime_client', return_value=client):
+                    for prompt in ('Continue.', 'Finish.'):
+                        with patch('sys.stdin', io.StringIO(prompt)), redirect_stdout(io.StringIO()) as output:
+                            worker.main()
+                        events = [json.loads(line) for line in output.getvalue().splitlines()]
+                        self.assertEqual(events[-1]['type'], 'turn.completed')
+                        self.assertEqual(events[-2]['thread_id'], session_id)
+                saved = read_conversation(session_id)
+                self.assertEqual(saved['model'], 'new-model')
+                self.assertEqual(saved['messages'][:len(previous)], previous)
             stub.assert_no_pending_responses()
 
     def test_tool_protocol_surfaces_failures_as_results(self):
@@ -210,8 +267,10 @@ class BedrockFlowTests(unittest.TestCase):
             runtime = BedrockRuntime(client)
             with self.assertRaises(ValueError):
                 runtime.run(model='', messages=[])
-            stub.add_response('converse', reply([{'text': 'Ready'}], reason='stop_sequence'))
-            self.assertEqual(runtime.run(model='model', messages=[])[0], 'Ready')
+            stub.add_response('converse', reply([{'text': 'Ready'}], reason='stop_sequence'), {
+                'modelId': 'model', 'messages': [], 'inferenceConfig': {'maxTokens': 16},
+            })
+            self.assertEqual(runtime.run(model='model', messages=[], max_output_tokens=16)[0], 'Ready')
             stub.add_response('converse', reply([], reason='tool_use'))
             with self.assertRaisesRegex(RuntimeError, 'tool_use'):
                 runtime.run(model='model', messages=[])
@@ -225,6 +284,63 @@ class BedrockFlowTests(unittest.TestCase):
                 emit=events.append,
             )
             self.assertEqual([event['item']['type'] for event in events], ['file_change', 'agent_message'])
+
+    def test_coding_turns_enable_supported_caching_and_report_cache_usage(self):
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        for model in ('us.anthropic.claude-sonnet-4-6', 'anthropic.claude-sonnet-4-6'):
+            with self.subTest(model=model), tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
+                messages = [{'role': 'user', 'content': [{'text': 'Update the greeting.'}]}]
+                workspace = WorkspaceTools(root, (), read_only=False)
+                response = reply([{'text': 'Done'}])
+                response['usage'].update(cacheReadInputTokens=1500, cacheWriteInputTokens=50)
+                stub.add_response('converse', response, {
+                    'modelId': model, 'messages': messages.copy(), 'system': ANY,
+                    'toolConfig': workspace.spec(), 'additionalModelRequestFields': {
+                        'cache_control': {'type': 'ephemeral'},
+                    },
+                })
+                _, usage = BedrockRuntime(client).run(model=model, messages=messages, workspace=workspace)
+                self.assertEqual(usage['cache_read_input_tokens'], 1500)
+                self.assertEqual(usage['cache_creation_input_tokens'], 50)
+                self.assertEqual(usage['input_tokens'], 2)
+                stub.assert_no_pending_responses()
+
+    def test_repeated_tool_rounds_pause_early_but_changed_results_keep_running(self):
+        class RuntimeEndpoint(object):
+            def __init__(self, path, changing):
+                self.path = path
+                self.changing = changing
+                self.calls = 0
+
+            def converse(self, **request):
+                self.calls += 1
+                if self.changing:
+                    self.path.write_text(f'Version {self.calls}', encoding='utf-8')
+                    if self.calls == 6:
+                        return reply([{'text': 'Read all versions.'}])
+                return reply([{'toolUse': {
+                    'toolUseId': f'read-{self.calls}', 'name': 'read_file',
+                    'input': {'path': self.path.name},
+                }}], reason='tool_use')
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, 'note.txt')
+            path.write_text('The workspace is unchanged.', encoding='utf-8')
+            workspace = WorkspaceTools(root, (), read_only=True)
+            messages = [{'role': 'user', 'content': [{'text': 'Read the file.'}]}]
+            endpoint = RuntimeEndpoint(path, changing=False)
+            with self.assertRaisesRegex(ToolRoundLimit, 'repeated tool calls'):
+                BedrockRuntime(endpoint).run(model='model', messages=messages, workspace=workspace)
+            self.assertEqual(endpoint.calls, 4)
+            self.assertEqual(messages[-1]['content'][0]['toolResult']['toolUseId'], 'read-4')
+            endpoint = RuntimeEndpoint(path, changing=True)
+            response, _ = BedrockRuntime(endpoint).run(
+                model='model', messages=messages[:1], workspace=workspace,
+            )
+            self.assertEqual((response, endpoint.calls), ('Read all versions.', 6))
 
     def test_large_locale_edit_recovers_from_context_limit_without_repeating_the_write(self):
         from copy import deepcopy
@@ -301,13 +417,77 @@ class BedrockFlowTests(unittest.TestCase):
         runtime.run(model='model', messages=messages, checkpoint=checkpoint)
         compacted = endpoint.messages[0]['content'][0]['text']
         self.assertIn('Inspect the locale files.', compacted)
-        self.assertIn('Update that key now.', compacted)
+        self.assertEqual(endpoint.messages[1:], previous[-2:])
         self.assertLess(len(compacted), 10_000)
         self.assertEqual(messages[:-1], previous)
         messages.append({'role': 'user', 'content': [{'text': 'Thanks'}]})
         runtime.run(model='model', messages=messages, checkpoint=checkpoint)
-        self.assertEqual([message['role'] for message in endpoint.messages], ['user', 'assistant', 'user'])
+        self.assertEqual([message['role'] for message in endpoint.messages],
+                         ['user', 'assistant', 'user', 'assistant', 'user'])
         self.assertEqual(endpoint.messages[0]['content'][0]['text'], compacted)
+
+    def test_context_limit_response_retries_once_with_an_intact_recent_tool_exchange(self):
+        from copy import deepcopy
+
+        class RuntimeEndpoint(object):
+            def __init__(self):
+                self.requests = []
+
+            def converse(self, **request):
+                self.requests.append(deepcopy(request['messages']))
+                if len(self.requests) == 1:
+                    return reply([], reason='model_context_window_exceeded')
+                return reply([{'text': 'Verified the latest edit.'}])
+
+        endpoint = RuntimeEndpoint()
+        messages = [
+            {'role': 'user', 'content': [{'text': 'Implement the change.'}]},
+            {'role': 'assistant', 'content': [{'text': 'I will inspect the workspace.'}]},
+            {'role': 'user', 'content': [{'text': 'Keep translations in locale files.'}]},
+            {'role': 'assistant', 'content': [{'text': 'Understood.'}]},
+            {'role': 'user', 'content': [{'text': 'Preserve formatting.'}]},
+            {'role': 'assistant', 'content': [{'text': 'Old log data. ' * 5000}]},
+            {'role': 'user', 'content': [{'text': 'Keep the existing API.'}]},
+            {'role': 'assistant', 'content': [{'toolUse': {
+                'toolUseId': 'latest', 'name': 'read_file', 'input': {'path': 'file.txt'},
+            }}]},
+            {'role': 'user', 'content': [{'toolResult': {
+                'toolUseId': 'latest', 'content': [{'text': 'Current source.'}],
+            }}]},
+        ]
+        tail = messages[-3:]
+        response, _ = BedrockRuntime(endpoint).run(model='test-model', messages=messages)
+        self.assertEqual(response, 'Verified the latest edit.')
+        self.assertEqual(len(endpoint.requests), 2)
+        self.assertIn('Keep translations in locale files.', endpoint.requests[1][0]['content'][0]['text'])
+        self.assertEqual(endpoint.requests[1][0]['content'][-1], tail[0]['content'][0])
+        self.assertEqual(endpoint.requests[1][1:], tail[1:])
+
+    def test_context_limit_response_without_a_smaller_request_is_not_retried(self):
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        with Stubber(client) as stub:
+            stub.add_response('converse', reply([], reason='model_context_window_exceeded'))
+            with self.assertRaisesRegex(RuntimeError, 'model_context_window_exceeded'):
+                BedrockRuntime(client).run(model='test-model', messages=[])
+            stub.assert_no_pending_responses()
+
+    def test_compaction_can_recover_saved_output_without_a_user_message(self):
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        messages = [{'role': 'assistant', 'content': [{'text': 'Previous output. ' * 11_000}]}]
+        checkpoint = {}
+        with Stubber(client) as stub:
+            stub.add_response('converse', reply([{'text': 'Recovered.'}]), {
+                'modelId': 'test-model', 'messages': ANY,
+            })
+            BedrockRuntime(client).run(model='test-model', messages=messages, checkpoint=checkpoint)
+        self.assertIn('Previous output.', checkpoint['summary'])
+        self.assertNotIn('user request:', checkpoint['summary'])
 
     def test_read_paging_keeps_utf8_and_ambiguous_edits_leave_the_file_alone(self):
         import re
@@ -375,10 +555,11 @@ class BedrockFlowTests(unittest.TestCase):
         import io
         import json
         import os
+        import runpy
         from contextlib import redirect_stdout
         from unittest.mock import patch
 
-        from bedrock_core_lib.bedrock_core_lib import worker
+        from bedrock_core_lib.bedrock_core_lib import runtime, worker
 
         client = boto3.client(
             'bedrock-runtime', region_name='us-east-1',
@@ -388,7 +569,7 @@ class BedrockFlowTests(unittest.TestCase):
         def run(argv, prompt):
             with patch('sys.argv', argv), patch('sys.stdin', io.StringIO(prompt)):
                 with redirect_stdout(io.StringIO()) as output:
-                    worker.main()
+                    runpy.run_path(worker.__file__, run_name='__main__')
             return [json.loads(line) for line in output.getvalue().splitlines()]
 
         with tempfile.TemporaryDirectory() as root, Stubber(client) as stub:
@@ -400,7 +581,7 @@ class BedrockFlowTests(unittest.TestCase):
                 'input': {'path': str(path), 'old_text': 'Hello', 'new_text': 'Welcome'},
             }}
             with patch.dict(os.environ, {'BEDROCK_SESSIONS_ROOT': root}):
-                with patch.object(worker, 'runtime_client', return_value=client):
+                with patch.object(runtime, 'runtime_client', return_value=client):
                     stub.add_response('converse', reply([edit], reason='tool_use'))
                     paused = run(argv, 'Update the welcome key.')
                     session_id = paused[-2]['thread_id']
@@ -408,20 +589,58 @@ class BedrockFlowTests(unittest.TestCase):
                     self.assertTrue(paused[-1]['is_error'])
                     self.assertIn('Progress is saved', paused[-1]['result'])
                     saved = read_conversation(session_id)
-                    self.assertIn('File written', saved['checkpoint']['summary'])
+                    self.assertEqual(saved['checkpoint'], {})
                     self.assertEqual(saved['messages'][1]['content'], [edit])
                     stub.add_response('converse', reply([{'text': 'Updated.'}]), {
                         'modelId': 'test-model',
                         'toolConfig': WorkspaceTools(os.getcwd(), (root,), read_only=False).spec(),
-                        'messages': [{'role': 'user', 'content': [
-                            {'text': saved['checkpoint']['summary']}, {'text': 'continue'},
-                        ]}],
+                        'system': ANY,
+                        'messages': [
+                            *saved['messages'][:2],
+                            {'role': 'user', 'content': [
+                                *saved['messages'][2]['content'], {'text': 'continue'},
+                            ]},
+                        ],
                     })
                     resumed = run(argv + ['--resume', session_id], 'continue')
                     self.assertEqual(resumed[-2]['thread_id'], session_id)
                     self.assertEqual(resumed[-1]['type'], 'turn.completed')
                     self.assertEqual(path.read_text(encoding='utf-8'), '{"welcome":"Welcome"}')
                     self.assertEqual(len(read_conversation(session_id)['messages']), 5)
+
+                    path.write_text('{"welcome":"Hello"}', encoding='utf-8')
+                    argv[4] = '2'
+                    stub.add_response('converse', reply([edit], reason='tool_use'))
+                    stub.add_client_error('converse', service_error_code='ThrottlingException')
+                    interrupted = run(argv, 'Update the welcome key.')
+                    self.assertEqual(interrupted[-1]['type'], 'turn.failed')
+                    self.assertIn('Progress is saved', interrupted[-1]['error']['message'])
+                    self.assertEqual(read_conversation(interrupted[-2]['thread_id'])['messages'],
+                                     saved['messages'])
+                    self.assertEqual(path.read_text(encoding='utf-8'), '{"welcome":"Welcome"}')
+
+                    stub.add_response('converse', reply([{'text': 'ok'}]), {
+                        'modelId': 'test-model',
+                        'inferenceConfig': {'maxTokens': 16},
+                        'messages': [{'role': 'user', 'content': [{'text': 'Check model access.'}]}],
+                    })
+                    probe = run(argv + ['--probe'], 'Check model access.')
+                    self.assertEqual(probe[-1]['type'], 'turn.completed')
+                    with self.assertRaises(FileNotFoundError):
+                        read_conversation(probe[-2]['thread_id'])
+
+                    stub.add_client_error('converse', service_error_code='AccessDeniedException')
+                    rejected = run(argv + ['--probe'], 'Check model access.')
+                    self.assertEqual([event['type'] for event in rejected], ['turn.started', 'turn.failed'])
+                    self.assertNotIn('Progress is saved', rejected[-1]['error']['message'])
+
+                    different_workspace = read_conversation(session_id)
+                    for cwd in (root, ''):
+                        different_workspace['cwd'] = cwd
+                        save_conversation(session_id, different_workspace)
+                        rejected = run(argv + ['--resume', session_id], 'Continue.')
+                        self.assertIn('different workspace', rejected[-1]['error']['message'])
+                        self.assertEqual(read_conversation(session_id), different_workspace)
             stub.assert_no_pending_responses()
 
     def test_search_returns_a_read_offset_with_complete_edit_context(self):

@@ -21,6 +21,7 @@ import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 export default function QueuedMessageList({
   items,
   onSteer,
+  steerDisabled = false,
   onRemove,
   onEdit,
 }) {
@@ -39,6 +40,7 @@ export default function QueuedMessageList({
           key={item.id}
           item={item}
           onSteer={onSteer}
+          steerDisabled={steerDisabled}
           onRemove={onRemove}
           onEdit={onEdit}
         />
@@ -47,10 +49,13 @@ export default function QueuedMessageList({
   );
 }
 
-function QueuedRow({ item, onSteer, onRemove, onEdit }) {
+function QueuedRow({ item, onSteer, steerDisabled, onRemove, onEdit }) {
   const text = String(item?.text || '').trim();
   const imageCount = Array.isArray(item?.images) ? item.images.length : 0;
   const display = withImageCountSuffix(text, imageCount, { separator: ' · ', label: '' });
+  const steerTooltip = steerDisabled
+    ? 'Steer is paused while the agent is stopping.'
+    : 'Steer — deliver this message now, even while the agent is working.';
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
@@ -141,9 +146,10 @@ function QueuedRow({ item, onSteer, onRemove, onEdit }) {
       <button
         type="button"
         className="queued-message-steer tooltip-above"
-        data-tooltip="Steer — deliver this message NOW, even though Claude is mid-turn. Use to course-correct without waiting for the current turn to finish."
+        data-tooltip={steerTooltip}
         aria-label="Steer (deliver now)"
         onClick={() => onSteer && onSteer(item.id)}
+        disabled={steerDisabled}
       >
         <Icon name="arrow-up" />
         <span className="queued-message-steer-label">Steer</span>

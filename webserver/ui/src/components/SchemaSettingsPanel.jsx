@@ -5,10 +5,12 @@ import { useSchemaSectionDraft } from '../hooks/useSchemaSectionDraft.js';
 import { useFieldHighlight } from '../hooks/useFieldHighlight.js';
 import { sourceLabel } from '../utils/settingsSource.js';
 import { fieldPlaceholder } from '../utils/fieldHelp.js';
+import { chatAgentIcon } from '../utils/settingsNavGroups.js';
 import FieldInfoTip from './settings/FieldInfoTip.jsx';
 import PanelMessage from './settings/PanelMessage.jsx';
 import SchemaFieldsBlock from './settings/SchemaFieldsBlock.jsx';
 import SettingConfirmDialog from './settings/SettingConfirmDialog.jsx';
+import SettingsIcon from './settings/SettingsIcon.jsx';
 import SettingsPanelHead from './settings/SettingsPanelHead.jsx';
 
 // Generic, schema-driven settings panel. One instance renders ONE
@@ -178,6 +180,8 @@ export function SchemaField({ field, value, onChange }) {
     field.danger && `⛔ ${field.danger}`,
     `Environment variable: ${field.key}`,
   ].filter(Boolean).join('\n\n');
+  const chatIcon = field.key === 'KATO_CHAT_AGENT' ? chatAgentIcon(value) : undefined;
+  const defaultChatIcon = chatIcon ? <SettingsIcon name={chatIcon} /> : null;
 
   return (
     <>
@@ -190,6 +194,7 @@ export function SchemaField({ field, value, onChange }) {
       ].filter(Boolean).join(' ')}
     >
       <span className="settings-drawer-field-label">
+        {defaultChatIcon}
         <span className="settings-drawer-field-name">{field.label}</span>
         {field.source && (
           <span className={`settings-drawer-source source-${field.source}`}>

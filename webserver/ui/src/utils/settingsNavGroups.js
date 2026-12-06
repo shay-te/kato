@@ -5,11 +5,20 @@
 //
 // A tab no group names (a schema section added later) is never lost: it goes
 // in "More", in the order it came.
+const AGENT_TABS = [
+  { backend: 'claude', id: 'schema:claude_agent', icon: 'claude' },
+  { backend: 'codex', id: 'schema:codex_agent', icon: 'gpt' },
+  { backend: 'grok', id: 'schema:grok_agent', icon: 'grok' },
+  { backend: 'opencode', id: 'schema:opencode_agent', icon: 'opencode' },
+  { backend: 'bedrock', id: 'schema:aws', icon: 'bedrock' },
+  { backend: 'openhands', id: 'schema:openhands', icon: 'openhands' },
+];
+
 export const SETTINGS_NAV_GROUPS = Object.freeze([
   { label: 'Connections', ids: ['task-provider', 'git-provider', 'repositories'] },
   {
     label: 'Agents',
-    ids: ['schema:claude_agent', 'schema:codex_agent', 'schema:grok_agent', 'schema:opencode_agent', 'schema:aws', 'schema:openhands'],
+    ids: AGENT_TABS.map((tab) => tab.id),
   },
   {
     label: 'How kato works',
@@ -23,6 +32,35 @@ export const SETTINGS_NAV_GROUPS = Object.freeze([
 ]);
 
 export const MORE_GROUP_LABEL = 'More';
+
+const TAB_ICONS = new Map([
+  ['task-provider', 'board'],
+  ['git-provider', 'pull-request'],
+  ['repositories', 'folder'],
+  ...AGENT_TABS.map(({ id, icon }) => [id, icon]),
+  ['automation', 'loop'],
+  ['prompts', 'edit'],
+  ['chat', 'chat-line'],
+  ['notifications', 'bell'],
+  ['schema:email_slack', 'send'],
+  ['schema:release_notes', 'notes'],
+  ['schema:general', 'gear'],
+  ['claude-permissions', 'check-double'],
+  ['action-guard', 'warning'],
+  ['strict-git', 'commit'],
+  ['schema:sandbox', 'diff'],
+  ['schema:security_scanner', 'search'],
+  ['schema:infra', 'power'],
+  ['schema:openrouter', 'openrouter'],
+]);
+
+export function chatAgentIcon(backend) {
+  return AGENT_TABS.find((tab) => tab.backend === backend)?.icon;
+}
+
+export function settingsNavIcon(tabId) {
+  return TAB_ICONS.get(tabId) || 'gear';
+}
 
 // ``tabs`` ({ id, … }) → [{ label, tabs }], each group in its own order, empty
 // groups left out.

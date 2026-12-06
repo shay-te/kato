@@ -747,10 +747,12 @@ class AgentService(MissionStepLoggerMixin, Service):
     def notification_service(self) -> NotificationService:
         return self._notification_service
 
-    def validate_connections(self) -> None:
+    def validate_connections(self, *, agent_only: bool = False) -> None:
         """kato's own connection check; every step's outcome goes to the ONE
         connection status (connection_health) the banner reads."""
-        self._startup_validator.validate(self.logger, on_step=self._report_startup_step)
+        self._startup_validator.validate(
+            self.logger, on_step=self._report_startup_step, agent_only=agent_only,
+        )
 
     def _report_startup_step(self, kind: str, service_name: str, error: Exception | None) -> None:
         report_startup_step(getattr(self, 'connection_health', None), kind, service_name, error)

@@ -37,6 +37,7 @@ vi.mock('./api.js', () => ({
   fetchConfigStatus: vi.fn().mockResolvedValue(
     { setup_mode: false, needs_config: false, missing: [] },
   ),
+  recheckConnections: vi.fn(),
   fetchAllSettings: vi.fn().mockResolvedValue(
     { ok: true, body: { sections: [] } },
   ),
@@ -183,10 +184,10 @@ vi.mock('./components/MenuFooter.jsx', () => ({
   ),
 }));
 vi.mock('./components/Layout.jsx', () => ({
-  default: ({ top, left, center, right }) => (
+  default: ({ top, left, center, right, filesCollapsed }) => (
     <div>
       <div data-testid="layout-top">{top}</div>
-      <div data-testid="layout-left">{left}</div>
+      <div data-testid="layout-left" data-collapsed={filesCollapsed}>{left}</div>
       <div data-testid="layout-center">{center}</div>
       <div data-testid="layout-right">{right}</div>
     </div>
@@ -281,7 +282,9 @@ vi.mock('./components/ToastContainer.jsx', () => ({
 
 import { useSessions } from './hooks/useSessions.js';
 import { useResizable } from './hooks/useResizable.js';
-import { createLocalTask, fetchSessionPlan, fetchTaskUnpushedWork, forgetTaskWorkspace } from './api.js';
+import {
+  createLocalTask, fetchConfigStatus, fetchSessionPlan, fetchTaskUnpushedWork, forgetTaskWorkspace, recheckConnections,
+} from './api.js';
 import { _resetNewTaskDraft } from './components/newTask/newTaskDraftStore.js';
 import { _resetLastActiveTask } from './utils/lastActiveTask.js';
 import { _resetRememberedFileTabs, rememberedFileTabTaskIds } from './utils/rememberedFileTabs.js';
@@ -311,6 +314,19 @@ beforeEach(() => {
 
 
 describe('App — render shell', () => {
+
+  test('rechecks Claude and rereads connection health after a quota warning', async () => {
+    fetchConfigStatus.mockResolvedValueOnce({
+      setup_mode: false,
+      connection_problems: [{
+        key: 'agent:claude', kind: 'settings', label: 'Claude Code', error: 'Weekly limit reached',
+      }],
+    });
+    recheckConnections.mockResolvedValueOnce({ ok: true, body: { ok: true } });
+    render(<App />);
+    await waitFor(() => expect(recheckConnections).toHaveBeenCalledWith({ agentOnly: true }));
+    await waitFor(() => expect(screen.queryByText('Weekly limit reached')).not.toBeInTheDocument());
+  });
 
   test('Scan now is the one refresh: it scans, and re-checks the agent CLI and the model lists', async () => {
     const { triggerScan } = await import('./api.js');
@@ -376,6 +392,22 @@ describe('App — render shell', () => {
     expect(useResizable).toHaveBeenCalledWith(
       expect.objectContaining({ storageKey: 'kato.leftPaneWidth', minWidth: 140 }),
     );
+  });
+
+  test('passes the Files snap state to Layout and leaves chat resizing independent', () => {
+    useResizable.mockImplementation(({ storageKey }) => ({
+      width: 380, onPointerDown: vi.fn(), collapsed: storageKey === 'kato.leftPaneWidth',
+    }));
+    try {
+      render(<App />);
+      const [filesResize] = useResizable.mock.calls.find(([options]) => options.storageKey === 'kato.leftPaneWidth');
+      const [chatResize] = useResizable.mock.calls.find(([options]) => options.storageKey === 'kato.rightPaneWidth');
+      expect(filesResize.snapDistance).toBeGreaterThan(0);
+      expect(chatResize.snapDistance).toBeUndefined();
+      expect(screen.getByTestId('layout-left')).toHaveAttribute('data-collapsed', 'true');
+    } finally {
+      useResizable.mockImplementation(() => ({ width: 380, onPointerDown: vi.fn() }));
+    }
   });
 });
 

@@ -32,6 +32,23 @@ function layoutEl(container) {
   return container.querySelector('#layout');
 }
 
+test('collapsing the Files tree leaves chat and preview in the ordinary layout', () => {
+  const { container, rerender } = render(<Layout {...panes} leftWidth={321} filesCollapsed />);
+  const layout = layoutEl(container);
+  const center = layout.querySelector('#center');
+  const chat = layout.querySelector('#right');
+  expect(layout).toHaveClass('has-files-rail', 'is-files-collapsed');
+  expect(layout).not.toHaveClass('is-chat-maximized');
+  expect(layout).not.toHaveClass('is-center-maximized');
+
+  rerender(<Layout {...panes} leftWidth={321} />);
+  expect(layout).not.toHaveClass('has-files-rail');
+  expect(layout).not.toHaveClass('is-files-collapsed');
+  expect(layout.style.getPropertyValue('--left-pane-width')).toBe('321px');
+  expect(layout.querySelector('#center')).toBe(center);
+  expect(layout.querySelector('#right')).toBe(chat);
+});
+
 describe('Layout — chat maximize', () => {
   test('normal layout carries no maximize class', () => {
     const { container } = render(<Layout {...panes} />);

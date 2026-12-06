@@ -273,8 +273,8 @@ export function updateTaskProvider(payload) {
 // kato's one apply-and-recheck (connection_routes.py): after a good test or a
 // save, the saved connection settings are put to work (kato restarts with them)
 // or kato's own check runs again — the banner follows its outcome.
-export function recheckConnections() {
-  return postEnvelope('/api/connections/recheck', {});
+export function recheckConnections({ agentOnly = false } = {}) {
+  return postEnvelope('/api/connections/recheck', agentOnly ? { agent_only: true } : {});
 }
 
 // A git host's "Test connection": the form's values, BEFORE Save, asked of

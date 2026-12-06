@@ -62,19 +62,22 @@ class StartupDependencyValidator(ValidationBase):
         self._skip_testing = bool(skip_testing)
         self._agent_backend = (str(agent_backend or '').strip().lower() or 'openhands')
 
-    def validate(self, logger, on_step: Callable[[str, str, Exception | None], None] | None = None) -> None:
+    def validate(self, logger, on_step: Callable[[str, str, Exception | None], None] | None = None,
+                 *, agent_only: bool = False) -> None:
         """Run every step at once; raise one error naming every failure.
         ``on_step(kind, service_name, error_or_None)`` hears each step's own
         outcome — kato's one connection status (connection_health) is fed
         from here, so the banner and this check never disagree."""
-        repo_step = DependencyValidationStep(
-            self._repository_validation_label(),
-            self._repository_connections_validator.validate,
-            0,
-            STEP_REPOSITORIES,
-        )
         dependency_steps = self._dependency_steps()
-        all_steps = [repo_step] + dependency_steps
+        if agent_only:
+            all_steps = [step for step in dependency_steps if step.kind == STEP_AGENT]
+        else:
+            all_steps = [DependencyValidationStep(
+                self._repository_validation_label(),
+                self._repository_connections_validator.validate,
+                0,
+                STEP_REPOSITORIES,
+            ), *dependency_steps]
         total_steps = len(all_steps)
 
         # Log all steps upfront so output order is deterministic regardless
@@ -93,12 +96,12 @@ class StartupDependencyValidator(ValidationBase):
                 on_step(step.kind, step.service_name, exc)
             if exc is None:
                 continue
-            if self._can_prepare_tasks_with_agent_error(step, exc):
+            if not agent_only and self._can_prepare_tasks_with_agent_error(step, exc):
                 logger.warning('Claude usage limit reached; task workspaces can still be prepared: %s', exc)
                 continue
             summary = self._validation_failure_summary(step.service_name, exc, step.max_retries)
             detail = f'[{step.service_name}]\n{exc}'
-            if step is repo_step:
+            if step.kind == STEP_REPOSITORIES:
                 repo_errors.append((summary, detail))
             else:
                 other_errors.append((summary, detail))

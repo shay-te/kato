@@ -7,13 +7,18 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 from agent_core_lib.agent_core_lib.session import turn_events
 from bedrock_core_lib.bedrock_core_lib.runtime import (
-    BedrockRuntime, ToolRoundLimit, WorkspaceTools, runtime_client,
+    BedrockRuntime, BedrockTurnInterrupted, ToolRoundLimit, WorkspaceTools, runtime_client,
 )
 from bedrock_core_lib.bedrock_core_lib.session.history import (
     lock_conversation, read_conversation, save_conversation,
 )
+
+
+_RESUME_DETAIL = ' Progress is saved. Send “continue” to resume.'
 
 
 def _emit(event):
@@ -29,7 +34,7 @@ def main():
     parser.add_argument('--read-only', action='store_true')
     parser.add_argument('--probe', action='store_true')
     options = parser.parse_args()
-    model = options.model.removeprefix('bedrock/')
+    model = options.model.strip().removeprefix('bedrock/')
     prompt = sys.stdin.read()
     session_id = options.resume or uuid4().hex
     cwd = str(Path.cwd())
@@ -38,33 +43,43 @@ def main():
             conversation = read_conversation(session_id) if options.resume else {
                 'cwd': cwd, 'model': model, 'messages': [],
             }
-            if (conversation['cwd'], conversation['model']) != (cwd, model):
-                raise ValueError('A Bedrock session must resume in its original workspace with its original model')
+            original_workspace = Path(conversation['cwd'])
+            if not original_workspace.is_absolute() or original_workspace.resolve() != Path(cwd):
+                raise ValueError('This Bedrock chat belongs to a different workspace. Open its original workspace to resume.')
             messages = conversation['messages']
+            checkpoint = conversation.setdefault('checkpoint', {})
+            if conversation['model'] != model:
+                checkpoint['reasoning_after'] = len(messages)
+                conversation['model'] = model
             messages.append({'role': 'user', 'content': [{'text': prompt}]})
-            workspace = WorkspaceTools(cwd, options.directory, read_only=options.read_only)
+            start = len(messages)
+            workspace = None if options.probe else WorkspaceTools(
+                cwd, options.directory, read_only=options.read_only,
+            )
             _emit(turn_events.turn_started())
             try:
                 _, usage = BedrockRuntime(runtime_client()).run(
                     model=model, messages=messages, workspace=workspace,
-                    max_turns=options.max_turns, emit=_emit,
-                    checkpoint=conversation.setdefault('checkpoint', {}),
+                    max_turns=1 if options.probe else options.max_turns, emit=_emit,
+                    max_output_tokens=16 if options.probe else None,
+                    checkpoint=checkpoint,
                 )
             except ToolRoundLimit as exc:
-                detail = str(exc)
-                if not options.probe:
-                    save_conversation(session_id, conversation)
-                    _emit(turn_events.session_started(session_id))
-                    detail += ' Progress is saved. Send “continue” to resume.'
-                _emit({
+                detail = f'{exc}{_RESUME_DETAIL}'
+                outcome = {
                     **turn_events.turn_failed(detail),
                     'subtype': 'tool_round_limit', 'is_error': True, 'result': detail,
-                })
-                return
+                }
+            except (BedrockTurnInterrupted, BotoCoreError, ClientError) as exc:
+                if options.probe or len(messages) == start:
+                    raise
+                outcome = turn_events.turn_failed(f'{exc}{_RESUME_DETAIL}')
+            else:
+                outcome = turn_events.turn_completed(usage)
             if not options.probe:
                 save_conversation(session_id, conversation)
             _emit(turn_events.session_started(session_id))
-            _emit(turn_events.turn_completed(usage))
+            _emit(outcome)
     except Exception as exc:
         _emit(turn_events.turn_failed(str(exc)))
 

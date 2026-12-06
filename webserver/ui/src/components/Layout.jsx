@@ -3,7 +3,7 @@ import { MAXIMIZED_PANE, filesRailShown } from '../utils/maximizedPanePref.js';
 
 export default function Layout({
   top, left, center, right,
-  rightWidth, leftWidth,
+  rightWidth, leftWidth, filesCollapsed = false,
 }) {
   // A maximized pane (the chat, or the centre) takes the whole window and the
   // other two columns collapse. Read from the shared preference rather than a
@@ -22,17 +22,18 @@ export default function Layout({
   if (leftWidth !== undefined && leftWidth !== null) {
     style['--left-pane-width'] = `${leftWidth}px`;
   }
+  const collapsed = top && !maximized && filesCollapsed;
+  const className = [
+    top ? 'has-top-tabs' : '',
+    top && maximized === MAXIMIZED_PANE.CHAT ? 'is-chat-maximized' : '',
+    top && maximized === MAXIMIZED_PANE.CENTER ? 'is-center-maximized' : '',
+    top && (collapsed || filesRailShown(maximized)) ? 'has-files-rail' : '',
+    collapsed ? 'is-files-collapsed' : '',
+  ].filter(Boolean).join(' ');
   return (
     <div
       id="layout"
-      className={[
-        top ? 'has-top-tabs' : '',
-        // Only meaningful in the top-tabs shell, which is the only one with
-        // the three columns to collapse.
-        top && maximized === MAXIMIZED_PANE.CHAT ? 'is-chat-maximized' : '',
-        top && maximized === MAXIMIZED_PANE.CENTER ? 'is-center-maximized' : '',
-        top && filesRailShown(maximized) ? 'has-files-rail' : '',
-      ].filter(Boolean).join(' ')}
+      className={className}
       style={style}
     >
       {top}

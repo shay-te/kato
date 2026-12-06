@@ -19,6 +19,7 @@ Two invariants this code exists to hold:
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 
@@ -26,6 +27,7 @@ from agent_core_lib.agent_core_lib.helpers.comment_prompt import (
     CommentThreadSpec,
     build_comment_prompt_context,
 )
+from agent_core_lib.agent_core_lib.session.record_files import record_key
 from claude_core_lib.claude_core_lib.session.streaming import (
     TURN_ACK_GRACE_SECONDS as _COMMENT_SEND_ACK_GRACE_SECONDS,
 )
@@ -63,6 +65,8 @@ class TaskCommentRunService(object):
         self._get_parallel_task_runner = provider_for(parallel_task_runner)
         self._get_planning_session_runner = provider_for(planning_session_runner)
         self._get_cleanup_service = provider_for(cleanup_service)
+        self._paused_queues: set[str] = set()
+        self._paused_queues_lock = threading.Lock()
         self._logger_getter = provider_for(
             logger if logger is not None else configure_logger('TaskCommentRunService'),
         )
@@ -125,6 +129,15 @@ class TaskCommentRunService(object):
             return comment_store_for(self._workspace_manager, task_id)
         return comments.comment_store(task_id)
 
+    def pause_queue(self, task_id: str) -> None:
+        """Keep automatic comment dispatch paused after an operator stop."""
+        with self._paused_queues_lock:
+            self._paused_queues.add(record_key(task_id))
+
+    def resume_queue(self, task_id: str) -> None:
+        with self._paused_queues_lock:
+            self._paused_queues.discard(record_key(task_id))
+
     def drain_next_queued_task_comment(self, task_id: str) -> dict[str, object]:
         """Start the oldest queued local diff comment for this task if possible."""
         store = self._comment_store_for(task_id)
@@ -133,7 +146,7 @@ class TaskCommentRunService(object):
         record = store.next_queued()
         if record is None:
             return {'ok': True, 'started': False, 'comment_id': ''}
-        started = self.trigger_comment_run(str(task_id), record.id)
+        started = self.trigger_comment_run(str(task_id), record.id, automatic=True)
         return {'ok': True, 'started': started, 'comment_id': record.id}
 
     def drain_all_queued_task_comments(self) -> list[dict[str, object]]:
@@ -610,7 +623,7 @@ class TaskCommentRunService(object):
         return requeued
 
     def trigger_comment_run(
-        self, task_id: str, comment_id: str,
+        self, task_id: str, comment_id: str, *, automatic: bool = False,
     ) -> bool:
         """Kick off a review-fix agent if the task has no live turn.
 
@@ -646,6 +659,9 @@ class TaskCommentRunService(object):
         if self._chat_delivery.runner_in_flight(task_id):
             return False
         with self._chat_delivery.dispatch_lock_for(task_id):
+            with self._paused_queues_lock:
+                if automatic and record_key(task_id) in self._paused_queues:
+                    return False
             # Strict one-at-a-time: never dispatch a comment while another
             # is already IN_PROGRESS for this task. The session busy-checks
             # below can under-report — a respawned/resumed turn does not

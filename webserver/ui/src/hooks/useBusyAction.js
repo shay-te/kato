@@ -29,16 +29,13 @@ export function useBusyAction(action, { enabled = true, onDone, scope = '' } = {
   actionRef.current = action;
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
-  const scopeRef = useRef(scope);
-  scopeRef.current = scope;
-
   const setBusy = useCallback((next) => {
-    if (scopeRef.current) { gitActionStore.setBusy(scopeRef.current, next); }
+    if (scope) { gitActionStore.setBusy(scope, next); }
     else { setLocalBusy(next); }
-  }, []);
+  }, [scope]);
 
   const run = useCallback(async (...args) => {
-    if (busy || !enabled) { return null; }
+    if (busy || !enabled || gitActionStore.isBusy(scope)) { return null; }
     setBusy(true);
     try {
       const result = await actionRef.current(...args);
@@ -55,7 +52,7 @@ export function useBusyAction(action, { enabled = true, onDone, scope = '' } = {
       // just until the next remount.
       setBusy(false);
     }
-  }, [busy, enabled, setBusy]);
+  }, [busy, enabled, scope, setBusy]);
 
   return [busy, run];
 }

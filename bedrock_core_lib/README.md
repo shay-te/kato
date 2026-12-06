@@ -15,11 +15,19 @@ workspace. Auto and Edit automatically offer the same workspace file tools.
 Shell commands, Docker mode, and permission bypass are unavailable.
 Its transcripts are stored under `~/.bedrock-agent/sessions` by default. Set
 `BEDROCK_SESSIONS_ROOT` to change the location.
+Changing the model keeps the conversation in its original workspace. The new
+model receives the conversation and tool results without the old model's signed reasoning.
 
 Large files are read in pages. The model can replace one exact match without
-rewriting the full file. When the context fills, the worker keeps the latest
-request and recent tool results in a shorter Converse request. The full local
-transcript stays available.
+rewriting the full file. When the context fills, the worker summarizes older
+messages and keeps recent conversation and tool exchanges intact. The full
+local transcript stays available.
 
-A turn that reaches its default 60 model rounds saves its progress. Send
-“continue” in the same chat to resume from that checkpoint.
+Coding turns enable [automatic prompt caching](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html)
+for supported Claude model IDs. Turn usage includes reported cache reads
+and writes. Model-access checks use a single tool-free request.
+
+A turn pauses after 60 model rounds by default or after three consecutive
+rounds repeat previous tool calls and results. Completed tool exchanges are
+also saved when an AWS SDK error interrupts a turn. Send “continue” in the
+same chat to pick up from the saved transcript.

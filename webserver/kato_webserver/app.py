@@ -4951,6 +4951,9 @@ def _register_post_message_route(app: Flask) -> None:
             images = []
         if not text and not images:
             return jsonify({'error': 'text or images is required'}), 400
+        resume_comment_queue = _agent_method(app.config.get('AGENT_SERVICE'), 'comment_runs.resume_queue')
+        if callable(resume_comment_queue):
+            resume_comment_queue(task_id)
         _capture_prompt_lesson_candidate(app, task_id, text)
         manager = app.config['SESSION_MANAGER']
         # The TAB the operator typed into is authoritative. The backend used

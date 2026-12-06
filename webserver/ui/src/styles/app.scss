@@ -546,7 +546,7 @@ body {
    * the slack comes from the LEFT tree collapsing — its ``minmax(0, …)`` lets
    * it shrink all the way out — never from the centre. Keep this 360px in
    * sync with CENTER_PANE_MIN_WIDTH in App.jsx. */
-  grid-template-columns: minmax(0, var(--left-pane-width, 320px)) minmax(360px, 1fr) minmax(0, var(--right-pane-width, 420px));
+  grid-template-columns: var(--files-column, minmax(0, var(--left-pane-width, 320px))) minmax(360px, 1fr) minmax(0, var(--right-pane-width, 420px));
   /* row 1: full-width task header bar · row 2: the three panels. The tasks
    * menu is not in the grid: it slides in over it from the left edge. */
   grid-template-rows: auto minmax(0, 1fr);
@@ -614,13 +614,8 @@ body {
   border-width: 0;
 }
 
-/* The files rail — whichever pane is maximized (``has-files-rail``, from
- * ``filesRailShown``). The tree does NOT vanish: it stays a slim rail at the
- * left edge (its column keeps a gutter beside it) and expands while pointed at
- * — the tasks menu's behaviour (``filesRail``). Expanded it is wider than its
- * column and lies OVER the maximized pane, pushing nothing. The tree inside
- * keeps its own width the whole time, so nothing reflows and its scroll and
- * open folders survive: the rail only shows less of it. */
+/* The files rail keeps the tree mounted at its original width. It opens on
+ * hover in maximized layouts and by dragging when collapsed on its own. */
 #layout.has-top-tabs.has-files-rail > #right-pane {
   width: $FILES-RAIL-WIDTH;
   justify-self: start;
@@ -656,6 +651,13 @@ body {
   pointer-events: none;
 }
 
+#layout.has-top-tabs.is-files-collapsed {
+  --files-column: #{$FILES-RAIL-WIDTH};
+}
+
+#layout.has-top-tabs.is-files-collapsed > #right-pane {
+  overflow: visible;
+}
 
 /* The hoisted task header — spans every column, between the tab
  * strip and the panels. Kept as a grid item (NOT display:none when
@@ -6217,7 +6219,7 @@ code {
  * rail has its own width and the other column is zero-width — and a live drag
  * would silently rewrite the stored widths the restore depends on. Hidden
  * rather than merely disabled so the grip does not sit over the pane's edge. */
-#layout.has-files-rail .pane-resizer {
+#layout:is(.is-chat-maximized, .is-center-maximized) .pane-resizer {
   display: none;
 }
 
@@ -9081,6 +9083,22 @@ $FILES-PANE-INSET: $SPACE-6;
 
 .connection-problem-banner__error { margin: 0; max-height: 8em; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: $TEXT-12; }
 
+.connection-problem-dismiss {
+  flex-shrink: 0;
+  padding: $SPACE-4 $SPACE-8;
+  border: 0;
+  border-radius: $RADIUS-6;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.connection-problem-dismiss:hover {
+  background: $C-NEUTRAL-100-A06;
+  color: $C-NEUTRAL-96;
+}
+
 // Claude Code not signed in (ClaudeSignInBanner): the sign-in's own note,
 // button, link and code box stack beside the banner's icon.
 .claude-sign-in-banner { align-items: flex-start; }
@@ -10748,6 +10766,9 @@ $FILES-PANE-INSET: $SPACE-6;
 }
 
 .settings-drawer-tab {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-8;
   background: transparent;
   border: 1px solid transparent;
   color: $C-NEUTRAL-64;
@@ -10757,6 +10778,16 @@ $FILES-PANE-INSET: $SPACE-6;
   text-align: left;
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.settings-menu-icon {
+  flex: 0 0 auto;
+  width: $SPACE-16;
+  height: $SPACE-16;
+}
+
+.settings-menu-icon[data-icon="opencode"] {
+  height: $SPACE-20;
 }
 
 // A narrow screen has no room for a side column: the groups wrap above.

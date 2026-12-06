@@ -31,7 +31,6 @@ from agent_core_lib.agent_core_lib.helpers.session_id_utils import fix_session_i
 from utils_core_lib.utils_core_lib.text_utils import (
     condensed_text,
     normalized_text,
-    text_from_mapping,
 )
 from claude_core_lib.claude_core_lib.helpers.effort_levels import (
     FALLBACK_EFFORT_LEVELS,
@@ -897,12 +896,16 @@ class ClaudeCliClient(CliAgentSharedBehaviour):
             raise RuntimeError(
                 f'Claude CLI smoke test did not finish within {self.SMOKE_TEST_TIMEOUT_SECONDS}s'
             ) from exc
-        if completed.returncode != 0:
-            detail = (completed.stderr or completed.stdout or '').strip() or 'unknown error'
-            raise RuntimeError(f'Claude CLI smoke test failed: {detail}')
         payload = self._parse_json_payload(completed.stdout or '')
+        if completed.returncode != 0:
+            stderr = (completed.stderr or '').strip()
+            detail = failure_reason(payload)
+            if not detail and stderr.startswith('{'):
+                detail = failure_reason(self._parse_json_payload(stderr))
+            detail = detail or stderr or (completed.stdout or '').strip() or 'unknown error'
+            raise RuntimeError(f'Claude CLI smoke test failed: {detail}')
         if payload.get('is_error'):
-            detail = text_from_mapping(payload, 'result') or 'unknown Claude CLI error'
+            detail = failure_reason(payload) or 'unknown Claude CLI error'
             raise RuntimeError(f'Claude CLI smoke test reported an error: {detail}')
 
     # ----- helpers -----

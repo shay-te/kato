@@ -51,7 +51,7 @@ import TabList from './components/TabList.jsx';
 import TaskPalette from './components/TaskPalette.jsx';
 import TaskSwitcher from './components/TaskSwitcher.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
-import { fetchScanStatus, forgetTaskWorkspace, triggerScan } from './api.js';
+import { fetchScanStatus, forgetTaskWorkspace, recheckConnections, triggerScan } from './api.js';
 import { waitForScanToFinish } from './utils/scanProgress.js';
 import { toast, toastResult } from './stores/toastStore.js';
 import { forgottenSubTasksToast } from './components/planQueue/planStepDeleteText.js';
@@ -121,9 +121,9 @@ const CENTER_PANE_MIN_WIDTH = 360;
 const LEFT_PANE_DEFAULT_WIDTH = 320;
 // Narrow enough to keep only the tree's shape and change counts on screen
 // ("allow me to shrink the width of the file trees even more", 2026-11-18: it
-// stopped at 220). Everything in the tree ellipsises (min-width: 0), and the
-// whole pane can be hidden with the centre's maximize instead.
+// stopped at 220). Everything in the tree ellipsises (min-width: 0).
 const LEFT_PANE_MIN_WIDTH = 140;
+const LEFT_PANE_SNAP_DISTANCE = 24;
 // Generous upper bound — operators routinely widen the Files /
 // Changes pane to read long diffs side-by-side with the chat, and
 // 700px capped that too early. The grid uses minmax(0, …) so the
@@ -661,6 +661,11 @@ export default function App() {
   // whole app with the setup wizard. ``refreshConfigStatus`` lets the wizard
   // re-check the moment it saves a setting.
   const { status: configStatus, refresh: refreshConfigStatus } = useConfigStatus();
+  const refreshAgentConnection = useCallback(async () => {
+    const result = await recheckConnections({ agentOnly: true });
+    await refreshConfigStatus();
+    return result;
+  }, [refreshConfigStatus]);
   useSetupFinishedNote(configStatus);
   const lidAwake = useLidAwake();
 
@@ -694,6 +699,7 @@ export default function App() {
     minWidth: LEFT_PANE_MIN_WIDTH,
     maxWidth: LEFT_PANE_MAX_WIDTH,
     anchor: 'left',
+    snapDistance: LEFT_PANE_SNAP_DISTANCE,
   });
   // The orchestrator activity (what kato itself is doing) is a tab in the
   // centre strip, app-wide like the loops: ``activityOpen`` is whether the tab
@@ -1193,6 +1199,7 @@ export default function App() {
     <Layout
       rightWidth={resizer.width}
       leftWidth={leftResizer.width}
+      filesCollapsed={leftResizer.collapsed}
       top={
         <TabList
           onOpenBulkForget={() => setBulkForgetOpen(true)}
@@ -1300,7 +1307,11 @@ export default function App() {
       {/* Started before signing in (quick start's "sign in later"): asked
           only while Claude Code is the agent in front, or new tasks start on it. */}
       <ClaudeSignInBanner needed={claudeSignInNeeded(configStatus, activeBannerBackend)} />
-      <ConnectionProblemsBanner problems={configStatus?.connection_problems} onOpenSettings={openSettings} />
+      <ConnectionProblemsBanner
+        problems={configStatus?.connection_problems}
+        onOpenSettings={openSettings}
+        onRefreshAgent={refreshAgentConnection}
+      />
       <UiBuildBanner />
       {usageOpen ? <UsageDialog onClose={closeUsage} /> : null}
       {releaseNotesOpen ? <ReleaseNotesDialog onClose={closeReleaseNotes} /> : null}

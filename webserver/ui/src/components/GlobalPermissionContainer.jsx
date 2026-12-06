@@ -4,6 +4,7 @@ import { useOperatorIsTyping } from '../hooks/useOperatorIsTyping.js';
 import { useTitleAlert } from '../hooks/useTitleAlert.js';
 import PermissionDecisionContainer from './PermissionDecisionContainer.jsx';
 import { postSession } from '../api.js';
+import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 import { permissionStore } from '../stores/permissionStore.js';
 import { usePendingPermissions } from '../hooks/usePendingPermissions.js';
 import { useChatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
@@ -159,11 +160,11 @@ export default function GlobalPermissionContainer({
   // Stop the asking task's subprocess. The plan dialog's third decision:
   // "Keep planning" is the agent carrying on, and until this existed there was
   // no way to end a planning session from the one surface that was on screen.
+  const [, stopSession] = useStopTaskSession(currentTaskId);
   const stopAgent = useCallback(async () => {
-    if (!currentTaskId) { return false; }
-    const result = await postSession(currentTaskId, 'stop');
-    return !!(result && result.ok);
-  }, [currentTaskId]);
+    const result = await stopSession();
+    return Boolean(result?.ok);
+  }, [stopSession]);
 
   const auditBubble = useCallback((bubble) => {
     // Route the "✓ approved / ✗ denied" bubble into the asking task's chat

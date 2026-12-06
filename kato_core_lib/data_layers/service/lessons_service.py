@@ -1,9 +1,9 @@
 """Lesson capture: from an operator's correction to the lessons document.
 
-There is ONE lessons document. The agent reads it at the start of every task
-and edits it at the end of one — it is the best-placed editor of what its own
-work taught. This service is the other way in: it makes sure a correction the
-operator had to make is not lost just because the agent never wrote it down.
+The agent reads the lessons document at the start of every task. A skills
+index directs the agent to the files it can read and update for that task.
+This service captures operator corrections even when the agent did not record
+them. The legacy single-file editor leaves captured rules queued in index mode.
 
 **Every write to the document is an AI edit.** That is the property the whole
 design turns on: a rule is never appended, it is FILED — the editor searches
@@ -31,7 +31,7 @@ Lifecycle of a captured lesson:
   3. **File** — :meth:`file_pending` hands the validated lessons to the
      document editor, an AI run that can read, search and edit that one file
      and nothing else. The pending files are removed only once it reports the
-     lessons filed; until then they wait and are retried.
+     lessons filed; until then they wait. A skills index keeps them pending.
 
 Filing used to be a "compaction": one tool-less completion that REGENERATED
 the whole document from the old text plus the new lessons. It was told to
@@ -55,6 +55,7 @@ from typing import Callable
 from agent_core_lib.agent_core_lib.helpers.one_shot import AgentOneShotError
 from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
     LESSONS_BUDGET_CHARS,
+    is_skills_index,
 )
 from kato_core_lib.data_layers.data_access.lessons_data_access import (
     LessonsDataAccess,
@@ -384,10 +385,14 @@ class LessonsService(object):
         if not lessons:
             # Pending files with nothing in them: consumed, nothing to write.
             return True
-        if not self._data_access.read_global().strip():
+        before = self._data_access.read_global()
+        if is_skills_index(before):
+            self.logger.info('lessons is a skills index; keeping validated lessons pending')
+            return False
+        if not before.strip():
             if not self._data_access.write_global(EMPTY_DOCUMENT):
                 return False
-        before = self._data_access.read_global()
+            before = self._data_access.read_global()
         try:
             reply = self._document_editor(self._build_filing_prompt(lessons, before))
         except Exception:
@@ -469,9 +474,12 @@ class LessonsService(object):
         if not legacy.strip():
             return False
         with self._file_lock:
+            current = self._data_access.read_global_body()
+            if is_skills_index(current):
+                return False
             extracted = [
                 line.strip()
-                for line in self._data_access.read_global_body().splitlines()
+                for line in current.splitlines()
                 if line.strip().startswith('- ')
             ]
             stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')

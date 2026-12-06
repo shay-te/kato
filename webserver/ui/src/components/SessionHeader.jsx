@@ -3,7 +3,6 @@ import {
   finishTask,
   mergeDefaultBranch,
   postChatMessage,
-  postSession,
   triggerScan,
   updateTaskSource,
 } from '../api.js';
@@ -30,6 +29,7 @@ import { SESSION_LIFECYCLE } from '../hooks/useSessionStream.js';
 import { toast, toastResult } from '../stores/toastStore.js';
 import { backendLabel } from './AgentBackendChip.jsx';
 import { useActiveBackend } from '../stores/activeBackendStore.js';
+import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 import Icon, { BusyIcon } from './Icon.jsx';
 import { taskBranchOfItsOwn } from '../utils/taskBranch.js';
 import {
@@ -88,16 +88,7 @@ export default function SessionHeader({
   });
 
   // Stop the live subprocess, then hand the result up to the parent.
-  const [stopping, onStop] = useBusyAction(
-    () => postSession(session.task_id, 'stop'),
-    {
-      onDone: (result) => {
-        if (typeof onStopped === 'function') {
-          onStopped(result);
-        }
-      },
-    },
-  );
+  const [stopping, onStop] = useStopTaskSession(session?.task_id, onStopped);
 
   // Fetch + merge the repo's default branch into the task branch
   // (the agent's clone can't run git itself). On conflict the
@@ -215,7 +206,7 @@ export default function SessionHeader({
   // states the Stop button morphs into Resume so the operator has
   // an explicit way to respawn (instead of typing "please continue"
   // into the chat as a workaround).
-  const isResumable = (
+  const isResumable = !stopping && (
     streamLifecycle === SESSION_LIFECYCLE.CLOSED
     || streamLifecycle === SESSION_LIFECYCLE.IDLE
     || streamLifecycle === SESSION_LIFECYCLE.MISSING
@@ -289,6 +280,9 @@ export default function SessionHeader({
     agentName,
   );
   const stopLabel = stopping ? 'Stopping…' : 'Stop';
+  const stopTooltip = stopping
+    ? `Kato is stopping the ${agentName} subprocess.`
+    : `Stop the live ${agentName} subprocess for this task. The chat history is preserved.`;
   const resumeLabel = resuming ? 'Resuming…' : 'Resume';
   const pushLabel = pushApproval.busy ? 'Pushing…' : 'Approve push';
   const approvePushButton = pushApproval.awaiting && (
@@ -392,7 +386,7 @@ export default function SessionHeader({
       id="session-stop"
       type="button"
       className="session-action is-danger"
-      data-tooltip={`Stop the live ${agentName} subprocess for this task. The chat history is preserved; you can resume from this header when the subprocess has ended.`}
+      data-tooltip={stopTooltip}
       onClick={onStop}
       // Enabled whenever this Stop variant is rendered. The
       // ``isResumable`` branch above already swapped to Resume when

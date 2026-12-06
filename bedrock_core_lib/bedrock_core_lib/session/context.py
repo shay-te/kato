@@ -9,9 +9,27 @@ from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted
 
 
 _REQUEST_BYTES = 160 * 1024
-_MAX_RECOVERY_BYTES = 24 * 1024
+_SUMMARY_BYTES = 24 * 1024
 _CONTEXT_ERRORS = ('prompt is too long', 'input is too long', 'too many input tokens',
                    'maximum context length', 'context window')
+_AUTOMATIC_CACHE_MODELS = frozenset({
+    'anthropic.claude-haiku-4-5-20251001-v1:0',
+    'anthropic.claude-haiku-5-5',
+    'anthropic.claude-opus-4-7',
+    'anthropic.claude-opus-4-8',
+    'anthropic.claude-opus-5',
+    'anthropic.claude-opus-5-5',
+    'anthropic.claude-sonnet-4-6',
+    'anthropic.claude-sonnet-5',
+    'anthropic.claude-sonnet-5-5',
+})
+
+
+def _automatic_cache(model):
+    identifier = model.rsplit('/', 1)[-1]
+    if not identifier.startswith('anthropic.'):
+        identifier = identifier.partition('.')[2]
+    return identifier in _AUTOMATIC_CACHE_MODELS
 
 
 def _wire_size(value):
@@ -46,39 +64,85 @@ class ConverseContext(object):
         self._messages = messages
         self._checkpoint = checkpoint
 
-    def request(self, client, model, options):
-        summary = self._checkpoint.get('summary')
-        request = self._messages[self._checkpoint.get('after', 0):]
+    def _project(self, checkpoint):
+        request = []
+        summary = checkpoint.get('summary')
         if summary:
-            prefix = {'role': 'user', 'content': [{'text': summary}]}
-            if request and request[0]['role'] == 'user':
-                prefix['content'].extend(request[0]['content'])
-                request = request[1:]
-            request = [prefix, *request]
+            request.append({'role': 'user', 'content': [{'text': summary}]})
+        start = checkpoint.get('after', 0)
+        reasoning_after = checkpoint.get('reasoning_after', 0)
+        for index in range(start, len(self._messages)):
+            message = self._messages[index]
+            if index < reasoning_after:
+                # A different model cannot reuse signed reasoning from the previous one.
+                content = [block for block in message['content'] if 'reasoningContent' not in block]
+                if not content:
+                    continue
+                message = {**message, 'content': content}
+            if request and request[-1]['role'] == message['role'] == 'user':
+                request[-1] = {'role': 'user', 'content': [
+                    *request[-1]['content'], *message['content'],
+                ]}
+            else:
+                request.append(message)
+        return request
+
+    def request(self, client, model, options):
+        if options.get('toolConfig') and _automatic_cache(model):
+            options = {**options, 'additionalModelRequestFields': {
+                'cache_control': {'type': 'ephemeral'},
+            }}
+        request = self._project(self._checkpoint)
         size = _wire_size(request)
         if size > _REQUEST_BYTES:
-            request = self._compact(_MAX_RECOVERY_BYTES)
+            request = self._compact(request, size, _REQUEST_BYTES * 3 // 4)
             size = _wire_size(request)
         try:
-            return client.converse(modelId=model, messages=request, **options)
+            response = client.converse(modelId=model, messages=request, **options)
         except ClientError as exc:
             if not _is_context_error(exc):
                 raise
-            compacted = self._compact(min(_MAX_RECOVERY_BYTES, size // 2))
-            if _wire_size(compacted) >= size:
+            compacted = self._compact(request, size, size // 2)
+            if compacted is request:
                 raise
-            return client.converse(modelId=model, messages=compacted, **options)
+        else:
+            if response['stopReason'] != 'model_context_window_exceeded':
+                return response
+            compacted = self._compact(request, size, size // 2)
+            if compacted is request:
+                return response
+        return client.converse(modelId=model, messages=compacted, **options)
 
-    def prepare_resume(self):
-        """Start the next request from a summary of the paused tool exchange."""
-        self._compact(_MAX_RECOVERY_BYTES)
+    def _compact(self, request, size, budget):
+        start = self._checkpoint.get('after', 0)
+        cut = len(self._messages)
+        summary_budget = max(2 * 1024, min(_SUMMARY_BYTES, budget // 3))
+        remaining = budget - summary_budget
+        for index in range(len(self._messages) - 1, start - 1, -1):
+            message = self._messages[index]
+            remaining -= _wire_size(message)
+            # Signed reasoning requires the original message prefix.
+            if remaining < 0 or any('reasoningContent' in block for block in message['content']):
+                break
+            if not any('toolResult' in block for block in message['content']):
+                cut = index
+        if cut <= start:
+            return request
+        checkpoint = {**self._checkpoint, 'after': cut,
+                      'summary': self._summarize(self._messages[:cut], summary_budget)}
+        compacted = self._project(checkpoint)
+        if _wire_size(compacted) < size:
+            self._checkpoint.update(checkpoint)
+            return compacted
+        return request
 
-    def _compact(self, budget):
+    @staticmethod
+    def _summarize(messages, budget):
         user_prompts = []
         replies = []
         tools = {}
         results = []
-        for message in self._messages:
+        for message in messages:
             for block in message['content']:
                 if 'toolUse' in block:
                     call = block['toolUse']
@@ -95,7 +159,11 @@ class ConverseContext(object):
         sections = ['Continue this task. Older context was shortened. '
                     'Check the current workspace before repeating any edits.']
         if len(user_prompts) > 1:
-            sections.append('Original user request:\n' + _excerpt(user_prompts[0], budget // 8))
+            sections.append('Original user request:\n' + _excerpt(user_prompts[0], budget // 4))
+        if len(user_prompts) > 2:
+            sections.append('Recent user instructions:\n' + _excerpt(
+                '\n\n'.join(user_prompts[1:-1][-4:]), budget // 4,
+            ))
         if replies:
             sections.append(wrap_untrusted_workspace_content(
                 _excerpt('\n'.join(replies[-3:]), budget // 8), source_path='Prior assistant messages',
@@ -106,7 +174,5 @@ class ConverseContext(object):
                 _excerpt(recent, budget // 4), source_path='Prior workspace tool results',
             ))
         if user_prompts:
-            sections.append('Latest user request:\n' + user_prompts[-1])
-        summary = '\n\n'.join(sections)
-        self._checkpoint.update(after=len(self._messages), summary=summary)
-        return [{'role': 'user', 'content': [{'text': summary}]}]
+            sections.append('Last archived user request:\n' + user_prompts[-1])
+        return '\n\n'.join(sections)

@@ -24,6 +24,8 @@ import {
   writeQueuedMessages,
   persistQueuedMessages,
   hydrateQueuedMessages,
+  queuedMessagesPaused,
+  resumeQueuedMessages,
 } from '../utils/queuedMessagesStore.js';
 import { readSteerWhileWorking } from '../utils/composerSteerPref.js';
 import { useSessionOption } from '../hooks/useSessionOption.js';
@@ -32,11 +34,11 @@ import { usePendingPermissions } from '../hooks/usePendingPermissions.js';
 import { unpackPermissionEnvelope } from '../utils/permissionEnvelope.js';
 import { toast, toastResult } from '../stores/toastStore.js';
 import { PREDEFINED_PROMPTS } from '../predefined_prompts/index.js';
-import { fetchEffortLevels, fetchModels, startChatFromHandoff, fetchSessionAgentMode, fetchSessionEffort, fetchSessionModel, fetchSessionRemoteControl, postChatMessage, postSession, setSessionAgentMode, setSessionEffort, setSessionModel, setSessionRemoteControl,
+import { fetchEffortLevels, fetchModels, startChatFromHandoff, fetchSessionAgentMode, fetchSessionEffort, fetchSessionModel, fetchSessionRemoteControl, postChatMessage, setSessionAgentMode, setSessionEffort, setSessionModel, setSessionRemoteControl,
   refreshAgentBackends, releasePlanningHold,
 } from '../api.js';
 import { useContextUsage } from '../hooks/useContextUsage.js';
-import { useBusyAction } from '../hooks/useBusyAction.js';
+import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 
 // Grace before we reconnect a still-"live" stream that the server says has a
 // pending permission we haven't received. Long enough for a normal live event
@@ -534,6 +536,8 @@ export default function SessionDetail({
   // is all done". Putting words in the operator's mouth also makes the
   // transcript a bad record of what they actually said.
   async function deliverMessage(text, images = [], { fromKato = false } = {}) {
+    if (stopping) { return false; }
+    resumeQueuedMessages(taskId);
     stream.appendLocalEvent({
       source: ENTRY_SOURCE.LOCAL,
       kind: fromKato ? BUBBLE_KIND.SYSTEM : BUBBLE_KIND.USER,
@@ -648,6 +652,7 @@ export default function SessionDetail({
   // run AFTER our early-return check would; the ref is the
   // synchronously-current snapshot of what's queued right now.
   async function steerQueuedMessage(id) {
+    if (stopping) { return; }
     const target = (queuedMessagesRef.current || []).find(
       (item) => item.id === id,
     );
@@ -753,6 +758,7 @@ export default function SessionDetail({
     // fresh completion would fire a delivery nobody asked for.
     if (previous === null || current <= previous) { return; }
     if (chatSwitchPendingRef.current) { return; }
+    if (queuedMessagesPaused(taskId)) { return; }
     if (queuedMessagesRef.current.length === 0) { return; }
     const next = queuedMessagesRef.current[0];
     commitQueue((prev) => prev.filter((item) => item.id !== next.id));
@@ -763,12 +769,10 @@ export default function SessionDetail({
   // Composer Stop — same action the header's Stop runs, reusing its result
   // handler so both surfaces report the outcome identically. Offered only
   // while Claude is working and there is nothing to send (see MessageForm).
-  const [, onComposerStop] = useBusyAction(
-    () => postSession(taskId, 'stop'),
-    { onDone: (result) => onStopped(result) },
-  );
+  const [stopping, onComposerStop] = useStopTaskSession(taskId, onStopped);
 
-  async function onStopped(result) {
+  function onStopped(result) {
+    if (result.ok) { stream.markStopped(); }
     stream.appendLocalEvent(
       result.ok
         ? { source: ENTRY_SOURCE.LOCAL, kind: BUBBLE_KIND.SYSTEM, text: '✗ session stopped' }
@@ -872,8 +876,8 @@ export default function SessionDetail({
   const banner = lifecycleBanner(
     stream.lifecycle, taskId, hasVisible, agentName,
   );
-  const composerDisabled = !canSend(stream.lifecycle, session);
-  const composerHint = composerDisabledReason(stream.lifecycle, session);
+  const composerDisabled = stopping || !canSend(stream.lifecycle, session);
+  const composerHint = stopping ? 'The agent is stopping' : composerDisabledReason(stream.lifecycle, session);
   // Chat search state. Lifted here (not in EventLog) so the search
   // bar — which lives at the top of the chat area as a peer of
   // EventLog — and the highlight pass inside EventLog stay in sync
@@ -1024,6 +1028,7 @@ export default function SessionDetail({
         <QueuedMessageList
           items={queuedMessages}
           onSteer={steerQueuedMessage}
+          steerDisabled={stopping}
           onRemove={removeQueuedMessage}
           onEdit={editQueuedMessage}
         />
@@ -1054,6 +1059,7 @@ export default function SessionDetail({
           onRemoteControlChange={handleRemoteControlChange}
           contextUsage={contextUsage}
           onStop={onComposerStop}
+          stopping={stopping}
           planAvailable={planAvailable}
           onOpenPlan={onOpenPlan}
         />

@@ -10,7 +10,7 @@ saved settings to work, or check again), and a gate keeps it that way.
 from __future__ import annotations
 
 import ast
-import json
+import logging
 import re
 import tempfile
 import threading
@@ -300,6 +300,55 @@ class RouteTests(unittest.TestCase):
         app.config[CONNECTION_RECHECK_KEY] = SimpleNamespace(recheck=lambda: {'status': CHECKED, 'ok': True})
         self.assertEqual(client.post('/api/connections/recheck').get_json(), {'status': CHECKED, 'ok': True})
 
+    def test_agent_refresh_clears_a_recovered_quota_warning_without_a_restart(self) -> None:
+        from kato_core_lib.data_layers.service.agent_service import AgentService
+
+        class Connection(object):
+            provider_name = 'jira'
+            max_retries = 1
+
+            def __init__(self, error=None):
+                self.error = error
+                self.calls = 0
+
+            def validate_connection(self):
+                self.calls += 1
+                if self.error:
+                    raise self.error
+
+        tracker = Connection()
+        agent = Connection(RuntimeError("You've hit your weekly limit"))
+        repositories = Connection()
+        service = AgentService.__new__(AgentService)
+        service.logger = logging.getLogger(__name__)
+        service.connection_health = ConnectionHealth()
+        service._startup_validator = StartupDependencyValidator(
+            SimpleNamespace(validate=repositories.validate_connection), tracker, agent, agent,
+            skip_testing=True, agent_backend='claude',
+        )
+        service.validate_connections()
+        self.assertEqual([p['key'] for p in service.connection_health.problems()], ['agent:claude'])
+
+        settings = {'JIRA_API_TOKEN': 'old'}
+        restarts = []
+        app = Flask(__name__)
+        register_connection_routes(app)
+        app.config[CONNECTION_RECHECK_KEY] = ConnectionRecheck(
+            check=service.validate_connections, saved_settings=lambda: settings,
+            working_tasks=lambda: [], restart=lambda: restarts.append(True),
+        )
+        settings['JIRA_API_TOKEN'] = 'pending'
+        client = app.test_client()
+        pending = client.post('/api/connections/recheck', json={'agent_only': True}).get_json()
+        self.assertFalse(pending['ok'])
+        self.assertIn('weekly limit', pending['error'])
+        self.assertEqual(service.connection_health.problems()[0]['failures'], 2)
+        agent.error = None
+        recovered = client.post('/api/connections/recheck', json={'agent_only': True}).get_json()
+        self.assertTrue(recovered['ok'])
+        self.assertEqual(service.connection_health.problems(), [])
+        self.assertEqual((tracker.calls, repositories.calls, agent.calls, restarts), (1, 1, 3, []))
+
 
 class OneSourceGateTests(unittest.TestCase):
     """Fails the build when a second connection-status path appears."""
@@ -350,7 +399,10 @@ class OneSourceGateTests(unittest.TestCase):
             if not re.search(r'\.test\.jsx?$', path.name)
             and 'recheckConnections(' in path.read_text(encoding='utf-8') and path.name != 'api.js'
         ]
-        self.assertEqual(callers, ['webserver/ui/src/components/ProviderCredentialsPanel.jsx'])
+        self.assertEqual(callers, [
+            'webserver/ui/src/App.jsx',
+            'webserver/ui/src/components/ProviderCredentialsPanel.jsx',
+        ])
 
 
 if __name__ == '__main__':

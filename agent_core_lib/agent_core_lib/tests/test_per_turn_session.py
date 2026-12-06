@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -152,8 +153,11 @@ class TurnTests(_Harness):
         self.assertFalse(session.is_alive)
         with self.assertRaises(RuntimeError):
             session.send_user_message('late')
+        with self.assertRaises(RuntimeError):
+            session.start(initial_prompt='late opener')
+        self.assertEqual(self.calls, [])
 
-    def test_start_sends_the_opener_and_revives(self) -> None:
+    def test_start_sends_the_opener(self) -> None:
         session = self._session(_SAYS)
         session.start()
         self.assertEqual(self.calls, [])
@@ -217,6 +221,46 @@ class FailureTests(_Harness):
         session.send_user_message('go')
         self.assertTrue(_wait(lambda: session.is_working))
         session.terminate(grace_seconds=0.2)
+        self.assertFalse(session.is_working)
+
+    def test_one_stop_kills_a_turn_even_during_process_creation(self) -> None:
+        session = self._session('''
+            import sys, time
+            sys.stdin.read()
+            time.sleep(30)
+        ''')
+        building = threading.Event()
+        release = threading.Event()
+        stopping = threading.Event()
+        stopped = threading.Event()
+        build = session._build_command
+
+        def delayed_build(**kwargs):
+            building.set()
+            if not release.wait(_SETTLE):
+                raise RuntimeError('test took too long to release the build')
+            return build(**kwargs)
+
+        def stop():
+            stopping.set()
+            session.terminate(grace_seconds=0.2)
+            stopped.set()
+
+        session._build_command = delayed_build
+        sender = threading.Thread(target=session.send_user_message, args=('go',))
+        stopper = threading.Thread(target=stop)
+        sender.start()
+        try:
+            self.assertTrue(building.wait(_SETTLE))
+            stopper.start()
+            self.assertTrue(stopping.wait(_SETTLE))
+            self.assertFalse(stopped.wait(0.1))
+        finally:
+            release.set()
+            sender.join(_SETTLE)
+            if stopper.ident is not None:
+                stopper.join(_SETTLE)
+        self.assertTrue(stopped.is_set())
         self.assertFalse(session.is_working)
 
 

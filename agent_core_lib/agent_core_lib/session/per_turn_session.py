@@ -201,7 +201,6 @@ class PerTurnCliSession(object):
 
     def start(self, initial_prompt: str = '') -> None:
         """Bring the chat up. A turn runs only if there is something to say."""
-        self._terminated = False
         prompt = str(initial_prompt or '').strip()
         if prompt:
             self.send_user_message(prompt)
@@ -216,11 +215,11 @@ class PerTurnCliSession(object):
         message = str(text or '').strip()
         if not message:
             return
-        if self._terminated:
-            raise RuntimeError(
-                f'chat for task {self._task_id} has been terminated'
-            )
         with self._turn_lock:
+            if self._terminated:
+                raise RuntimeError(
+                    f'chat for task {self._task_id} has been terminated'
+                )
             if self.is_working:
                 self._pending_messages.append(message)
                 self.logger.info(
@@ -232,9 +231,11 @@ class PerTurnCliSession(object):
 
     def terminate(self, grace_seconds: float = 1.0) -> None:
         """End the chat and kill any in-flight turn. Safe to call twice."""
-        self._terminated = True
-        proc = self._proc
-        self._proc = None
+        with self._turn_lock:
+            self._terminated = True
+            proc = self._proc
+            self._proc = None
+            self._pending_messages.clear()
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()

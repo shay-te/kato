@@ -102,6 +102,7 @@ def build_appended_system_prompt(
         task_folder_for,
     )
     from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
+        lessons_skills_directory,
         read_lessons_file,
     )
     from sandbox_core_lib.sandbox_core_lib.system_prompt import compose_system_prompt
@@ -115,6 +116,7 @@ def build_appended_system_prompt(
     outside_files = [lessons_path] if lessons_text else []
     task_boundary = task_boundary_system_block(
         task_folder_for(cwd), outside_files=outside_files,
+        skills_directory=lessons_skills_directory(lessons_path) if lessons_text else None,
     )
     composed = compose_system_prompt(
         docker_mode_on=docker_mode_on,

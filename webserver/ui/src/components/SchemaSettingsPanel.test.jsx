@@ -159,6 +159,25 @@ describe('SchemaField — select labels', () => {
     expect(selectOptionLabel({ options: ['', 'low'] }, 'low')).toBe('low');
     expect(selectOptionLabel(null, 'x')).toBe('x');
   });
+
+  test('the default chat field shows the brand icon for the selected agent', () => {
+    const field = {
+      key: 'KATO_CHAT_AGENT', type: 'select', label: 'Default chat for new tasks',
+      options: ['claude', 'codex', 'grok', 'opencode', 'bedrock'],
+      option_labels: {
+        claude: 'Claude', codex: 'GPT (Codex)', grok: 'Grok',
+        opencode: 'OpenCode', bedrock: 'Amazon Bedrock',
+      },
+    };
+    const { container, rerender } = render(<SchemaField field={field} value="codex" onChange={() => {}} />);
+    expect(container.querySelector('img[data-icon="gpt"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('select')).toHaveValue('codex');
+
+    for (const agent of ['claude', 'grok', 'opencode', 'bedrock']) {
+      rerender(<SchemaField field={field} value={agent} onChange={() => {}} />);
+      expect(container.querySelector('img[data-icon]')).toHaveAttribute('data-icon', agent);
+    }
+  });
 });
 
 describe('SchemaField — textarea', () => {

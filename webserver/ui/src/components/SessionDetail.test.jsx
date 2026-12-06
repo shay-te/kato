@@ -51,12 +51,13 @@ vi.mock('./MessageForm.jsx', () => ({
   default: ({
     onSubmit, remoteControl, onRemoteControlChange,
     agentMode, agentModeHeldBy, onAgentModeChange,
-    onStartChatFromSummary, chatHandoffBusy,
+    onStartChatFromSummary, chatHandoffBusy, onStop, stopping,
   }) => (
     <form id="message-form">
       <button type="button" onClick={() => onSubmit('hello', [])}>
         mock-send
       </button>
+      <button type="button" onClick={onStop} disabled={stopping}>mock-stop</button>
       <button
         type="button"
         onClick={() => onRemoteControlChange
@@ -139,7 +140,7 @@ import SessionDetail, {
 } from './SessionDetail.jsx';
 import { SESSION_LIFECYCLE, useSessionStream } from '../hooks/useSessionStream.js';
 import {
-  postChatMessage, fetchSessionRemoteControl, setSessionRemoteControl,
+  postChatMessage, postSession, fetchSessionRemoteControl, setSessionRemoteControl,
   fetchSessionAgentMode, setSessionAgentMode, startChatFromHandoff,
 } from '../api.js';
 import { ENTRY_SOURCE } from '../constants/entrySource.js';
@@ -647,6 +648,38 @@ describe('SessionDetail — outgoing message queue', () => {
     expect(idle.markTurnBusy).toHaveBeenCalledWith(true);
   });
 
+  test('one Stop holds queued messages through a late result until explicit Resume', async () => {
+    postChatMessage.mockClear();
+    postSession.mockClear();
+    let finishStop;
+    postSession.mockImplementationOnce(() => new Promise((resolve) => { finishStop = resolve; }));
+    const busy = _stream({ turnInFlight: true, turnsCompleted: 0 });
+    const idle = _stream({ turnInFlight: false, turnsCompleted: 1, markStopped: vi.fn() });
+    useSessionStream.mockReturnValue(busy);
+    const session = { task_id: 'T1', agent_backend: 'claude' };
+    const { rerender } = render(<SessionDetail session={session} />);
+    fireEvent.click(screen.getByRole('button', { name: 'mock-send' }));
+    const stop = screen.getByRole('button', { name: 'mock-stop' });
+    fireEvent.click(stop);
+    expect(stop).toBeDisabled();
+    fireEvent.click(stop);
+    expect(postSession).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /steer/i })).toBeDisabled();
+
+    useSessionStream.mockReturnValue(idle);
+    rerender(<SessionDetail session={session} />);
+    expect(postChatMessage).not.toHaveBeenCalled();
+    await act(async () => { finishStop({ ok: true }); });
+    expect(idle.markStopped).toHaveBeenCalledTimes(1);
+    expect(readQueuedMessages('T1')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mock-resume' }));
+    await waitFor(() => expect(postChatMessage).toHaveBeenCalledTimes(1));
+    useSessionStream.mockReturnValue(_stream({ turnsCompleted: 2 }));
+    rerender(<SessionDetail session={session} />);
+    await waitFor(() => expect(postChatMessage).toHaveBeenCalledTimes(2));
+    expect(postChatMessage).toHaveBeenLastCalledWith('T1', 'hello', [], 'claude');
+  });
   test('waking a sleeping session does NOT empty the queue', async () => {
     // The reported bug: six queued prompts consumed in one go — "i gave him
     // review a couple of time and he consumes all of the prompts… we have

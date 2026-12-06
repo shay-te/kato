@@ -14,6 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from claude_core_lib.claude_core_lib.helpers.spawn_utils import build_appended_system_prompt
+
 from agent_core_lib.agent_core_lib.data.fields import ImplementationFields
 from agent_core_lib.agent_core_lib.helpers.logging_utils import configure_logger
 from agent_core_lib.agent_core_lib.helpers.result_utils import (
@@ -308,6 +310,22 @@ class ReadLessonsFileTests(unittest.TestCase):
         # the prompt carries the path and a PreToolUse hook enforces the read.
         self.assertNotIn('Always use type hints', result)
         self.assertIn('Read tool', result)
+
+    def test_system_prompt_lists_configured_index_and_sibling_skills(self) -> None:
+        root = Path(self._tmp.name)
+        index = root / 'lessons.md'
+        index.write_text('# Skills index\n', encoding='utf-8')
+        workspaces = root / 'workspaces'
+        with patch.dict(os.environ, {'AGENT_WORKSPACES_ROOT': str(workspaces)}):
+            prompt = build_appended_system_prompt(
+                lessons_path=str(index), logger=logging.getLogger(__name__),
+                docker_mode_on=False, cwd=str(workspaces / 'TASK-1' / 'repo'),
+            )
+        boundary, directive = prompt.split('Lessons index:', 1)
+        self.assertIn(f'  - {index}', boundary)
+        self.assertIn(f'Shared skills exception: {root / "skills"}', boundary)
+        self.assertIn('BEFORE YOUR FIRST OTHER TOOL CALL', directive)
+        self.assertIn('Never read the whole folder', directive)
 
     def test_empty_body_returns_empty(self) -> None:
         path = Path(self._tmp.name) / 'empty_lessons.md'

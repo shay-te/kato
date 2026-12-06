@@ -7,6 +7,7 @@ export function useResizable({
   minWidth,
   maxWidth,
   anchor = 'right',
+  snapDistance = 0,
 }) {
   const clamp = useCallback(
     (value) => Math.min(maxWidth, Math.max(minWidth, value)),
@@ -17,6 +18,7 @@ export function useResizable({
     const stored = readPersistedWidth(storageKey);
     return stored !== null ? clamp(stored) : defaultWidth;
   });
+  const [collapsed, setCollapsed] = useState(false);
 
   // Bounds can arrive AFTER first render — a tab measures its own label in a
   // layout effect, so the hook initialises against fallbacks and would then
@@ -46,6 +48,7 @@ export function useResizable({
     // a "chosen" width.
     let dragged = false;
     let latest = width;
+    let waitingToOpen = collapsed;
     // Two classes, two scopes. ``kato-resizing`` is GLOBAL and only drives
     // document-wide drag ergonomics (col-resize cursor, no text selection).
     // The blue active visual hangs off ``is-dragging`` on THIS handle —
@@ -58,25 +61,43 @@ export function useResizable({
     const onMove = (moveEvent) => {
       if (!startStateRef.current) { return; }
       const dx = moveEvent.clientX - startStateRef.current.startX;
-      const delta = anchor === 'right' ? -dx : dx;
-      latest = clamp(startStateRef.current.startWidth + delta);
+      let delta = anchor === 'right' ? -dx : dx;
+      if (waitingToOpen) {
+        if (delta < snapDistance) { return; }
+        waitingToOpen = false;
+        startStateRef.current = { startX: moveEvent.clientX, startWidth: minWidth };
+        delta = 0;
+        setCollapsed(false);
+      }
+      const requested = startStateRef.current.startWidth + delta;
+      if (snapDistance > 0 && requested <= minWidth - snapDistance) {
+        stopDrag();
+        // Preserve the saved width until an opening drag chooses a new one.
+        setWidth(width);
+        setCollapsed(true);
+        return;
+      }
+      latest = clamp(requested);
       dragged = true;
       setWidth(latest);
     };
-    const onUp = () => {
+    const stopDrag = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
       document.body.classList.remove('kato-resizing');
       if (handle) { handle.classList.remove('is-dragging'); }
+      startStateRef.current = null;
+    };
+    const onUp = () => {
+      stopDrag();
       if (dragged) {
         writePersistedWidth(storageKey, latest);
         setHasCustomWidth(true);
       }
-      startStateRef.current = null;
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
-  }, [anchor, clamp, storageKey, width]);
+  }, [anchor, clamp, collapsed, minWidth, snapDistance, storageKey, width]);
 
   // Re-clamp whenever the bounds change. ``maxWidth`` is dynamic for the
   // chat pane (viewport − centre-min), so a viewport shrink lowers it; without
@@ -87,5 +108,5 @@ export function useResizable({
     setWidth((current) => clamp(current));
   }, [clamp]);
 
-  return { width, hasCustomWidth, onPointerDown };
+  return { width, hasCustomWidth, collapsed, onPointerDown };
 }

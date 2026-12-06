@@ -1123,6 +1123,10 @@ export function useSessionStream(taskId, onIncomingEvent, { serverWorking } = {}
       event: { receivedAtEpoch: Date.now() / 1000, ...event },
     }),
     markTurnBusy: (value) => dispatch({ type: ACTION_MARK_TURN_BUSY, value }),
+    markStopped: () => {
+      dispatch({ type: ACTION_LIFECYCLE, value: SESSION_LIFECYCLE.CLOSED });
+      setStreamGeneration((n) => n + 1);
+    },
     dismissPermission: () => dispatch({ type: ACTION_DISMISS_PERMISSION }),
     reconnect: () => setStreamGeneration((n) => n + 1),
     // The operator started a fresh chat / switched chats: drop the cached

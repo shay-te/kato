@@ -118,6 +118,7 @@ const MessageForm = forwardRef(function MessageForm({
   onStartChatFromSummary = null,
   chatHandoffBusy = false,
   onStop,
+  stopping = false,
 }, ref) {
   // Lazy initializer reads the persisted draft once on mount.
   // SessionDetail keys this component on the active task, so this
@@ -447,8 +448,12 @@ const MessageForm = forwardRef(function MessageForm({
   // it becomes Stop instead. With text or attachments present it stays the
   // queue button: typing a follow-up must never turn into killing the turn.
   const showStop = Boolean(
-    turnInFlight && !disabled && !hasContent && typeof onStop === 'function',
+    (stopping || (turnInFlight && !disabled)) && !hasContent && typeof onStop === 'function',
   );
+  const stopTooltip = stopping
+    ? `Stopping ${agentName}. The chat will be available again when the agent has stopped.`
+    : `Stop ${agentName}. The turn ends where it is and the chat history is kept.`;
+  const stopLabel = stopping ? `Stopping ${agentName}…` : `Stop ${agentName}`;
   const submitLabel = isQueueing ? 'Queue' : 'Send';
   let submitTitle;
   if (disabled) {
@@ -866,9 +871,10 @@ const MessageForm = forwardRef(function MessageForm({
             <button
               type="button"
               className="message-send is-stop tooltip-above tooltip-end"
-              data-tooltip={`Stop ${agentName}. The turn ends where it is and the chat history is kept — this does not start a new session.`}
-              aria-label={`Stop ${agentName}`}
-              onClick={() => onStop && onStop()}
+              data-tooltip={stopTooltip}
+              aria-label={stopLabel}
+              onClick={onStop}
+              disabled={stopping}
             >
               <span aria-hidden="true">■</span>
             </button>

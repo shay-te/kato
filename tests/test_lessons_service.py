@@ -252,6 +252,18 @@ class LessonsServiceFilePendingTests(unittest.TestCase):
     def _service(self, editor) -> LessonsService:
         return LessonsService(self.dao, _FakeLLM(), document_editor=editor)
 
+    def test_skills_index_leaves_validated_lessons_pending(self) -> None:
+        index = '<!-- skills-index -->\n# Skills index\n'
+        self.dao.write_global(index)
+        self.dao.write_per_task('PROJ-1', '- lesson A')
+        editor = _FakeEditor(self.dao)
+
+        self.assertFalse(self._service(editor).file_pending())
+
+        self.assertEqual(editor.prompts, [])
+        self.assertEqual(self.dao.read_global(), index)
+        self.assertEqual(self.dao.list_per_task_ids(), ['PROJ-1'])
+
     def test_hands_the_lessons_to_the_editor_and_removes_them_once_filed(self) -> None:
         self.dao.write_global('# Lessons\n\n- curated rule\n')
         self.dao.write_per_task('PROJ-1', '- lesson A')
@@ -525,6 +537,15 @@ class LessonsServiceAdoptLegacyDocumentTests(unittest.TestCase):
 
     def _backups(self) -> list[Path]:
         return sorted(self.state_dir.glob('lessons.md.bak-*'))
+
+    def test_legacy_adoption_preserves_the_skills_index(self) -> None:
+        index = '<!-- skills-index -->\n# Skills index\n'
+        self.dao.write_global(index)
+
+        self.assertFalse(self.service.adopt_legacy_document(str(self.legacy)))
+
+        self.assertEqual(self.dao.read_global(), index)
+        self.assertEqual(self._backups(), [])
 
     def test_the_legacy_document_becomes_the_lessons_document_as_it_stands(self) -> None:
         self.dao.write_global(

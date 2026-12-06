@@ -22,6 +22,7 @@ from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
 TASK = os.path.join(os.sep, 'work', 'spaces', 'PROJ-3')
 DOC = os.path.join(os.sep, 'work', 'spaces', 'architecture.md')
 LESSONS = os.path.join(os.sep, 'work', 'spaces', 'lessons.md')
+SKILLS = os.path.join(os.sep, 'work', 'spaces', 'skills')
 
 
 class TaskBoundarySystemBlockTests(unittest.TestCase):
@@ -61,14 +62,22 @@ class TaskBoundarySystemBlockTests(unittest.TestCase):
         self.assertIn('exact absolute path with the Read, Edit or Grep tool', block)
         self.assertIn('Never ``cd`` into its folder', block)
 
+    def test_skills_are_a_tool_only_exception(self) -> None:
+        block = task_boundary_system_block(TASK, outside_files=[LESSONS], skills_directory=SKILLS)
+        self.assertIn(f'Shared skills exception: {SKILLS}', block)
+        self.assertIn('Use Read and Grep on its files and Edit on the skill the rule belongs to', block)
+        self.assertIn('absolute paths only', block)
+        self.assertIn('Never cd into it or run shell commands or git', block)
+        self.assertNotIn(SKILLS, task_boundary_system_block(TASK, outside_files=[LESSONS]))
+
     def test_a_file_already_inside_the_folder_is_not_an_exception(self) -> None:
         inside = os.path.join(TASK, 'notes.md')
         block = task_boundary_system_block(TASK, outside_files=[inside])
-        self.assertNotIn('The ONLY files outside', block)
+        self.assertNotIn('The ONLY individual files outside', block)
         self.assertNotIn(f'  - {inside}', block)
 
     def test_no_outside_files_means_no_exception_list(self) -> None:
-        self.assertNotIn('The ONLY files outside', task_boundary_system_block(TASK))
+        self.assertNotIn('The ONLY individual files outside', task_boundary_system_block(TASK))
 
     def test_duplicates_and_blanks_are_dropped(self) -> None:
         block = task_boundary_system_block(TASK, outside_files=[DOC, '', DOC, None])
