@@ -38,6 +38,7 @@ class ArtifactKind(str, Enum):
     CHANGES = 'changes'  # what a re-check was shown instead: how that change moved
     FILES = 'files'      # each changed file's digest, for the next re-check to compare
     REVIEW = 'review'    # the reviewer's full reply
+    REVIEW_REPAIR = 'review_repair'
     PROMPT = 'prompt'    # the message posted into the chat
     RESPONSE = 'response'  # the fix turn's final reply (its decisions)
     SELF_CHECK = 'self_check'  # the chat's reply to self-check turn N (N = turn number)

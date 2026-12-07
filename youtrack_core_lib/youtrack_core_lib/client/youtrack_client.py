@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
@@ -21,6 +22,8 @@ from utils_core_lib.utils_core_lib.text_utils import (
     normalized_text,
     text_from_mapping,
 )
+
+_ISSUE_ID = re.compile(r'[\w.-]+-[0-9]+')
 
 
 class YouTrackClient(YouTrackClientBase):
@@ -424,14 +427,15 @@ class YouTrackClient(YouTrackClientBase):
         wanted = list(dict.fromkeys(
             normalized_text(issue_id) for issue_id in issue_ids if normalized_text(issue_id)
         ))
-        if not wanted:
-            return {}
+        searchable = [issue_id for issue_id in wanted if _ISSUE_ID.fullmatch(issue_id)]
+        if not searchable:
+            return {issue_id: IssueStatus(issue_id, exists=False) for issue_id in wanted}
         # Matched ignoring case: YouTrack resolves ``proj-1`` as ``PROJ-1``.
         found = {
             text_from_mapping(issue, self.READABLE_ID).upper(): issue
             for issue in self._paged_items(
                 self.ISSUES_PATH,
-                {'query': f'issue id: {", ".join(wanted)}', 'fields': self.ISSUE_STATUS_FIELDS},
+                {'query': f'issue id: {", ".join(searchable)}', 'fields': self.ISSUE_STATUS_FIELDS},
             )
             if isinstance(issue, dict)
         }

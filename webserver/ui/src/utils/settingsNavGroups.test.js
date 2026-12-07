@@ -19,6 +19,14 @@ test('a tab no group names is never lost: it goes in More, in its own order', ()
   assert.deepEqual(groupSettingsTabs(null), []);
 });
 
+test('OpenRouter settings are next to OpenHands under Agents', () => {
+  const groups = groupSettingsTabs([tab('schema:openrouter'), tab('schema:infra'), tab('schema:openhands')]);
+  assert.deepEqual(groups, [
+    { label: 'Agents', tabs: [tab('schema:openhands'), tab('schema:openrouter')] },
+    { label: 'Infrastructure', tabs: [tab('schema:infra')] },
+  ]);
+});
+
 test('no tab is in two groups', () => {
   const ids = SETTINGS_NAV_GROUPS.flatMap((group) => group.ids);
   assert.equal(new Set(ids).size, ids.length);

@@ -2,6 +2,7 @@
 
 from base64 import b64decode, b64encode
 from copy import deepcopy
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -46,14 +47,19 @@ def save_conversation(session_id, conversation, *, sessions_root=None):
 
 
 def load_history_events(agent_session_id, *, max_events=None, sessions_root=None):
+    """Return raw chat events in the same shape as the live stream."""
     try:
         conversation = read_conversation(agent_session_id, sessions_root=sessions_root)
+        # Saved Bedrock messages do not carry timestamps. Use the transcript's
+        # save time to order them alongside workspace setup messages.
+        saved_at = _session_path(agent_session_id, sessions_root).stat().st_mtime
     except (FileNotFoundError, ValueError):
         return []
+    timestamp = datetime.fromtimestamp(saved_at, tz=timezone.utc).isoformat()
     events = []
     for message in conversation['messages']:
         for block in message['content']:
             if 'text' in block:
                 builder = turn_events.user_message if message['role'] == 'user' else turn_events.agent_message
-                events.append(turn_events.TurnEvent(builder(block['text'])).to_dict())
+                events.append({**builder(block['text']), 'timestamp': timestamp})
     return events if max_events is None else events[max(0, len(events) - max_events):]

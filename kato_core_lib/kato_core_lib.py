@@ -104,6 +104,7 @@ from kato_core_lib.data_layers.service.slack_done_announcer import SlackDoneAnno
 from kato_core_lib.data_layers.service.task_commits import TaskCommits
 from kato_core_lib.data_layers.service.task_containers import TaskContainers
 from kato_core_lib.data_layers.service.plan_queue.done_nudge import PlanQueueDoneNudge
+from kato_core_lib.data_layers.service.task_consultation import TaskConsultation
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
 from kato_core_lib.helpers.logging_utils import configure_logger
 from kato_core_lib.helpers.issue_platform_utils import is_no_tracker
@@ -708,6 +709,10 @@ class KatoCoreLib(CoreLib):
             else None
         )
         service = AgentService(
+            task_consultation=TaskConsultation(
+                config=open_cfg, workspace_manager=self.workspace_manager,
+                docker_mode_on=docker_mode_on,
+            ),
             task_service=task_service,
             task_state_service=task_state_service,
             implementation_service=implementation_service,

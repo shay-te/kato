@@ -117,6 +117,39 @@ describe('ProviderCredentialsPanel — Task provider (includeActive)', () => {
     await waitFor(() => expect(recheckConnections).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/Kato is restarting to use it/)).toBeInTheDocument();
   });
+
+  test('shared Git credentials stay out of the task editor and its save payload', async () => {
+    fetchTaskProviders.mockResolvedValue({ ok: true, body: {
+      active: 'github',
+      supported: ['github'],
+      providers: {
+        github: {
+          fields: {
+            GITHUB_API_TOKEN: { value: 'shared-git-token' },
+            GITHUB_ASSIGNEE: { value: 'original-assignee' },
+          },
+          shared_git_fields: ['GITHUB_API_TOKEN'],
+        },
+      },
+    } });
+    updateTaskProvider.mockResolvedValue({ ok: true, body: {} });
+    testTrackerConnection.mockResolvedValue({ ok: true, body: { ok: true } });
+    recheckConnections.mockResolvedValue({ ok: true, body: { status: 'checked', ok: true } });
+    render(<TaskProviderSettingsPanel />);
+
+    expect(await screen.findByRole('heading', { name: 'Shared connection' })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('shared-git-token')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Task filters' })).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue('original-assignee'), { target: { value: 'next-assignee' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(testTrackerConnection).toHaveBeenCalledWith({
+      platform: 'github', fields: { GITHUB_ASSIGNEE: 'next-assignee' },
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateTaskProvider).toHaveBeenCalledWith({
+      active: 'github', provider: 'github', fields: { GITHUB_ASSIGNEE: 'next-assignee' },
+    }));
+  });
 });
 
 describe('ProviderCredentialsPanel — order, defaults, workflow states', () => {
@@ -326,9 +359,22 @@ describe('ProviderCredentialsPanel — Git provider (no active)', () => {
     });
     render(<GitProvidersSettingsPanel />);
     await waitFor(() => expect(screen.getByDisplayValue('bot@acme.com')).toBeInTheDocument());
-    const options = [...screen.getByRole('combobox').querySelectorAll('option')].map((o) => o.textContent);
-    expect(options).toEqual(['Azure DevOps — set up', 'Bitbucket — not set up', 'GitHub — not set up']);
-    expect(screen.getByRole('combobox')).toHaveValue('azure');
+    const host = screen.getByRole('button', { name: 'Host' });
+    expect(host).toHaveTextContent('Azure DevOps — set up');
+    fireEvent.keyDown(host, { key: 'ArrowDown' });
+    const options = screen.getAllByRole('menuitemradio');
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Azure DevOps — set up', 'Bitbucket — not set up', 'GitHub — not set up',
+    ]);
+    expect(options.map((option) => option.querySelector('img').dataset.icon)).toEqual([
+      'azure', 'bitbucket', 'github',
+    ]);
+    expect(options[0]).toHaveFocus();
+    fireEvent.keyDown(options[0], { key: 'ArrowDown' });
+    expect(options[1]).toHaveFocus();
+    fireEvent.click(options[1]);
+    expect(host).toHaveFocus();
+    expect(host).toHaveTextContent('Bitbucket — not set up');
   });
 
   test('load error renders the error message', async () => {

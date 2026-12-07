@@ -126,6 +126,28 @@ function openRequests() {
 }
 
 describe('ReviewLoopPane — where the loop is and every round', () => {
+  test('shows a total timer alongside the phase timer and freezes it at the recorded end', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NOW * 1000);
+      const running = summary();
+      const { rerender } = render(<ReviewLoopPane session={session(running)} onClose={() => {}} />);
+      const total = () => { return screen.getByText('Total elapsed').textContent; };
+      const tracker = screen.getByRole('list', { name: 'Round 2 of 5' });
+      expect(total()).toBe('Total elapsed 10m 0s');
+      expect(within(tracker).getByText('30s')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(total()).toBe('Total elapsed 10m 3s');
+
+      const finished = summary({ status: 'clean', phase: 'done', finished_at: NOW + 2 });
+      rerender(<ReviewLoopPane session={session(finished)} onClose={() => {}} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(total()).toBe('Total elapsed 10m 2s');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('a running loop shows its live position and its rounds', async () => {
     kato.loop = { ...summary(), rounds: [round(1), round(2, { outcome: '', sent_at: 0, reviewed_at: NOW - 60 })] };
     render(<ReviewLoopPane session={session(summary())} onClose={() => {}} />);
@@ -355,6 +377,21 @@ describe('ReviewLoopPane — where the loop is and every round', () => {
     fireEvent.click(screen.getByText('Reviewer’s full report'));
     expect(screen.getByText('api/app.py:7 — bug', { exact: false })).toBeInTheDocument();
     expect(kato.requests.filter((request) => request === artifactUrl)).toHaveLength(1);
+  });
+
+  test('a failed verdict still shows the reviewer’s saved report', async () => {
+    const failed = summary({ status: 'failed', phase: 'done' });
+    kato.loop = {
+      ...failed,
+      rounds: [round(1, {
+        outcome: 'failed', reviewed_at: 0, findings: [], has_review_report: true,
+      })],
+    };
+    kato.artifacts['1/review'] = 'Important — the change can leave a partial write.';
+    render(<ReviewLoopPane session={session(failed)} onClose={() => {}} />);
+    fireEvent.click(await screen.findByText('Round 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reviewer’s full report' }));
+    expect(await screen.findByText('Important — the change can leave a partial write.')).toBeInTheDocument();
   });
 
   test('Stop stops a running loop; a finished one offers Run again', async () => {

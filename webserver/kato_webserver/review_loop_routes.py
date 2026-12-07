@@ -55,7 +55,15 @@ def register_review_loop_routes(app: Flask, *, collect_diffs: Callable[[str], li
         if loops is None:
             return unavailable()
         state = loops.state(task_id)
-        return jsonify({'loop': state.to_dict() if state is not None else None})
+        if state is None:
+            return jsonify({'loop': None})
+        payload = state.to_dict()
+        for review_round in payload['rounds']:
+            if review_round['finished_at'] and not review_round['reviewed_at']:
+                review_round['has_review_report'] = bool(loops.artifact(
+                    task_id, state.loop_id, review_round['number'], 'review',
+                ))
+        return jsonify({'loop': payload})
 
     @app.post('/api/sessions/<task_id>/review-loop')
     def start_review_loop(task_id: str):

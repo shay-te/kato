@@ -394,8 +394,9 @@ class RepositoryInventoryService(Service):
         local_path = normalized_text(discovered.local_path)
         folder_name = os.path.basename(local_path)
         repo_slug = normalized_text(discovered.repo_slug or folder_name)
-        repository_name = self._discovered_repository_name(folder_name, repo_slug)
-        aliases = [folder_name, repo_slug]
+        linked_worktree = discovered.linked_worktree
+        repository_name = folder_name if linked_worktree else self._discovered_repository_name(folder_name, repo_slug)
+        aliases = [folder_name] if linked_worktree else [folder_name, repo_slug]
         return SimpleNamespace(
             id=repository_id_from_name(repository_name),
             display_name=display_name_from_repo_slug(repository_name),
@@ -404,6 +405,7 @@ class RepositoryInventoryService(Service):
             remote_url=normalized_text(discovered.remote_url),
             owner=normalized_text(discovered.owner),
             repo_slug=repo_slug,
+            linked_worktree=linked_worktree,
             aliases=[alias for alias in aliases if alias],
         )
 
@@ -592,9 +594,10 @@ class RepositoryInventoryService(Service):
         aliases = [
             normalized_lower_text(text_from_attr(repository, 'id')),
             normalized_lower_text(text_from_attr(repository, 'display_name')),
-            normalized_lower_text(text_from_attr(repository, 'repo_slug')),
             local_path_alias.lower(),
         ]
+        if not getattr(repository, 'linked_worktree', False):
+            aliases.append(normalized_lower_text(text_from_attr(repository, 'repo_slug')))
         for alias in getattr(repository, 'aliases', []) or []:
             aliases.append(normalized_lower_text(alias))
         return [alias for alias in aliases if alias]

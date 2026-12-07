@@ -25,6 +25,7 @@ def atomic_write_text(
     encoding: str = 'utf-8',
     logger: logging.Logger | None = None,
     label: str = '',
+    replace: bool = True,
 ) -> bool:
     """Write ``content`` to ``path`` atomically.
 
@@ -49,8 +50,14 @@ def atomic_write_text(
         with os.fdopen(fd, 'w', encoding=encoding) as fh:
             fd = -1  # ownership transferred to fh.close()
             fh.write(content)
-        os.replace(tmp_path, path)
-        tmp_path = None
+        if replace:
+            os.replace(tmp_path, path)
+            tmp_path = None
+        else:
+            try:
+                os.link(tmp_path, path)
+            except FileExistsError:
+                return False
         return True
     except OSError as exc:
         _log_failure(logger, label, path, exc)

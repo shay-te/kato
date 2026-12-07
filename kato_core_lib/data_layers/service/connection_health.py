@@ -101,4 +101,7 @@ def report_startup_step(health: ConnectionHealth | None, kind: str, service_name
     """One startup-check step's outcome (``startup_dependency_validator``)."""
     key, problem_kind = STARTUP_STEP_KEYS.get(kind, (f'agent:{service_name}', 'settings'))
     label = 'your repositories' if kind == 'repositories' else provider_label(service_name)
+    if kind == 'repositories' and error is not None:
+        detail = str(error).strip() or type(error).__name__
+        error = f'Connection check for configured repositories.\n\n{detail}'
     report(health, key, error=error, label=label, kind=problem_kind)

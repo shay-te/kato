@@ -63,6 +63,17 @@ def _make_open_cfg_for_claude(**claude_overrides):
     return ns
 
 
+class PermissionBypassTests(unittest.TestCase):
+    def test_factory_can_disallow_configured_bypass_for_a_read_only_client(self):
+        config = _make_open_cfg_for_claude(bypass_permissions=True, effort='medium')
+        normal = AgentClientFactory(max_retries=1, testing=True).build(AgentPlatform.CLAUDE, config)
+        strict = AgentClientFactory(
+            max_retries=1, testing=True, permission_bypass_allowed=False,
+        ).build(AgentPlatform.CLAUDE, config)
+        self.assertTrue(normal._bypass_permissions)
+        self.assertFalse(strict._bypass_permissions)
+
+
 def _make_codex_cfg(**overrides):
     """Minimal duck-typed Codex config object — same shape as Claude's."""
     ns = types.SimpleNamespace(

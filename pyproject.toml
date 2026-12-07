@@ -69,6 +69,7 @@ include = [
   "openrouter_core_lib*",
   "provider_client_base*",
   "review_loop_core_lib*",
+  "multi_chat_core_lib*",
   "plan_queue_core_lib*",
   "local_task_core_lib*",
   "lid_awake_core_lib*",

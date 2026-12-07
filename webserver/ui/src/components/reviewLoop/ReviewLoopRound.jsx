@@ -174,7 +174,7 @@ function RoundArtifacts({ taskId, loopId, round }) {
   const answeredFindings = round.fixed_at && !round.tests_fixes;
   const runs = (round.test_runs || []).length;
   const shown = [
-    { kind: 'review', label: 'Reviewer’s full report', when: round.reviewed_at },
+    { kind: 'review', label: 'Reviewer’s full report', when: round.reviewed_at || round.has_review_report },
     { kind: 'prompt', label: 'Message sent to the chat', when: round.sent_at },
     { kind: 'response', label: 'The chat’s reply to the findings', when: answeredFindings },
     { kind: 'tests', label: runs > 1 ? 'The chat’s latest test report' : 'The chat’s test report', when: runs },

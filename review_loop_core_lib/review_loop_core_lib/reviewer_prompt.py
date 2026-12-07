@@ -29,6 +29,9 @@ from review_loop_core_lib.review_loop_core_lib.ports import LoopWording, RepoDif
 
 VERDICT_OPEN = '<review-verdict>'
 VERDICT_CLOSE = '</review-verdict>'
+_VERDICT_EXAMPLE = f'''{VERDICT_OPEN}
+{{"findings": [{{"severity": "MAJOR", "repository": "repository id", "file": "path/in/the/repository", "line": 42, "symbol": "enclosing_function_or_class", "category": "correctness", "title": "short title", "detail": "what is wrong, and the fix in one line", "invariant": "the rule the code must keep", "relevance": "task", "new_evidence": ""}}]}}
+{VERDICT_CLOSE}'''
 
 # What a review checks — shared by the independent reviewer and the main
 # chat's own self-check, so the two hold the change to the same bar.
@@ -95,9 +98,7 @@ First a short readable report, one line per finding:
 `SEVERITY repository/file:line — title. Fix: one line.`
 Then end the reply with exactly one verdict block and nothing after it:
 
-{VERDICT_OPEN}
-{{"findings": [{{"severity": "MAJOR", "repository": "repository id", "file": "path/in/the/repository", "line": 42, "symbol": "enclosing_function_or_class", "category": "correctness", "title": "short title", "detail": "what is wrong, and the fix in one line", "invariant": "the rule the code must keep", "relevance": "task", "new_evidence": ""}}]}}
-{VERDICT_CLOSE}
+{_VERDICT_EXAMPLE}
 
 - `severity` is BLOCKER, MAJOR, MINOR or NIT.
 - `category` is one of: {", ".join(FINDING_CATEGORIES)}.
@@ -200,7 +201,21 @@ def build_reviewer_prompt(
             '\n'.join(_ledger_line(entry) for entry in ledger),
             f'task {task_id} review decisions so far',
         ))
+    parts.append(f'\n\nEnd your final reply with the required {VERDICT_OPEN} JSON block.\n')
     return ''.join(parts)
+
+
+def build_verdict_repair_prompt(report: str, *, wording: LoopWording) -> str:
+    """Convert an existing report without sending the diff or starting a new review."""
+    return (
+        'Convert the findings in the supplied report to the verdict format below. '
+        'Use no tools. Preserve each finding and its evidence. Add no new findings. '
+        'Use severity BLOCKER, MAJOR, MINOR or NIT. Mark explicitly pre-existing or '
+        'out-of-scope findings as unrelated. Use 0 for an unknown line and an empty '
+        'string for other unknown fields. Return only the verdict block.\n\n'
+        f'{_VERDICT_EXAMPLE}\n\n'
+        + wording.wrap_untrusted(report, 'original review report')
+    )
 
 
 def _ledger_line(entry: LedgerEntry) -> str:

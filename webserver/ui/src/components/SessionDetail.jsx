@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AgentBackendTabs from './AgentBackendTabs.jsx';
 import AgentBackendSetup from './AgentBackendSetup.jsx';
+import ConsultationChat from './consultation/ConsultationChat.jsx';
+import ConsultationSetup from './consultation/ConsultationSetup.jsx';
+import ConsultationTabs from './consultation/ConsultationTabs.jsx';
+import { useConsultation } from './consultation/useConsultation.js';
 import ChatPermissionSlot from './ChatPermissionSlot.jsx';
 import { backendLabel } from './AgentBackendChip.jsx';
 import { useActiveBackend } from '../stores/activeBackendStore.js';
@@ -71,6 +75,9 @@ export default function SessionDetail({
   onForgetTask = null,
 }) {
   const taskId = session?.task_id;
+  const consultation = useConsultation(taskId);
+  const [consultantSelected, setConsultantSelected] = useState(false);
+  const [consultationSetupOpen, setConsultationSetupOpen] = useState(false);
   // ``session.working`` is handed over as an INPUT — the server's last word on
   // whether this task is busy — so the stream opens on that instead of on a
   // snapshot from whenever the tab was last focused. It decides nothing here;
@@ -952,6 +959,28 @@ export default function SessionDetail({
       }
     />
   );
+  const configured = !!consultation.state?.participants.length;
+  const showConsultant = configured && consultantSelected;
+  const setupReason = consultation.state?.running ? 'Stop the consultation or wait for it to finish before changing models.' : '';
+  const consultationTabs = (
+    <ConsultationTabs configured={configured} active={showConsultant} running={consultation.state?.running}
+      setupReason={setupReason} onSelect={() => { setConsultantSelected(true); consultation.refresh(); }}
+      onSetup={() => { setConsultationSetupOpen(true); consultation.refresh(); }} />
+  );
+  async function saveConsultationSetup(body) {
+    const result = await consultation.act({ method: 'PUT', body });
+    if (result?.ok) {
+      setConsultationSetupOpen(false);
+      setConsultantSelected(true);
+    }
+  }
+  const consultationSetup = consultationSetupOpen && (
+    <ConsultationSetup state={consultation.state} backends={consultation.backends} error={consultation.error}
+      busy={consultation.busy} onSave={saveConsultationSetup} onClose={() => setConsultationSetupOpen(false)} />
+  );
+  const consultationChat = showConsultant && (
+    <ConsultationChat consultation={consultation} onPlanSaved={() => onOpenPlan?.(taskId)} />
+  );
   return (
     <PanelCard {...panelProps}>
       <section id="session-detail">
@@ -973,6 +1002,9 @@ export default function SessionDetail({
           liveAgentSessionId={String(session?.[AGENT_SESSION_ID] || '')}
           onReadinessChange={setActiveBackendEntry}
           turnInFlight={stream.turnInFlight}
+          additionalTabs={consultationTabs}
+          consultantSelected={showConsultant}
+          onSelectAgent={() => setConsultantSelected(false)}
         />
         {/* The working indicator is the LAST entry inside the
             scrollable log, not a floating overlay. It scrolls with
@@ -980,7 +1012,7 @@ export default function SessionDetail({
             reads as part of the chat and the transcript never bleeds
             through it (the earlier "floating dock" overlapped chat
             text that scrolled behind it). */}
-        {backendUnready ? (
+        {consultationChat || (backendUnready ? (
           <>
           {/* No transcript on this branch, so the agent's approval ask
               (portaled in by GlobalPermissionContainer) sits above the
@@ -1064,7 +1096,8 @@ export default function SessionDetail({
           onOpenPlan={onOpenPlan}
         />
         </>
-        )}
+        ))}
+        {consultationSetup}
       </section>
     </PanelCard>
   );

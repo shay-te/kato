@@ -206,32 +206,32 @@ SETTINGS_SCHEMA: list[dict] = [
         'fields': [
             ('KATO_AGENT_BACKEND', 'select', 'Agent backend',
              'Which agent runs implementation/testing/review work.',
-             {'options': ['openhands', 'claude', 'bedrock']}),
+             {'group': 'Agent defaults', 'options': ['openhands', 'claude', 'bedrock']}),
             ('KATO_CHAT_AGENT', 'select', 'Default chat for new tasks',
              'Select the first chat tab for a new task. Tickets kato runs by '
              'itself still use the agent backend above.',
-             {'options': list(CHAT_AGENTS),
+             {'group': 'Agent defaults', 'options': list(CHAT_AGENTS),
               'option_labels': {'claude': 'Claude', 'codex': 'GPT (Codex)', 'grok': 'Grok',
                                 'opencode': 'OpenCode', 'bedrock': 'Amazon Bedrock'}}),
             ('KATO_LOG_LEVEL', 'select', 'Log level',
-             'Root log verbosity.', {'options': LOG_LEVELS}),
+             'Root log verbosity.', {'group': 'Logging and retries', 'options': LOG_LEVELS}),
             ('KATO_WORKFLOW_LOG_LEVEL', 'select', 'Workflow log level',
              'Verbosity for the task-workflow logger.',
-             {'options': LOG_LEVELS}),
+             {'group': 'Logging and retries', 'options': LOG_LEVELS}),
             ('KATO_EXTERNAL_API_MAX_RETRIES', 'number',
              'External API max retries',
-             'Retries for ticket/git provider API calls.', {}),
+             'Retries for ticket/git provider API calls.', {'group': 'Logging and retries'}),
             ('KATO_WORKSPACES_ROOT', 'text', 'Workspaces root',
-             'Per-task clone folder. Empty = ~/.kato/workspaces.', {}),
+             'Per-task clone folder. Empty = ~/.kato/workspaces.', {'group': 'Workspaces'}),
             ('KATO_MAX_PARALLEL_TASKS', 'number', 'Max parallel tasks',
              'How many tasks execute concurrently (1 = sequential).',
-             {}),
+             {'group': 'Task workflow'}),
             ('KATO_DONE_STATES', 'text', 'States that mean done',
              'Comma-separated ticket states that count as done beside the '
              'task provider\'s done state, e.g. "Waiting Deploy". A plan\'s '
              'sub-task in one of them is finished (it then waits for its '
              'merge), and a ticket closed into one gets a release note. '
-             'Applies at once, no restart.', {}),
+             'Applies at once, no restart.', {'group': 'Task workflow'}),
             # ``panel`` moves a field OUT of its section's generic tab and
             # into the named bespoke panel — these two decide which repos
             # kato may touch at all, so they sit beside the repository
@@ -247,17 +247,17 @@ SETTINGS_SCHEMA: list[dict] = [
              '(secrets-vault, regulated-data, …). Boot-time refusal.',
              {'panel': 'repositories'}),
             ('KATO_WEBSERVER_PORT', 'number', 'Webserver port',
-             'Host port for the planning UI (Flask).', {}),
+             'Host port for the planning UI (Flask).', {'group': 'Host and audit'}),
             ('KATO_TASK_PUBLISH_MAX_RETRIES', 'number',
              'Publish max retries',
-             'Retries for the publish step (PR + move-to-review).', {}),
+             'Retries for the publish step (PR + move-to-review).', {'group': 'Task workflow'}),
             ('KATO_REVIEW_LOOP_TIMEOUT_SECONDS', 'number',
              'Review loop: per-review timeout (s)',
              'How long one independent review run may take before it is '
              'killed (and the loop fails). Default 7200 (2h) — a big '
              'multi-repo task\'s review is slow, more so on Windows. Raise '
              'it for very large tasks; the Stop button ends a review early '
-             'regardless.', {}),
+             'regardless.', {'group': 'Task workflow'}),
             ('KATO_AUTO_PUSH_ENABLED', 'bool',
              'Autonomous push + PR',
              'Off by default. Kato finishes a task, then parks it and '
@@ -330,7 +330,7 @@ SETTINGS_SCHEMA: list[dict] = [
              '`kato lid-awake setup` once in a terminal; until then the computer '
              'only stops idling to sleep while an agent works. Applies within '
              'seconds, no restart.',
-             {'warning': 'Leave the laptop on a hard surface, never in a bag: '
+             {'group': 'Host and audit', 'warning': 'Leave the laptop on a hard surface, never in a bag: '
                          'it keeps running and getting warm with the lid shut.'}),
             ('KATO_TASK_COMMENTS_ENABLED', 'bool',
              'Read ticket comments',
@@ -359,22 +359,21 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_WORKSPACE_REVIEW_TTL_SECONDS', 'number',
              'Workspace review TTL (s)',
              'How long a review-state workspace survives before '
-             'cleanup. 0 = disable TTL cleanup.', {}),
+             'cleanup. 0 = disable TTL cleanup.', {'group': 'Workspaces'}),
             ('KATO_OPERATOR_EMAIL', 'text', 'Operator email',
-             'Recorded as who answered, in the Action Guard audit log. Audit only.', {}),
+             'Recorded as who answered, in the Action Guard audit log. Audit only.', {'group': 'Host and audit'}),
             ('KATO_DEDUPE_READS', 'bool',
              'Skip re-reading unchanged files',
              'When the agent asks to read a file it already read in this '
              'chat, and the file has not changed, tell it so instead of '
              'sending the contents again. Measured at ~13% of everything '
              'tools put in context. It can always force a re-read by asking '
-             'for a line range. Off by default.', {}),
+             'for a line range. Off by default.', {'group': 'Prompt context'}),
             ('KATO_LESSONS_PATH', 'text',
-             'Lessons file path',
-             'Markdown file of compacted lessons appended to Claude\'s '
-             'system prompt on every spawn. Empty = '
-             'KATO_WORKSPACES_ROOT/lessons.md.',
-             {}),
+             'Lessons index path',
+             'Path to lessons.md, the index for the adjacent skills/ folder. '
+             'Leave empty to use lessons.md in the workspaces folder.',
+             {'group': 'Prompt context'}),
             # Lifted into the Prompts tab: it is prompt text, and that tab is
             # where an operator looks for "what kato tells the agent".
             (STANDING_INSTRUCTIONS_KEY, 'textarea',
@@ -406,22 +405,22 @@ SETTINGS_SCHEMA: list[dict] = [
              'The markdown file the notes are kept in. Empty = '
              '~/.kato/release-notes.md. It must be outside the workspaces folder '
              '(a file there would be committed with a task).',
-             {'placeholder': '~/.kato/release-notes.md'}),
+             {'group': 'Local notes', 'placeholder': '~/.kato/release-notes.md'}),
             ('KATO_RELEASE_NOTES_DESTINATION', 'select', 'Where the notes go',
              'file = the markdown file only. file_and_google_doc = the file, and a '
              'copy into a Google Doc after each new entry. With the copy, task titles '
              'and summaries leave this machine, and the Doc is a read-only copy: '
              'edit the file, not the Doc.',
-             {'options': ['file', 'file_and_google_doc']}),
+             {'group': 'Delivery', 'options': ['file', 'file_and_google_doc']}),
             ('KATO_RELEASE_NOTES_GOOGLE_DOC_URL', 'text', 'Google Doc link',
              'The Doc the notes are copied into (used with file_and_google_doc). '
              'Share it with the service account\'s email as an Editor.',
-             {'placeholder': 'https://docs.google.com/document/d/…/edit'}),
+             {'group': 'Delivery', 'placeholder': 'https://docs.google.com/document/d/…/edit'}),
             ('KATO_RELEASE_NOTES_GOOGLE_CREDENTIALS_PATH', 'text',
              'Google service-account key file',
              'JSON key of a Google service account: Google Cloud → IAM → Service '
              'accounts → Keys → Add key → JSON. Enable the Google Drive API in that '
-             'project.', {'placeholder': '~/.kato/google-service-account.json'}),
+             'project.', {'group': 'Delivery', 'placeholder': '~/.kato/google-service-account.json'}),
         ],
     },
     {
@@ -434,13 +433,13 @@ SETTINGS_SCHEMA: list[dict] = [
         'fields': [
             ('KATO_CLAUDE_BINARY', 'text', 'Claude binary',
              'Path to the `claude` CLI. Plain `claude` works on PATH.',
-             {}),
+             {'group': 'Agent and model'}),
             ('KATO_CLAUDE_MODEL', 'text', 'Model override',
              'The model every task runs on: the newest of a family (opus / sonnet / haiku), '
              'or a specific version — older ones included, for a plan that runs an older model. '
              '"Other" takes any model id ("Sonnet 4.6" works too). Not set = Claude Code\'s '
              'own default.',
-             {'placeholder': 'claude-sonnet-4-6', 'picker': 'claude',
+             {'group': 'Agent and model', 'placeholder': 'claude-sonnet-4-6', 'picker': 'claude',
               'empty_label': 'Not set — Claude Code\'s own default'}),
             ('KATO_CLAUDE_FALLBACK_MODEL', 'text', 'Safeguard fallback model',
              'Pinned model to retry on when the API\'s safeguards flag a '
@@ -448,22 +447,22 @@ SETTINGS_SCHEMA: list[dict] = [
              'offers). A full id, not an alias — aliases always resolve to '
              'the latest, which is the version that was flagged. '
              'Not set = no retry offered.',
-             {'placeholder': 'claude-opus-4-8', 'picker': 'claude',
+             {'group': 'Agent and model', 'placeholder': 'claude-opus-4-8', 'picker': 'claude',
               'empty_label': 'Not set — no retry on a lower version'}),
             ('KATO_CLAUDE_MAX_TURNS', 'number', 'Max turns',
              'Cap on agent turns per REPLY — every chat message and every run kato starts '
              'stops with "Reached maximum number of turns" once it uses this many. Empty = no '
              'cap (recommended). A CLAUDE_CODE_MAX_TURNS in the shell kato starts from caps it '
-             'too.', {}),
+             'too.', {'group': 'Run limits and startup checks'}),
             ('KATO_CLAUDE_EFFORT', 'select', 'Reasoning effort',
              'Passed via --effort. Higher = more tokens/time.',
-             {'options': ['', 'low', 'medium', 'high', 'xhigh', 'max']}),
+             {'group': 'Agent and model', 'options': ['', 'low', 'medium', 'high', 'xhigh', 'max']}),
             ('KATO_CLAUDE_DEFAULT_MODE', 'select', 'Default mode for new tasks',
              'The mode a task\'s chat starts in until you pick another in the '
              'composer — for the autonomous run too. Tasks tagged '
              'kato:wait-planning still start in Plan. Applies from the next '
              'message; a task you already picked a mode for keeps it.',
-             {'options': list(DEFAULT_MODE_CHOICES),
+             {'group': 'Tool permissions', 'options': list(DEFAULT_MODE_CHOICES),
               'option_labels': {
                   '': 'Edit automatically', 'default': 'Manual', 'explain': 'Explain',
                   'plan': 'Plan', 'bypassPermissions': 'Auto',
@@ -472,38 +471,38 @@ SETTINGS_SCHEMA: list[dict] = [
                          'every task that has no mode of its own.'}),
             ('KATO_CLAUDE_ALLOWED_TOOLS', 'text', 'Allowed tools',
              'Comma-separated --allowedTools. Empty → safe default '
-             'when bypass is off.', {}),
+             'when bypass is off.', {'group': 'Tool permissions'}),
             ('KATO_CLAUDE_DISALLOWED_TOOLS', 'text', 'Disallowed tools',
-             'Comma-separated --disallowedTools.', {}),
+             'Comma-separated --disallowedTools.', {'group': 'Tool permissions'}),
             ('KATO_CLAUDE_TIMEOUT_SECONDS', 'number',
              'Idle limit (s)',
              'How long a task kato started may go without any output from '
              'Claude before kato gives up on it. Default 1800. A task still '
              'producing output is never stopped by this, and waiting for your '
-             'approval does not count.', {}),
+             'approval does not count.', {'group': 'Run limits and startup checks'}),
             ('KATO_CLAUDE_MAX_RUN_SECONDS', 'number',
              'Longest run (s)',
              'The most a task kato started may run in total, for one that '
              'keeps going but never finishes. Default 28800 (8 hours). '
-             'Waiting for your approval does not count.', {}),
+             'Waiting for your approval does not count.', {'group': 'Run limits and startup checks'}),
             ('KATO_CLAUDE_MODEL_SMOKE_TEST_ENABLED', 'bool',
              'Model smoke test',
              'Boot-time model-access check. Off by default (spend).',
-             {}),
+             {'group': 'Run limits and startup checks'}),
             ('KATO_ALLOW_CLI_UPGRADE', 'bool', 'In-app CLI upgrade',
              'Show an "Upgrade" button on the update banner that runs '
              '`npm install -g @anthropic-ai/claude-code@latest` on the host '
              '(claude backend, non-Docker). On by default; each upgrade still '
              'needs your in-app confirmation. Uncheck to hard-disable.',
-             {'warning': 'Runs a package install on the kato host. Uncheck '
+             {'group': 'Run limits and startup checks', 'warning': 'Runs a package install on the kato host. Uncheck '
                          'this if the planning UI is reachable beyond '
                          'localhost.'}),
             ('ANTHROPIC_API_KEY', 'secret', 'Anthropic API key',
-             'Pay-per-token auth. Use this OR the OAuth token.', {}),
+             'Pay-per-token auth. Use this OR the OAuth token.', {'group': 'Anthropic credentials'}),
             ('CLAUDE_CODE_OAUTH_TOKEN', 'secret',
              'Claude Code OAuth token',
              'Max/Pro plan token from `claude setup-token`. '
-             'Recommended for Docker.', {}),
+             'Recommended for Docker.', {'group': 'Anthropic credentials'}),
         ],
     },
     {
@@ -521,29 +520,29 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_CODEX_ENABLED', 'bool', 'Enable Codex',
              'On by default. Gives Codex its own chat tab; if the `codex` '
              'binary is missing the tab shows setup instructions instead of '
-             'a chat. Uncheck to remove the tab. Needs a kato restart.', {}),
+             'a chat. Uncheck to remove the tab. Needs a kato restart.', {'group': 'Agent and model'}),
             ('KATO_CODEX_BINARY', 'text', 'Codex binary',
-             'Path to the `codex` CLI. Plain `codex` works on PATH.', {}),
+             'Path to the `codex` CLI. Plain `codex` works on PATH.', {'group': 'Agent and model'}),
             ('KATO_CODEX_MODEL', 'text', 'Model override',
-             'Model name passed to the CLI. Empty = Codex default.', {}),
+             'Model name passed to the CLI. Empty = Codex default.', {'group': 'Agent and model'}),
             ('KATO_CODEX_MAX_TURNS', 'number', 'Max turns',
-             'Cap on agent turns per task. Empty = no cap.', {}),
+             'Cap on agent turns per task. Empty = no cap.', {'group': 'Run limits and startup checks'}),
             ('KATO_CODEX_EFFORT', 'select', 'Reasoning effort',
              'Codex routes this through `model_reasoning_effort` in '
              '~/.codex/config.toml rather than a per-spawn flag.',
-             {'options': ['', 'low', 'medium', 'high', 'xhigh', 'max']}),
+             {'group': 'Agent and model', 'options': ['', 'low', 'medium', 'high', 'xhigh', 'max']}),
             ('KATO_CODEX_ALLOWED_TOOLS', 'text', 'Allowed tools',
              'Comma-separated allow-list. Empty → safe default when '
-             'bypass is off.', {}),
+             'bypass is off.', {'group': 'Tool permissions'}),
             ('KATO_CODEX_DISALLOWED_TOOLS', 'text', 'Disallowed tools',
-             'Comma-separated deny-list.', {}),
+             'Comma-separated deny-list.', {'group': 'Tool permissions'}),
             ('KATO_CODEX_TIMEOUT_SECONDS', 'number',
              'Per-task timeout (s)',
-             'Subprocess timeout for the Codex CLI per task.', {}),
+             'Subprocess timeout for the Codex CLI per task.', {'group': 'Run limits and startup checks'}),
             ('KATO_CODEX_MODEL_SMOKE_TEST_ENABLED', 'bool',
              'Model smoke test',
              'Boot-time model-access check. Off by default (spend).',
-             {}),
+             {'group': 'Run limits and startup checks'}),
         ],
     },
     {
@@ -562,29 +561,29 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_GROK_ENABLED', 'bool', 'Enable Grok',
              'On by default. Gives Grok its own chat tab; if the `grok` '
              'binary is missing the tab shows setup instructions instead of '
-             'a chat. Uncheck to remove the tab. Needs a kato restart.', {}),
+             'a chat. Uncheck to remove the tab. Needs a kato restart.', {'group': 'Agent and model'}),
             ('KATO_GROK_BINARY', 'text', 'Grok binary',
-             'Path to the `grok` CLI. Plain `grok` works on PATH.', {}),
+             'Path to the `grok` CLI. Plain `grok` works on PATH.', {'group': 'Agent and model'}),
             ('KATO_GROK_MODEL', 'text', 'Model override',
-             'Model id passed with `-m` (e.g. grok-4.6). Empty = Grok default.', {}),
+             'Model id passed with `-m` (e.g. grok-4.6). Empty = Grok default.', {'group': 'Agent and model'}),
             ('KATO_GROK_MAX_TURNS', 'number', 'Max turns',
-             'Cap on agent turns per run (`--max-turns`). Empty = no cap.', {}),
+             'Cap on agent turns per run (`--max-turns`). Empty = no cap.', {'group': 'Run limits and startup checks'}),
             ('KATO_GROK_EFFORT', 'select', 'Reasoning effort',
              'Passed as `--reasoning-effort`; which levels a model accepts '
              'is the model\'s own.',
-             {'options': ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']}),
+             {'group': 'Agent and model', 'options': ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']}),
             ('KATO_GROK_ALLOWED_TOOLS', 'text', 'Allowed tools',
              'Comma-separated Grok `--allow` rules (Claude-style, e.g. '
-             '`Bash(npm test*)`).', {}),
+             '`Bash(npm test*)`).', {'group': 'Tool permissions'}),
             ('KATO_GROK_DISALLOWED_TOOLS', 'text', 'Disallowed tools',
-             'Comma-separated Grok `--deny` rules, added to the command floor.', {}),
+             'Comma-separated Grok `--deny` rules, added to the command floor.', {'group': 'Tool permissions'}),
             ('KATO_GROK_TIMEOUT_SECONDS', 'number',
              'Per-task timeout (s)',
-             'Subprocess timeout for the Grok CLI per task.', {}),
+             'Subprocess timeout for the Grok CLI per task.', {'group': 'Run limits and startup checks'}),
             ('KATO_GROK_MODEL_SMOKE_TEST_ENABLED', 'bool',
              'Model smoke test',
              'Boot-time model-access check. Off by default (spend).',
-             {}),
+             {'group': 'Run limits and startup checks'}),
         ],
     },
     {
@@ -606,23 +605,23 @@ SETTINGS_SCHEMA: list[dict] = [
              'On by default. Gives OpenCode its own chat tab; if the '
              '`opencode` binary is missing the tab shows setup instructions '
              'instead of a chat. Uncheck to remove the tab. Needs a kato '
-             'restart.', {}),
+             'restart.', {'group': 'Agent and model'}),
             ('KATO_OPENCODE_BINARY', 'text', 'OpenCode binary',
-             'Path to the `opencode` CLI. Plain `opencode` works on PATH.', {}),
+             'Path to the `opencode` CLI. Plain `opencode` works on PATH.', {'group': 'Agent and model'}),
             ('KATO_OPENCODE_MODEL', 'text', 'Model override',
              'A `provider/model` id (e.g. anthropic/claude-sonnet-4-5). '
-             'Empty = OpenCode\'s own default.', {}),
+             'Empty = OpenCode\'s own default.', {'group': 'Agent and model'}),
             ('KATO_OPENCODE_EFFORT', 'select', 'Reasoning effort',
              'Sent as the model\'s variant; which variants exist depends on '
              'the model, and OpenCode refuses one the model lacks.',
-             {'options': ['', 'minimal', 'low', 'medium', 'high', 'max']}),
+             {'group': 'Agent and model', 'options': ['', 'minimal', 'low', 'medium', 'high', 'max']}),
             ('KATO_OPENCODE_TIMEOUT_SECONDS', 'number',
              'Per-task timeout (s)',
-             'Subprocess timeout for the OpenCode CLI per task.', {}),
+             'Subprocess timeout for the OpenCode CLI per task.', {'group': 'Run limits and startup checks'}),
             ('KATO_OPENCODE_MODEL_SMOKE_TEST_ENABLED', 'bool',
              'Model smoke test',
              'Boot-time model-access check. Off by default (spend).',
-             {}),
+             {'group': 'Run limits and startup checks'}),
         ],
     },
     {
@@ -705,34 +704,34 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_SECURITY_RUNNER_ENV_FILE', 'bool',
              'Runner: .env / secret scan',
              'Scan for committed .env files and hardcoded secrets '
-             '(API keys, tokens, passwords) in the workspace.', {}),
+             '(API keys, tokens, passwords) in the workspace.', {'group': 'Scanner runner and checks'}),
             ('KATO_SECURITY_RUNNER_DETECT_SECRETS', 'bool',
              'Runner: detect-secrets',
              'Run Yelp detect-secrets to find high-entropy strings '
-             'and known secret patterns across all committed files.', {}),
+             'and known secret patterns across all committed files.', {'group': 'Scanner runner and checks'}),
             ('KATO_SECURITY_RUNNER_BANDIT', 'bool',
              'Runner: bandit (Python)',
              'Run bandit static analysis on Python files to catch '
              'common security issues (SQL injection, shell injection, '
-             'insecure deserialization, etc.).', {}),
+             'insecure deserialization, etc.).', {'group': 'Scanner runner and checks'}),
             ('KATO_SECURITY_RUNNER_SAFETY', 'bool',
              'Runner: safety (deps)',
              'Check Python dependencies against the Safety DB for '
-             'known CVEs. Blocks on CRITICAL vulnerabilities.', {}),
+             'known CVEs. Blocks on CRITICAL vulnerabilities.', {'group': 'Scanner runner and checks'}),
             ('KATO_SECURITY_RUNNER_NPM_AUDIT', 'bool',
              'Runner: npm-audit',
              'Run npm audit on Node.js projects. Off by default — '
-             'noisy transitive-dep CVEs.', {}),
+             'noisy transitive-dep CVEs.', {'group': 'Scanner runner and checks'}),
             ('KATO_SECURITY_TIMEOUT_SECRETS', 'number',
              'Timeout: secrets (s)',
              'Max seconds for the secret-scan runner before it is '
-             'killed. Increase for very large repos.', {}),
+             'killed. Increase for very large repos.', {'group': 'Scanner timeouts'}),
             ('KATO_SECURITY_TIMEOUT_DEPENDENCIES', 'number',
              'Timeout: dependencies (s)',
-             'Max seconds for the dependency-vulnerability runner.', {}),
+             'Max seconds for the dependency-vulnerability runner.', {'group': 'Scanner timeouts'}),
             ('KATO_SECURITY_TIMEOUT_CODE_PATTERNS', 'number',
              'Timeout: code patterns (s)',
-             'Max seconds for the bandit / code-pattern runner.', {}),
+             'Max seconds for the bandit / code-pattern runner.', {'group': 'Scanner timeouts'}),
         ],
     },
     {
@@ -743,44 +742,43 @@ SETTINGS_SCHEMA: list[dict] = [
                        'failure / completion. (Browser notifications '
                        'are the separate Notifications tab.)',
         'fields': [
+            ('EMAIL_CORE_LIB_SEND_IN_BLUE_API_KEY', 'secret',
+             'Brevo API key',
+             'API key used to send failure and completion emails through Brevo.', {'group': 'Email delivery (Brevo)'}),
             ('KATO_FAILURE_EMAIL_ENABLED', 'bool',
              'Failure email enabled',
              'Send an email when a task fails. Requires Brevo API key '
-             'and sender/recipient fields below.', {'panel': 'automation'}),
+             'and sender and recipient details in Email & Slack.', {'panel': 'automation'}),
             ('KATO_FAILURE_EMAIL_TEMPLATE_ID', 'number',
-             'Failure template id',
-             'Brevo transactional template ID used for failure emails.', {}),
-            ('KATO_FAILURE_EMAIL_TO', 'text', 'Failure email to',
-             'Recipient email address for failure notifications.', {}),
+             'Brevo template ID for failures',
+             'Brevo transactional template ID used for failure emails.', {'group': 'Failure emails'}),
+            ('KATO_FAILURE_EMAIL_TO', 'text', 'Failure recipient email',
+             'Recipient email address for failure notifications.', {'group': 'Failure emails'}),
             ('KATO_FAILURE_EMAIL_SENDER_NAME', 'text',
              'Failure sender name',
-             'Display name shown in the From field of failure emails.', {}),
+             'Display name shown in the From field of failure emails.', {'group': 'Failure emails'}),
             ('KATO_FAILURE_EMAIL_SENDER_EMAIL', 'text',
              'Failure sender email',
-             'From address for failure notification emails.', {}),
+             'From address for failure notification emails.', {'group': 'Failure emails'}),
             ('KATO_COMPLETION_EMAIL_ENABLED', 'bool',
              'Completion email enabled',
              'Send an email when a task completes successfully.', {'panel': 'automation'}),
             ('KATO_COMPLETION_EMAIL_TEMPLATE_ID', 'number',
-             'Completion template id',
-             'Brevo transactional template ID for completion emails.', {}),
+             'Brevo template ID for completed tasks',
+             'Brevo transactional template ID for completion emails.', {'group': 'Completion emails'}),
             ('KATO_COMPLETION_EMAIL_TO', 'text',
-             'Completion email to',
-             'Recipient email address for completion notifications.', {}),
+             'Completion recipient email',
+             'Recipient email address for completion notifications.', {'group': 'Completion emails'}),
             ('KATO_COMPLETION_EMAIL_SENDER_NAME', 'text',
              'Completion sender name',
-             'Display name in the From field of completion emails.', {}),
+             'Display name in the From field of completion emails.', {'group': 'Completion emails'}),
             ('KATO_COMPLETION_EMAIL_SENDER_EMAIL', 'text',
              'Completion sender email',
-             'From address for completion notification emails.', {}),
-            ('EMAIL_CORE_LIB_SEND_IN_BLUE_API_KEY', 'secret',
-             'Brevo/SendinBlue API key',
-             'API key for Brevo (formerly SendinBlue) transactional '
-             'email. Required for any email notification to work.', {}),
+             'From address for completion notification emails.', {'group': 'Completion emails'}),
             ('SLACK_WEBHOOK_URL_ERRORS_EMAIL', 'secret',
              'Slack error webhook URL',
              'Incoming webhook URL for a Slack channel. Kato posts '
-             'task failure summaries here.', {}),
+             'task failure summaries here.', {'group': 'Slack notifications'}),
             # ``secret``: it is usually an Incoming Webhook URL, and that URL
             # is the credential — kept masked on screen like the token.
             ('KATO_SLACK_DONE_CHANNEL', 'secret',
@@ -790,123 +788,93 @@ SETTINGS_SCHEMA: list[dict] = [
              'Or the channel\'s link (the channel\'s name → Copy link) plus the bot token below. '
              'When you press Done on a task, its title and the links to its pull requests are '
              'posted there, once per task, and the Done message says so. Empty = nothing is '
-             'posted. Applies to the next task, no restart.', {}),
+             'posted. Applies to the next task, no restart.', {'group': 'Slack notifications'}),
             ('KATO_SLACK_BOT_TOKEN', 'secret',
              'Slack bot token',
              'Only with a channel link (not needed for a webhook URL): the bot token (xoxb-…) '
              'of a Slack app with the chat:write scope, invited to the channel '
-             '(/invite @your-app).', {}),
+             '(/invite @your-app).', {'group': 'Slack notifications'}),
             ('KATO_AGENT_NAME', 'text',
              'Agent name',
              'How your kato signs the tasks it posts as done, so the team sees whose agent '
              'finished each one ("Finished by Shay\'s kato"). Empty = your git user.name on '
-             'this computer + "\'s kato". Applies to the next post, no restart.', {}),
+             'this computer + "\'s kato". Applies to the next post, no restart.', {'group': 'Slack notifications'}),
         ],
     },
     {
         'id': 'openhands',
         'label': 'OpenHands',
         'title': 'OpenHands backend',
-        'description': 'Used when Agent backend = openhands. Container, '
-                       'LLM, scan-loop, and runtime config.',
+        'description': 'OpenHands server, containers, and testing. '
+                       'Configure the primary model under Agents → OpenRouter.',
         'fields': [
             ('OPENHANDS_BASE_URL', 'text', 'Base URL',
              'URL of the running OpenHands server, e.g. '
-             'http://localhost:3000.', {}),
+             'http://localhost:3000.', {'group': 'OpenHands server'}),
             ('OPENHANDS_API_KEY', 'secret', 'API key',
-             'API key for authenticating with the OpenHands server.', {}),
-            ('OPENHANDS_SKIP_TESTING', 'bool', 'Skip testing',
-             'Skip the post-implementation test run. Useful when the '
-             'repo has no automated tests or they are flaky.', {}),
+             'API key for authenticating with the OpenHands server.', {'group': 'OpenHands server'}),
+            ('OPENHANDS_SKIP_TESTING', 'bool', 'Skip task tests (legacy)',
+             'Startup override for the dedicated test container and post-task '
+             'testing. For day-to-day testing, use Automation → Run tests.', {'group': 'Testing container'}),
             ('OPENHANDS_TESTING_CONTAINER_ENABLED', 'bool',
              'Testing container enabled',
              'Spin up a separate OpenHands container dedicated to '
-             'running tests (isolated from the implementation run).', {}),
+             'running tests (isolated from the implementation run).', {'group': 'Testing container'}),
             ('OPENHANDS_TESTING_BASE_URL', 'text', 'Testing base URL',
              'URL of the testing-only OpenHands container, if separate '
-             'from the implementation container.', {}),
+             'from the implementation container.', {'group': 'Testing container'}),
             ('OPENHANDS_TESTING_PORT', 'number', 'Testing port',
-             'Host port for the testing OpenHands container.', {}),
+             'Host port for the testing OpenHands container.', {'group': 'Testing container'}),
             ('OPENHANDS_CONTAINER_LOG_ALL_EVENTS', 'bool',
              'Log all container events',
              'Stream every OpenHands event (tool calls, observations) '
-             'to kato logs. Verbose — use for debugging only.', {}),
+             'to kato logs. Verbose — use for debugging only.', {'group': 'Containers and runtime'}),
             ('OPENHANDS_PORT', 'number', 'Container port',
-             'Host port exposed by the OpenHands Docker container.', {}),
+             'Host port exposed by the OpenHands Docker container.', {'group': 'Containers and runtime'}),
             ('OPENHANDS_PULL_POLICY', 'select', 'Pull policy',
              'When to pull the OpenHands Docker image: missing = only '
              'if not cached, always = on every start, never = never.',
-             {'options': ['missing', 'always', 'never']}),
+             {'group': 'Containers and runtime', 'options': ['missing', 'always', 'never']}),
             ('OPENHANDS_LOG_LEVEL', 'select', 'Log level',
              'Log verbosity inside the OpenHands container.',
-             {'options': LOG_LEVELS}),
+             {'group': 'Containers and runtime', 'options': LOG_LEVELS}),
             ('OH_SECRET_KEY', 'secret', 'OH secret key',
              'Stable random secret for OpenHands secret persistence.',
-             {}),
+             {'group': 'Containers and runtime'}),
             ('OPENHANDS_STATE_DIR', 'text', 'State dir',
              'Directory on the host where OpenHands persists agent '
-             'state between runs.', {}),
+             'state between runs.', {'group': 'Containers and runtime'}),
             ('OPENHANDS_WEB_URL', 'text', 'Web URL',
              'Public URL of the OpenHands UI, used when generating '
-             'links in PR comments.', {}),
+             'links in PR comments.', {'group': 'OpenHands server'}),
             ('OPENHANDS_RUNTIME', 'text', 'Runtime',
-             'OpenHands runtime backend, e.g. docker or e2b.', {}),
+             'OpenHands runtime backend, e.g. docker or e2b.', {'group': 'Containers and runtime'}),
             ('OPENHANDS_SSH_AUTH_SOCK_HOST_PATH', 'text',
              'SSH auth sock host path',
              'Host path of the SSH agent socket, bind-mounted into '
-             'the container so the agent can push to git.', {}),
-            ('OPENHANDS_LLM_MODEL', 'text', 'LLM model',
-             'Model identifier passed to OpenHands, e.g. '
-             'anthropic/claude-sonnet-4-5 or openrouter/openai/gpt-4o.', {}),
-            ('OPENHANDS_LLM_API_KEY', 'secret', 'LLM API key',
-             'API key for the LLM provider (Anthropic, OpenRouter, '
-             'Azure, etc.).', {}),
-            ('OPENHANDS_LLM_BASE_URL', 'text', 'LLM base URL',
-             'Override the default LLM API endpoint, e.g. for '
-             'OpenRouter (https://openrouter.ai/api/v1) or Azure.', {}),
-            ('OPENHANDS_MODEL_SMOKE_TEST_ENABLED', 'bool',
-             'LLM smoke test',
-             'Run a cheap test call at boot to verify LLM connectivity '
-             'before the first task. Costs one API call per restart.', {}),
+             'the container so the agent can push to git.', {'group': 'Containers and runtime'}),
             ('OPENHANDS_TESTING_LLM_MODEL', 'text', 'Testing LLM model',
              'Model used by the testing container. Defaults to the '
-             'primary LLM model if unset.', {}),
+             'primary LLM model if unset.', {'group': 'Testing container'}),
             ('OPENHANDS_TESTING_LLM_API_KEY', 'secret',
              'Testing LLM API key',
              'API key for the testing container LLM. Defaults to the '
-             'primary LLM API key if unset.', {}),
+             'primary LLM API key if unset.', {'group': 'Testing container'}),
             ('OPENHANDS_TESTING_LLM_BASE_URL', 'text',
              'Testing LLM base URL',
              'Base URL for the testing container LLM. Defaults to the '
-             'primary LLM base URL if unset.', {}),
-            ('OPENHANDS_LLM_API_VERSION', 'text', 'LLM API version',
-             'API version string required by some providers '
-             '(e.g. Azure OpenAI: 2024-02-01).', {}),
-            ('OPENHANDS_LLM_NUM_RETRIES', 'number', 'LLM num retries',
-             'How many times OpenHands retries a failed LLM call '
-             'before giving up.', {}),
-            ('OPENHANDS_LLM_TIMEOUT', 'number', 'LLM timeout',
-             'Per-request timeout in seconds for LLM API calls.', {}),
+             'primary LLM base URL if unset.', {'group': 'Testing container'}),
             ('OPENHANDS_POLL_INTERVAL_SECONDS', 'number',
              'Poll interval (s)',
              'How often kato polls the OpenHands server for task '
-             'status updates.', {}),
+             'status updates.', {'group': 'Polling and scanning'}),
             ('OPENHANDS_MAX_POLL_ATTEMPTS', 'number', 'Max poll attempts',
              'Maximum number of status polls before kato declares '
-             'the task timed out.', {}),
+             'the task timed out.', {'group': 'Polling and scanning'}),
             ('OPENHANDS_TASK_SCAN_INTERVAL_SECONDS', 'number',
              'Scan interval (s)',
              'How often the OpenHands task-scan loop checks for new '
-             'assigned tasks.', {}),
-            ('OPENHANDS_LLM_DISABLE_VISION', 'text', 'Disable vision',
-             'Set to true to disable image/screenshot inputs to the '
-             'LLM (for models that do not support vision).', {}),
-            ('OPENHANDS_LLM_DROP_PARAMS', 'text', 'Drop params',
-             'Comma-separated LLM parameters to strip from every '
-             'request (e.g. top_p for providers that reject it).', {}),
-            ('OPENHANDS_LLM_CACHING_PROMPT', 'text', 'Caching prompt',
-             'Set to true to enable Anthropic prompt-caching on the '
-             'system prompt, reducing cost on repeated tasks.', {}),
+             'assigned tasks.', {'group': 'Polling and scanning'}),
         ],
     },
     {
@@ -938,58 +906,61 @@ SETTINGS_SCHEMA: list[dict] = [
         'fields': [
             ('KATO_BEDROCK_ENABLED', 'bool', 'Enable Bedrock chat',
              'Add a Bedrock tab to task chats after restarting kato. Selecting '
-             'Bedrock as the agent backend in General also enables its chat.', {}),
+             'Bedrock as the agent backend in General also enables its chat.', {'group': 'Model and limits'}),
             ('KATO_BEDROCK_MODEL', 'text', 'Amazon Bedrock model',
-             'Foundation model ID or inference profile that supports Converse and tools.', {}),
+             'Foundation model ID or inference profile that supports Converse and tools.', {'group': 'Model and limits'}),
             ('KATO_BEDROCK_MAX_TURNS', 'number', 'Maximum model calls per turn',
-             f'Limits model rounds per turn. Defaults to {BEDROCK_MAX_TURNS}.', {}),
+             f'Limits model rounds per turn. Defaults to {BEDROCK_MAX_TURNS}.', {'group': 'Model and limits'}),
             ('KATO_BEDROCK_TIMEOUT_SECONDS', 'number', 'Per-task timeout (s)',
-             'Maximum time to wait for one-shot task work. Defaults to 1800 seconds.', {}),
+             'Maximum time to wait for one-shot task work. Defaults to 1800 seconds.', {'group': 'Model and limits'}),
             ('AWS_ACCESS_KEY_ID', 'text', 'Access key id',
-             'AWS IAM access key ID for authenticating with Bedrock.', {}),
+             'AWS IAM access key ID for authenticating with Bedrock.', {'group': 'AWS connection'}),
             ('AWS_SECRET_ACCESS_KEY', 'secret', 'Secret access key',
-             'AWS IAM secret access key paired with the access key ID.', {}),
+             'AWS IAM secret access key paired with the access key ID.', {'group': 'AWS connection'}),
             ('AWS_REGION_NAME', 'text', 'Region',
              'AWS region where your Bedrock models are available, '
-             'e.g. us-east-1.', {}),
+             'e.g. us-east-1.', {'group': 'AWS connection'}),
             ('AWS_SESSION_TOKEN', 'secret', 'Session token',
              'Temporary session token for short-lived IAM credentials '
-             '(STS AssumeRole). Leave blank for long-lived keys.', {}),
+             '(STS AssumeRole). Leave blank for long-lived keys.', {'group': 'AWS connection'}),
             ('AWS_BEARER_TOKEN_BEDROCK', 'secret', 'Bedrock bearer token',
              'Bearer token for direct Bedrock API authentication '
-             '(alternative to IAM key/secret).', {}),
+             '(alternative to IAM key/secret).', {'group': 'AWS connection'}),
         ],
     },
     {
         'id': 'openrouter',
         'label': 'OpenRouter',
-        'title': 'OpenRouter LLM gateway',
-        'description': 'Used when the LLM model starts with openrouter/. '
-                       'Routes requests through openrouter.ai so you can '
-                       'pick any hosted model (GPT-4o, Gemini, Mistral, '
-                       'etc.) with a single API key.',
+        'title': 'OpenHands model provider',
+        'description': 'Configure the primary model for OpenHands. '
+                       'Use a model starting with openrouter/ to route through OpenRouter.',
         'fields': [
-            ('OPENHANDS_LLM_BASE_URL', 'text', 'Base URL',
-             'OpenRouter API endpoint. '
-             'Default: https://openrouter.ai/api/v1 — set automatically '
-             'when the LLM model starts with openrouter/.',
-             {'placeholder': 'https://openrouter.ai/api/v1'}),
-            ('OPENHANDS_LLM_API_KEY', 'secret', 'API key',
-             'Your OpenRouter API key (sk-or-…). '
-             'Required to authenticate requests to openrouter.ai.',
-             {}),
             ('OPENHANDS_LLM_MODEL', 'text', 'Model',
-             'Model identifier with openrouter/ prefix, e.g. '
-             'openrouter/openai/gpt-4o or '
-             'openrouter/anthropic/claude-3.5-haiku. '
-             'Start typing to autocomplete from OpenRouter\'s live catalogue.',
-             {'placeholder': 'openrouter/openai/gpt-4o', 'datalist': 'openrouter'}),
+             'Model identifier accepted by OpenHands. Start typing openrouter/ '
+             'to search the OpenRouter catalogue, or enter a model for another provider.',
+             {'group': 'Model and connection', 'placeholder': 'openrouter/openai/gpt-4o', 'datalist': 'openrouter'}),
+            ('OPENHANDS_LLM_API_KEY', 'secret', 'Provider API key',
+             'API key for the selected model provider. Use your OpenRouter key '
+             'for models with the openrouter/ prefix.', {'group': 'Model and connection'}),
+            ('OPENHANDS_LLM_BASE_URL', 'text', 'Provider base URL',
+             'Endpoint override for the selected provider. Enter '
+             'https://openrouter.ai/api/v1 for OpenRouter.',
+             {'group': 'Model and connection', 'placeholder': 'https://openrouter.ai/api/v1'}),
+            ('OPENHANDS_MODEL_SMOKE_TEST_ENABLED', 'bool', 'Model smoke test',
+             'Make one API call at startup to verify model access.', {'group': 'Model and connection'}),
+            ('OPENHANDS_LLM_API_VERSION', 'text', 'API version',
+             'API version required by some providers, such as Azure OpenAI.', {'group': 'Request options'}),
             ('OPENHANDS_LLM_NUM_RETRIES', 'number', 'Retries',
              'Number of times to retry a failed LLM call before giving up.',
-             {}),
+             {'group': 'Request options'}),
             ('OPENHANDS_LLM_TIMEOUT', 'number', 'Timeout (s)',
-             'Per-request timeout in seconds for OpenRouter API calls.',
-             {}),
+             'Per-request timeout for model API calls.', {'group': 'Request options'}),
+            ('OPENHANDS_LLM_DISABLE_VISION', 'text', 'Disable vision',
+             'Set to true to disable image inputs for models without vision support.', {'group': 'Request options'}),
+            ('OPENHANDS_LLM_DROP_PARAMS', 'text', 'Drop parameters',
+             'Comma-separated model parameters to omit from requests.', {'group': 'Request options'}),
+            ('OPENHANDS_LLM_CACHING_PROMPT', 'text', 'Cache the system prompt',
+             'Set to true to enable Anthropic prompt caching.', {'group': 'Request options'}),
         ],
     },
 ]

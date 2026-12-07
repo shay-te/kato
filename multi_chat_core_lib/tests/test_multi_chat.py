@@ -1,0 +1,216 @@
+import copy
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
+from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, selection
+from multi_chat_core_lib.multi_chat_core_lib.service import ConsultationConflict, MultiChatService
+
+MODELS = [{'backend': 'a', 'model': 'a-1'}, {'backend': 'a', 'model': 'a-2'}, {'backend': 'b', 'model': ''}]
+BACKENDS = ['a', 'b']
+
+
+class MultiChatTests(unittest.TestCase):
+    def setUp(self):
+        self.disk = {}
+
+    def service(self, investigate):
+        def save(task, state):
+            self.disk[task] = copy.deepcopy(state)
+
+        return MultiChatService(
+            backends=BACKENDS, investigate=investigate,
+            load=lambda task: copy.deepcopy(self.disk.get(task)), save=save,
+        )
+
+    def completed(self, service, task='task'):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            state = service.state(task)
+            if not state['running']:
+                return state['turns'][-1]
+            time.sleep(0.005)
+        self.fail('consultation did not finish')
+
+    def test_validation(self):
+        self.assertEqual(selection(MODELS, 1, BACKENDS)['master'], 1)
+        for models, master in [
+            (None, 0), ([], 0), (MODELS, True), (MODELS, 3), (MODELS, -1),
+            ([None, {}], 0), ([{'backend': 'c'}, MODELS[0]], 0),
+            ([{'backend': 'a', 'model': None}, MODELS[0]], 0),
+            ([{'backend': 'a', 'model': '--flag'}, MODELS[0]], 0),
+            ([MODELS[0], MODELS[0]], 0),
+        ]:
+            with self.subTest(models=models, master=master), self.assertRaises(ConsultationError):
+                selection(models, master, BACKENDS)
+
+    def test_independent_parallel_replies_and_one_synthesis_then_follow_up(self):
+        writers = threading.Barrier(3)
+        calls = []
+
+        def investigate(task, model, prompt, cancel):
+            calls.append((model, prompt))
+            if 'Write one answer' in prompt:
+                return 'Combined plan.'
+            writers.wait(timeout=2)
+            if model == MODELS[2]:
+                raise RuntimeError('provider rate limit')
+            return f"Unique finding from {model['model']}"
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 1)
+        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            service.ask('task', 'First question')
+            first = self.completed(service)
+            self.assertEqual(first['answer'], 'Combined plan.')
+            self.assertEqual(first['master'], MODELS[1])
+            self.assertEqual(first['replies'][2]['error'], 'The provider reported a usage or rate limit.')
+            self.assertEqual(len(calls), 4)
+            master, synthesis = calls[-1]
+            self.assertEqual(master, MODELS[1])
+            self.assertIn('Unique finding from a-1', synthesis)
+            self.assertIn('Unique finding from a-2', synthesis)
+            resumed = self.service(investigate)
+            resumed.ask('task', 'Follow-up')
+            self.assertEqual(self.completed(resumed)['answer'], first['answer'])
+        for _, prompt in calls[4:]:
+            self.assertIn('First question', prompt)
+            self.assertIn('Combined plan.', prompt)
+            self.assertIn('Follow-up', prompt)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(service.answer('task', first['id']), 'Combined plan.')
+        self.assertEqual(service.state('other')['turns'], [])
+        with self.assertRaises(ConsultationError):
+            service.answer('other', first['id'])
+
+    def test_stop_prevents_synthesis_and_rejects_overlapping_turn(self):
+        entered = threading.Event()
+        calls = []
+
+        def investigate(task, model, prompt, cancel):
+            calls.append(prompt)
+            entered.set()
+            cancel.wait(2)
+            return 'An individual reply.'
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Question')
+        self.assertTrue(entered.wait(2))
+        with self.assertRaises(ConsultationConflict):
+            service.ask('task', 'Overlapping question')
+        with self.assertRaises(ConsultationConflict):
+            service.configure('task', MODELS, 1)
+        service.stop('task')
+        self.assertEqual(self.completed(service)['error'], 'Consultation stopped.')
+        self.assertFalse(any('Write one answer' in prompt for prompt in calls))
+        self.assertFalse(service.stop('task')['running'])
+
+    def test_empty_replies_and_interrupted_turn(self):
+        service = self.service(lambda *args: ' ')
+        with self.assertRaises(ConsultationError):
+            service.ask('task', 'Question')
+        service.configure('task', MODELS, 0)
+        for question in (' ', 'a' * 24001, None):
+            with self.assertRaises(ConsultationError):
+                service.ask('task', question)
+        service.ask('task', 'First')
+        self.assertEqual(self.completed(service)['error'], 'No model returned a reply.')
+        self.disk['task']['turns'][-1]['pending'] = True
+        old = self.service(lambda *args: 'Answer.')
+        self.assertEqual(old.state('task')['turns'][-1]['error'], 'The consultation was interrupted.')
+        old.ask('task', 'Again')
+        self.assertEqual(self.completed(old)['answer'], 'Answer.')
+
+    def test_synthesis_failure_preserves_individual_replies(self):
+        def answer(task, model, prompt, cancel):
+            return '' if 'Write one answer' in prompt else 'An independent reply.'
+
+        service = self.service(answer)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Question')
+        turn = self.completed(service)
+        self.assertFalse(turn['answer'])
+        self.assertEqual(len(turn['replies']), 3)
+        self.assertIn('empty reply', turn['error'])
+        with self.assertRaises(ConsultationError):
+            service.answer('task', turn['id'])
+
+    def test_unavailable_models_report_timeout_and_unexpected_failure(self):
+        def investigate(task, model, prompt, cancel):
+            if model == MODELS[0]:
+                raise TimeoutError('Provider timed out')
+            raise RuntimeError('Secret details')
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 0)
+        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            service.ask('task', 'Question')
+            turn = self.completed(service)
+        self.assertEqual(turn['replies'][0]['error'], 'The agent timed out.')
+        self.assertIn('See the server log', turn['replies'][1]['error'])
+        self.assertNotIn('Secret details', repr(turn))
+
+    def test_shutdown_cancels_active_work_and_skips_queued_agents(self):
+        all_started = threading.Barrier(5)
+        models = [{'backend': 'a', 'model': f'a-{index}'} for index in range(5)]
+
+        def investigate(task, model, prompt, cancel):
+            all_started.wait(timeout=2)
+            cancel.wait(2)
+            raise RuntimeError('Cancelled process')
+
+        service = self.service(investigate)
+        service.configure('task', models, 0)
+        service.ask('task', 'Question')
+        all_started.wait(timeout=2)
+        service.shutdown()
+        turn = self.completed(service)
+        self.assertEqual([reply['error'] for reply in turn['replies']], ['Stopped.'] * 5)
+        self.assertEqual(turn['error'], 'Consultation stopped.')
+
+    def test_resource_failures_clear_the_active_turn(self):
+        service = self.service(lambda *args: 'Answer.')
+        service.configure('task', MODELS, 0)
+        with patch.object(threading.Thread, 'start', side_effect=RuntimeError('Thread limit')):
+            with self.assertRaises(RuntimeError):
+                service.ask('task', 'Question')
+        self.assertEqual(service.state('task')['turns'][-1]['error'], 'The consultation was interrupted.')
+        with patch.object(ThreadPoolExecutor, 'submit', side_effect=RuntimeError('Thread limit')):
+            with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+                service.ask('task', 'Question')
+                self.assertEqual(self.completed(service)['error'], 'The consultation could not complete.')
+
+        def save(task, state):
+            if not state['turns'][-1]['pending']:
+                raise OSError('Disk full')
+            self.disk[task] = copy.deepcopy(state)
+
+        saving = MultiChatService(
+            backends=BACKENDS, investigate=lambda *args: 'Reply',
+            load=lambda task: copy.deepcopy(self.disk[task]), save=save,
+        )
+        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            saving.ask('task', 'Question')
+            self.assertEqual(self.completed(saving)['error'], 'The consultation was interrupted.')
+
+    def test_a_large_answer_keeps_recent_context_and_caps_history(self):
+        calls = []
+
+        def investigate(task, model, prompt, cancel):
+            calls.append(prompt)
+            return 'large answer ' + 'a' * 50_000 if len(calls) < 5 else 'Follow-up answer'
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Question')
+        self.completed(service)
+        service.ask('task', 'Question two')
+        self.completed(service)
+        self.assertIn('[Previous answer shortened.]', calls[4])
+        service.ask('task', 'Question three')
+        self.completed(service)
+        self.assertIn('Question two', calls[8])
+        self.assertNotIn('large answer', calls[8])

@@ -1131,8 +1131,14 @@ describe('TabList — filter the tasks by their ticket\'s status', () => {
     expect(document.querySelector('.tabs-filter-note').textContent).toContain('Done');
   });
 
-  test('no dropdown while no task\'s status is known', () => {
-    render(<TabList sessions={TASKS.map(({ ticket_state, ...rest }) => rest)} onSelect={() => {}} />);
-    expect(screen.queryByRole('combobox', { name: 'Show the tasks in one status' })).toBeNull();
+  test('the dropdown stays in place and re-enables when ticket statuses arrive', () => {
+    const onSelect = () => {};
+    const { rerender } = render(<TabList sessions={TASKS.map(({ ticket_state, ...rest }) => rest)} onSelect={onSelect} />);
+    expect(dropdown()).toBeDisabled();
+    expect(dropdown()).toHaveAttribute('title', expect.stringContaining('statuses are unavailable'));
+    rerender(<TabList sessions={TASKS} onSelect={onSelect} />);
+    expect(dropdown()).toBeEnabled();
+    fireEvent.change(dropdown(), { target: { value: 'In Progress' } });
+    expect(ids()).toEqual(['UNA-2']);
   });
 });

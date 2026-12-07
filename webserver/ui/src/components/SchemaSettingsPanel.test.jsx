@@ -3,7 +3,7 @@
 // model picker) instead of hardcoding slugs.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 
 const fetchOpenRouterModels = vi.fn();
 const fetchClaudeModels = vi.fn();
@@ -15,7 +15,9 @@ vi.mock('../api.js', () => ({
   fetchClaudeModels: (...args) => fetchClaudeModels(...args),
 }));
 
-import { SchemaField, resetDatalistCacheForTests, selectOptionLabel } from './SchemaSettingsPanel.jsx';
+import { SchemaField, resetDatalistCacheForTests } from './SchemaSettingsPanel.jsx';
+import SchemaFieldsBlock from './settings/SchemaFieldsBlock.jsx';
+import { schemaSelectOptions } from './settings/schemaSelectOptions.js';
 
 const OPENROUTER_FIELD = {
   key: 'OPENHANDS_LLM_MODEL',
@@ -24,6 +26,28 @@ const OPENROUTER_FIELD = {
   placeholder: 'openrouter/openai/gpt-4o',
   datalist: 'openrouter',
 };
+
+test('fields with the same title share one subsection and save together', () => {
+  const fields = [
+    { key: 'host', type: 'text', label: 'Host', group: 'Server' },
+    { key: 'port', type: 'number', label: 'Port', group: 'Container' },
+    { key: 'token', type: 'secret', label: 'API key', group: 'Server' },
+  ];
+  render(<SchemaFieldsBlock
+    fields={fields}
+    draft={{}}
+    setField={() => {}}
+    saveBarProps={{ primaryLabel: 'Save' }}
+  />);
+
+  const server = screen.getByRole('region', { name: 'Server' });
+  expect(within(server).getByRole('heading', { level: 4, name: 'Server' })).toBeInTheDocument();
+  expect(within(server).getByText('Host')).toBeInTheDocument();
+  expect(within(server).getByText('API key')).toBeInTheDocument();
+  const container = screen.getByRole('region', { name: 'Container' });
+  expect(within(container).getByText('Port')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+});
 
 describe('SchemaField — datalist autocomplete', () => {
   beforeEach(() => {
@@ -155,9 +179,56 @@ describe('SchemaField — select labels', () => {
   });
 
   test('without names, a value is its own label and empty reads "(default)"', () => {
-    expect(selectOptionLabel({ options: ['', 'low'] }, '')).toBe('(default)');
-    expect(selectOptionLabel({ options: ['', 'low'] }, 'low')).toBe('low');
-    expect(selectOptionLabel(null, 'x')).toBe('x');
+    const options = schemaSelectOptions({ key: 'unknown', options: ['', 'low', 'constructor'] });
+    expect(options.map((option) => option.label)).toEqual(['(default)', 'low', 'constructor']);
+  });
+
+  test('the Agent backend shows the three provider logos and saves the raw backend ID', () => {
+    const field = {
+      key: 'KATO_AGENT_BACKEND', type: 'select', label: 'Agent backend',
+      options: ['openhands', 'claude', 'bedrock'],
+    };
+    const onChange = vi.fn();
+    render(<SchemaField field={field} value="claude" onChange={onChange} />);
+    const picker = screen.getByRole('button', { name: field.label });
+    expect(picker.querySelector('img')).toHaveAttribute('data-icon', 'claude');
+    fireEvent.click(picker);
+    for (const [label, icon] of [['OpenHands', 'openhands'], ['Claude', 'claude'], ['Amazon Bedrock', 'bedrock']]) {
+      const item = screen.getByRole('menuitemradio', { name: label });
+      expect(item.querySelector('img')).toHaveAttribute('data-icon', icon);
+    }
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Amazon Bedrock' }));
+    expect(onChange).toHaveBeenCalledWith('bedrock');
+  });
+
+  test.each(['KATO_LOG_LEVEL', 'KATO_WORKFLOW_LOG_LEVEL', 'OPENHANDS_LOG_LEVEL'])('%s shows severity icons in the picker and its menu', (key) => {
+    const field = { key, type: 'select', label: 'Log level', options: ['debug', 'info', 'warning', 'error', 'critical'] };
+    const onChange = vi.fn();
+    render(<SchemaField field={field} value="info" onChange={onChange} />);
+    const picker = screen.getByRole('button', { name: field.label });
+    expect(picker).toHaveAttribute('data-tone', 'info');
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    const info = screen.getByRole('menuitemradio', { name: 'Info' });
+    const warning = screen.getByRole('menuitemradio', { name: 'Warning' });
+    expect(info).toHaveFocus();
+    expect(warning).toHaveAttribute('data-tone', 'warning');
+    expect(warning.querySelector('[data-icon="warning"]')).toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio', { name: 'Critical' })).toHaveAttribute('data-tone', 'error');
+    fireEvent.keyDown(info, { key: 'ArrowDown' });
+    expect(warning).toHaveFocus();
+    fireEvent.click(warning);
+    expect(picker).toHaveFocus();
+    expect(onChange).toHaveBeenCalledWith('warning');
+  });
+
+  test('additional icons preserve the schema order and allowed values', () => {
+    const effort = schemaSelectOptions({ key: 'KATO_CODEX_EFFORT', options: ['', 'high'] });
+    expect(effort).toEqual([
+      { value: '', label: 'Model default', icon: 'gear', tone: undefined },
+      { value: 'high', label: 'High', icon: 'arrow-up', tone: 'emphasis' },
+    ]);
+    expect(schemaSelectOptions({ key: 'OPENHANDS_PULL_POLICY', options: ['never'] })[0].icon).toBe('stop');
+    expect(schemaSelectOptions({ key: 'KATO_RELEASE_NOTES_DESTINATION', options: ['file'] })[0].icon).toBe('file');
   });
 
   test('the default chat field shows the brand icon for the selected agent', () => {
@@ -171,7 +242,13 @@ describe('SchemaField — select labels', () => {
     };
     const { container, rerender } = render(<SchemaField field={field} value="codex" onChange={() => {}} />);
     expect(container.querySelector('img[data-icon="gpt"]')).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelector('select')).toHaveValue('codex');
+    const picker = screen.getByRole('button', { name: 'Default chat for new tasks' });
+    expect(picker).toHaveTextContent('GPT (Codex)');
+    fireEvent.click(picker);
+    expect(screen.getByRole('menuitemradio', { name: 'GPT (Codex)' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'Amazon Bedrock' }).querySelector('img')).toHaveAttribute('data-icon', 'bedrock');
+    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'GPT (Codex)' }), { key: 'Escape' });
+    expect(picker).toHaveFocus();
 
     for (const agent of ['claude', 'grok', 'opencode', 'bedrock']) {
       rerender(<SchemaField field={field} value={agent} onChange={() => {}} />);

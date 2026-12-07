@@ -216,6 +216,8 @@ class StartupCheckReportsIntoTheOneStatusTests(unittest.TestCase):
             ('agent:claude', 'Claude Code', 'settings'),
             ('repositories', 'your repositories', 'repositories'),
         ])
+        self.assertEqual(health.problems()[1]['error'],
+                         'Connection check for configured repositories.\n\nno such folder')
 
     def test_the_agent_service_check_feeds_its_connection_health(self) -> None:
         from kato_core_lib.data_layers.service.agent_service import AgentService

@@ -44,6 +44,7 @@ DISCOVERY_SKIP_DIRS = {
 #: package's bundled checkout inside a virtualenv, which the skips above now
 #: exclude for its own reasons.
 MAX_DEPTH_INSIDE_REPOSITORY = 3
+_COMMON_DIR_FILE = 'commondir'
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,7 @@ class DiscoveredRepository(object):
     provider: str
     owner: str
     repo_slug: str
+    linked_worktree: bool = False
 
 
 def _walk_paths_of(root_path: Path, skipped_paths) -> set[str]:
@@ -145,12 +147,14 @@ def discover_git_repositories(
 def build_discovered_repository(repository_path: Path) -> DiscoveredRepository:
     remote_url = read_git_remote_url(repository_path)
     provider, owner, repo_slug = parse_git_remote_url(remote_url)
+    git_dir = _git_directory_from_pointer(repository_path)
     return DiscoveredRepository(
         local_path=str(repository_path),
         remote_url=remote_url,
         provider=provider,
         owner=owner,
         repo_slug=repo_slug,
+        linked_worktree=git_dir is not None and (git_dir / _COMMON_DIR_FILE).is_file(),
     )
 
 
@@ -177,6 +181,18 @@ def git_config_path(repository_path: Path) -> Path | None:
     git_entry = repository_path / '.git'
     if git_entry.is_dir():
         return git_entry / 'config'
+    git_dir = _git_directory_from_pointer(repository_path)
+    if git_dir is None:
+        return None
+    common_dir_file = git_dir / _COMMON_DIR_FILE
+    if common_dir_file.is_file():
+        common_dir = common_dir_file.read_text(encoding='utf-8').strip()
+        return (git_dir / common_dir).resolve() / 'config'
+    return git_dir / 'config'
+
+
+def _git_directory_from_pointer(repository_path: Path) -> Path | None:
+    git_entry = repository_path / '.git'
     if not git_entry.is_file():
         return None
 
@@ -191,7 +207,7 @@ def git_config_path(repository_path: Path) -> Path | None:
     git_dir_path = Path(git_dir)
     if not git_dir_path.is_absolute():
         git_dir_path = (repository_path / git_dir_path).resolve()
-    return git_dir_path / 'config'
+    return git_dir_path
 
 
 def _split_remote(remote_url: str) -> tuple[str, str]:

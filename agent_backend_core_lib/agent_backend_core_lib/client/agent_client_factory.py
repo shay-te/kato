@@ -105,6 +105,7 @@ class AgentClientFactory(object):
         testing: bool = False,
         docker_mode_on: bool = False,
         read_only_tools_on: bool = False,
+        permission_bypass_allowed: bool = True,
         workspace_refusal_guidance: str = '',
         self_reply_prefixes: tuple = (),
     ) -> None:
@@ -112,6 +113,7 @@ class AgentClientFactory(object):
         self._testing = testing
         self._docker_mode_on = docker_mode_on
         self._read_only_tools_on = read_only_tools_on
+        self._permission_bypass_allowed = permission_bypass_allowed
         # Product-specific refusal guidance the host application wants
         # appended to the generic workspace scope block. Passed only to
         # the Claude client; '' for any consumer that doesn't set it, so
@@ -151,7 +153,7 @@ class AgentClientFactory(object):
             effort=str(getattr(cli_cfg, 'effort', '') or ''),
             allowed_tools=str(getattr(cli_cfg, 'allowed_tools', '') or ''),
             disallowed_tools=str(getattr(cli_cfg, 'disallowed_tools', '') or ''),
-            bypass_permissions=bool(getattr(cli_cfg, 'bypass_permissions', False)),
+            bypass_permissions=self._permission_bypass_allowed and bool(getattr(cli_cfg, 'bypass_permissions', False)),
             docker_mode_on=self._docker_mode_on,
             read_only_tools_on=self._read_only_tools_on,
             timeout_seconds=int(getattr(cli_cfg, 'timeout_seconds', 1800) or 1800),

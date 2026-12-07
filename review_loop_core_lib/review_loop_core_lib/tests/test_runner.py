@@ -12,6 +12,7 @@ import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from review_loop_core_lib.review_loop_core_lib.data.state import (
     ReviewLoopPhase,
@@ -73,6 +74,27 @@ class StopTests(_Runs):
         self.assertEqual(state.rounds[-1].outcome, 'stopped')
         self.assertEqual(chat.delivered, [])
         self.assertFalse(service.stop('T-1'))  # nothing running any more
+
+    def test_stop_cancels_the_formatting_retry_before_sending_findings(self) -> None:
+        entered = threading.Event()
+        report = 'Important — api/app.py:3 returns a stale value.'
+
+        def reviewer_reply(prompt, *, task_id, cancel_event, model):
+            if 'Convert the findings' not in prompt:
+                return report
+            entered.set()
+            cancel_event.wait(5)
+            raise RuntimeError('the review process was killed')
+
+        chat = FakeChat()
+        service = self.service(chat, SimpleNamespace(review=reviewer_reply))
+        self.start(service)
+        self.assertTrue(entered.wait(5))
+        self.assertTrue(service.stop('T-1'))
+        state = self.finished(service)
+        self.assertEqual(state.status, ReviewLoopStatus.STOPPED)
+        self.assertEqual(chat.delivered, [])
+        self.assertEqual(service.artifact('T-1', state.loop_id, 1, 'review'), report)
 
     def test_stop_while_the_chat_is_fixing(self) -> None:
         chat = FakeChat()
@@ -398,11 +420,39 @@ class TheReviewGoesWrongTests(_Runs):
         self.assertEqual(reviewer.prompts, [])
 
     def test_a_reply_without_a_verdict_fails_instead_of_guessing(self) -> None:
-        service = self.service(FakeChat(), FakeReviewer('Looks fine to me!'))
+        chat = FakeChat()
+        reviewer = FakeReviewer('Please see my review above.', reply())
+        service = self.service(chat, reviewer)
         self.start(service)
         state = self.finished(service)
         self.assertEqual(state.status, ReviewLoopStatus.FAILED)
         self.assertIn('no usable verdict', state.reason)
+        self.assertEqual(len(reviewer.prompts), 2)
+        self.assertEqual(chat.delivered, [])
+
+    def test_one_format_retry_keeps_plain_text_findings_in_the_same_round(self) -> None:
+        report = 'Important — api/app.py:3 returns a stale value.'
+        reviewer = FakeReviewer(report, reply(finding('MAJOR', title='Returns a stale value')), reply())
+        chat = FakeChat()
+        service = self.service(chat, reviewer)
+        self.start(service)
+        state = self.finished(service)
+
+        self.assertEqual(state.status, ReviewLoopStatus.CLEAN)
+        self.assertEqual(len(state.rounds), 2)
+        self.assertEqual(state.rounds[0].findings[0].title, 'Returns a stale value')
+        self.assertIn(report, reviewer.prompts[1])
+        self.assertNotIn('diff --git', reviewer.prompts[1])
+        self.assertEqual(service.artifact('T-1', state.loop_id, 1, 'review'), report)
+        self.assertIn('Returns a stale value', chat.delivered[0][0])
+
+    def test_an_empty_reply_fails_without_a_format_retry(self) -> None:
+        reviewer = FakeReviewer('   ', reply())
+        service = self.service(FakeChat(), reviewer)
+        self.start(service)
+        state = self.finished(service)
+        self.assertEqual(state.status, ReviewLoopStatus.FAILED)
+        self.assertEqual(len(reviewer.prompts), 1)
 
     def test_a_failing_review_run_fails_the_loop(self) -> None:
         service = self.service(FakeChat(), FakeReviewer())

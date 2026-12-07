@@ -20,6 +20,7 @@ to a workspace manager nobody else uses.
 from __future__ import annotations
 
 import threading
+from weakref import WeakValueDictionary
 
 from agent_core_lib.agent_core_lib.helpers.project_conventions_utils import (
     repository_conventions_text,
@@ -48,6 +49,7 @@ from types import SimpleNamespace
 from dataclasses import dataclass
 from kato_core_lib.data_layers.service.repository_service import (
     NOTHING_TO_PUSH,
+    PUSH_WRONG_BRANCH,
     RepositoryHasNoChangesError,
 )
 
@@ -222,6 +224,8 @@ class TaskPublishService(object):
         # so both objects must see the same dict and the same lock.
         self._pending_publish = pending_publish if pending_publish is not None else {}
         self._pending_publish_lock = pending_publish_lock or threading.RLock()
+        self._push_locks = WeakValueDictionary()
+        self._push_locks_guard = threading.Lock()
         self._update_workspace_status_after_publish = update_workspace_status_after_publish
         # Folding the ticket's ``kato:repo:`` tags into the workspace metadata
         # belongs to the repositories subsystem; publishing only needs it run
@@ -768,6 +772,13 @@ class TaskPublishService(object):
                 flag='pushed',
                 task_id=task_id,
             )
+        # Push, Update source and Done can all reach the same workspace.
+        with self._push_locks_guard:
+            task_lock = self._push_locks.setdefault(normalized.casefold(), threading.Lock())
+        with task_lock:
+            return self._push_workspace(normalized, repository_ids)
+
+    def _push_workspace(self, normalized: str, repository_ids) -> dict[str, object]:
         # A repo tagged onto the task after the workspace was built is
         # only in the ticket's tags, not yet in the metadata this reads —
         # so fold the tags in FIRST or the newcomer is silently skipped.
@@ -805,7 +816,7 @@ class TaskPublishService(object):
                     normalized, repository.id,
                 )
                 skip_reason = 'push pre-check failed — see the kato log'
-            if skip_reason:
+            if skip_reason and skip_reason.startswith(PUSH_WRONG_BRANCH):
                 # A clone that was never branch-prepped is RECOVERABLE, not a
                 # dead end: the work is sitting in its working tree and the
                 # only thing between it and a pull request is a checkout.

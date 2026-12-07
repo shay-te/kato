@@ -377,6 +377,11 @@ function phaseElapsed(loop, nowSeconds) {
   return since ? formatElapsed(nowSeconds - since) : '';
 }
 
+export function reviewLoopElapsed(loop, nowSeconds) {
+  const finished = isReviewLoopRunning(loop) ? nowSeconds : loop?.finished_at;
+  return span(Number(loop?.started_at), Number(finished));
+}
+
 // The header chip: "2/5 · fixing · 4m 12s" while running; the outcome after.
 // null when the task has never had a loop.
 export function reviewLoopChip(loop, nowSeconds) {
@@ -443,16 +448,12 @@ export function reviewLoopCard(loop, nowSeconds, { modelName = '' } = {}) {
       tone: blockingCount(loop.counts) ? 'warn' : '',
     });
   }
-  const started = Number(loop.started_at || 0);
   const finished = Number(loop.finished_at || 0);
-  if (chip.running && started) {
-    rows.push({ label: 'Running for', value: formatElapsed(nowSeconds - started) });
-  }
   if (!chip.running && finished) {
     rows.push({ label: 'Ended', value: formatRelativeTime(nowSeconds - finished) });
-    const took = span(started, finished);
-    if (took) { rows.push({ label: 'Took', value: took }); }
   }
+  const elapsed = reviewLoopElapsed(loop, nowSeconds);
+  if (elapsed) { rows.push({ label: chip.running ? 'Running for' : 'Took', value: elapsed }); }
   if (modelName) { rows.push({ label: 'Reviewed by', value: modelName }); }
   const checks = STAGE_SHORT.filter(([key]) => loop[key]).map(([, words]) => words);
   if (checks.length) { rows.push({ label: 'Checks', value: checks.join(' · ') }); }

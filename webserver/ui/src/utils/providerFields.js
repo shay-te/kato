@@ -9,12 +9,17 @@ export function isSecretKey(key) {
 
 // Build the editable draft for one provider: ``{ fieldKey: currentValue }``.
 export function buildDraftFor(providers, name) {
-  const fields = (providers?.[name]?.fields) || {};
+  const provider = providers?.[name];
   const out = {};
-  for (const key of Object.keys(fields)) {
-    out[key] = fields[key]?.value || '';
+  for (const key of editableProviderFieldKeys(provider)) {
+    out[key] = provider.fields[key]?.value || '';
   }
   return out;
+}
+
+export function editableProviderFieldKeys(provider) {
+  const shared = provider?.shared_git_fields || [];
+  return Object.keys(provider?.fields || {}).filter((key) => !shared.includes(key));
 }
 
 // The hosts the operator set up first (``set_up``, from the server), the
@@ -42,6 +47,12 @@ const WORKFLOW_FIELD = /_(PROGRESS|REVIEW|DONE)_STATE(_FIELD)?$/;
 
 export function isWorkflowField(key) {
   return WORKFLOW_FIELD.test(String(key || ''));
+}
+
+const PROVIDER_SCOPE_FIELD = /_(ASSIGNEE|ISSUE_STATES|OWNER|PROJECT|REPO|REPO_SLUG|WORKSPACE)$/;
+
+export function isProviderScopeField(key) {
+  return PROVIDER_SCOPE_FIELD.test(key);
 }
 
 // The server's ``order`` (most needed first) — JSON sorts an object's keys,

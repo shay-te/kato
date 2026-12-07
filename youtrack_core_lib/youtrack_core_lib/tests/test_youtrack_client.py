@@ -1816,6 +1816,22 @@ class YouTrackGetIssuesStatusTests(unittest.TestCase):
 
         self.assertEqual(statuses['PROJ-2'].state, 'Review')
 
+    def test_workspace_labels_do_not_invalidate_a_batch_of_ticket_ids(self) -> None:
+        listing = mock_response(json_data=[self._issue('PROJ_2-8', state='In Review')])
+        with patch.object(self.client, '_get', return_value=listing) as get:
+            states = self.client.get_issues_status(['skills', 'PROJ_2-8', 'old repo'], 'State')
+        self.assertEqual(get.call_args.kwargs['params']['query'], 'issue id: PROJ_2-8')
+        self.assertEqual(states, {
+            'skills': IssueStatus('skills', exists=False),
+            'PROJ_2-8': IssueStatus('PROJ_2-8', state='In Review'),
+            'old repo': IssueStatus('old repo', exists=False),
+        })
+        with patch.object(self.client, '_get') as get:
+            self.assertEqual(self.client.get_issues_status(['skills'], 'State'), {
+                'skills': IssueStatus('skills', exists=False),
+            })
+        get.assert_not_called()
+
     def test_ids_are_matched_ignoring_case_and_asked_for_once(self) -> None:
         listing = mock_response(json_data=[self._issue('PROJ-2', state='Open')])
 

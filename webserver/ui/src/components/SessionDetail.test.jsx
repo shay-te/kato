@@ -86,6 +86,8 @@ vi.mock('../stores/toastStore.js', () => ({
   toastResult: vi.fn(),
 }));
 vi.mock('../api.js', () => ({
+  consultationRequest: vi.fn().mockResolvedValue({ ok: true, body: {} }),
+  fetchClaudeModels: vi.fn().mockResolvedValue([{ id: 'claude-version-a', label: 'Claude version A' }]),
   // The header's Hand over asks once per task; hidden here.
   fetchHandoverAvailability: vi.fn().mockResolvedValue({ available: false, reason: '' }),
   // Each agent tab shows its own status, polled from here.
@@ -142,6 +144,7 @@ import { SESSION_LIFECYCLE, useSessionStream } from '../hooks/useSessionStream.j
 import {
   postChatMessage, postSession, fetchSessionRemoteControl, setSessionRemoteControl,
   fetchSessionAgentMode, setSessionAgentMode, startChatFromHandoff,
+  consultationRequest, fetchClaudeModels,
 } from '../api.js';
 import { ENTRY_SOURCE } from '../constants/entrySource.js';
 import { CLAUDE_EVENT, CLAUDE_SYSTEM_SUBTYPE } from '../constants/claudeEvent.js';
@@ -379,6 +382,63 @@ describe('SessionDetail — working indicator placement', () => {
       ...overrides,
     };
   }
+
+  test('the plus button configures a consultant thread and saves its answer without sending a regular chat turn', async () => {
+    useSessionStream.mockReturnValue(_stream({ turnInFlight: false }));
+    const state = { participants: [], master: null, running: false, turns: [] };
+    const body = { consultation: state, backends: ['claude', 'codex'], workspace_ready: true };
+    const onOpenPlan = vi.fn();
+    consultationRequest.mockImplementation(async (task, options) => {
+      if (options?.method === 'PUT') { Object.assign(state, options.body); }
+      if (options?.method === 'POST' && !options.plan) {
+        state.turns.push({
+          id: 'turn-one', question: options.body.question, answer: 'The combined plan',
+          master: state.participants[state.master], pending: false, error: '',
+          replies: [{ backend: 'claude', model: 'claude-version-a', text: 'First opinion', error: '' }],
+        });
+      }
+      return { ok: true, body: { ...body, consultation: { ...state } } };
+    });
+    try {
+      render(<SessionDetail session={{ task_id: 'CONSULT-1', agent_backend: 'claude' }} onOpenPlan={onOpenPlan} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Set up Multi Chat Consultant' }));
+      expect(screen.getByRole('dialog', { name: 'Multi Chat Consultant' })).toBeInTheDocument();
+      const save = screen.getByRole('button', { name: 'Save and open chat' });
+      expect(save).toBeDisabled();
+
+      for (const [row, model] of [[1, 'claude-version-a'], [2, 'claude-version-b']]) {
+        fireEvent.click(screen.getByRole('button', { name: `Agent ${row}` }));
+        fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+        fireEvent.change(screen.getByRole('combobox', { name: `Model version ${row}` }), { target: { value: model } });
+      }
+      expect(fetchClaudeModels).toHaveBeenCalledTimes(1);
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByRole('radio', { name: 'Use model 2 as master' }));
+      fireEvent.click(save);
+      const tab = await screen.findByRole('tab', { name: 'Consultant' });
+      expect(tab).toHaveAttribute('aria-selected', 'true');
+      expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
+        method: 'PUT', body: { participants: [
+          { backend: 'claude', model: 'claude-version-a' }, { backend: 'claude', model: 'claude-version-b' },
+        ], master: 1 },
+      });
+      const regularPosts = postChatMessage.mock.calls.length;
+      fireEvent.change(screen.getByRole('textbox', { name: 'Question for consultants' }), { target: { value: 'Plan this change' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Ask models' }));
+      expect(await screen.findByText('The combined plan')).toBeInTheDocument();
+      expect(screen.getByText('Individual replies (1)')).toBeInTheDocument();
+      expect(postChatMessage).toHaveBeenCalledTimes(regularPosts);
+      fireEvent.click(screen.getByRole('button', { name: 'Save as plan' }));
+      await waitFor(() => expect(onOpenPlan).toHaveBeenCalledWith('CONSULT-1'));
+      expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
+        method: 'POST', plan: true, body: { turn_id: 'turn-one', replace: false },
+      });
+      fireEvent.click(screen.getByRole('tab', { name: 'Claude' }));
+      expect(screen.queryByRole('region', { name: 'Consultation chat' })).not.toBeInTheDocument();
+    } finally {
+      consultationRequest.mockReset().mockResolvedValue({ ok: true, body: {} });
+    }
+  });
 
   test('indicator is the trailing entry INSIDE the scrollable log', async () => {
     // The reported bug: the indicator floated as an overlay and the

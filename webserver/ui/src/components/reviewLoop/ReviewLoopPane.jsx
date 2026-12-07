@@ -12,6 +12,7 @@ import ReviewLoopStagesPicker from './ReviewLoopStagesPicker.jsx';
 import ReviewLoopTracker from './ReviewLoopTracker.jsx';
 import {
   REVIEW_LOOP_EMPTY_TEXT,
+  reviewLoopElapsed,
   reviewLoopEndNotice,
   reviewLoopOutcome,
   reviewLoopResumeTooltip,
@@ -37,6 +38,10 @@ export default function ReviewLoopPane({ session, onClose }) {
   const outcome = reviewLoopOutcome(summary);
   const status = paneStatus(summary, outcome, now);
   const endNotice = reviewLoopEndNotice(summary);
+  const elapsed = reviewLoopElapsed(summary, now);
+  const totalTime = elapsed && (
+    <p className="review-loop-total">Total elapsed <strong>{elapsed}</strong></p>
+  );
   // Resume continues THIS loop on its own settings; the pickers beside it are
   // for Run again, which starts a new one from round 1.
   const resumeTooltip = reviewLoopResumeTooltip(summary);
@@ -116,7 +121,10 @@ export default function ReviewLoopPane({ session, onClose }) {
         </button>
       </header>
       {stagesBar}
-      <div className="review-loop-pane-body">{body}</div>
+      <div className="review-loop-pane-body">
+        {totalTime}
+        {body}
+      </div>
     </section>
   );
 }

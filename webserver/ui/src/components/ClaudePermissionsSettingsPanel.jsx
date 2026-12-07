@@ -117,7 +117,7 @@ export default function ClaudePermissionsSettingsPanel({ open = true }) {
               {noMatches ? (
                 <p className="settings-drawer-message">No permissions match the filter.</p>
               ) : (
-                <table className="settings-drawer-approvals-table">
+                <table className="settings-drawer-approvals-table settings-permissions-table">
                   <thead>
                     <tr>
                       <th>Tool / command</th>
@@ -129,12 +129,14 @@ export default function ClaudePermissionsSettingsPanel({ open = true }) {
                     {visible.map((row) => (
                       <tr key={row.key}>
                         <td>
-                          <div className="settings-drawer-approval-id">{row.tool}</div>
-                          {row.command && (
-                            <code className="settings-perm-command" title={row.command}>
-                              {row.command}
-                            </code>
-                          )}
+                          <div className="settings-permission-target">
+                            <span className="settings-permission-tool">{row.tool}</span>
+                            {row.command && (
+                              <code className="settings-perm-command" title={row.command}>
+                                {row.command}
+                              </code>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <select

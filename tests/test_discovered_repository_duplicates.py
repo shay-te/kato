@@ -121,6 +121,23 @@ class DiscoveredDuplicatesTests(unittest.TestCase):
                 self.service().get_repository('api').local_path, str(self.root / 'a' / 'api'),
             )
 
+    def test_linked_worktree_resolves_by_folder_without_claiming_the_main_repo_name(self) -> None:
+        main = self.root / 'transactions'
+        worktree = self.root / 'transactions-topic'
+        worktree_metadata = main / '.git' / 'worktrees' / worktree.name
+        worktree_metadata.mkdir(parents=True)
+        (worktree_metadata / 'commondir').write_text('../..\n', encoding='utf-8')
+        worktree.mkdir()
+        (worktree / '.git').write_text(f'gitdir: {worktree_metadata}\n', encoding='utf-8')
+        service = self.service()
+
+        linked = service.get_repository(worktree.name)
+        self.assertEqual((linked.provider, linked.repo_slug), ('github', 'transactions'))
+        for name in (main.name, worktree.name):
+            with self.subTest(name=name):
+                task = SimpleNamespace(id='T-1', summary=f'Update {name}', description='')
+                self.assertEqual([repo.id for repo in service.resolve_task_repositories(task)], [name])
+
     def test_the_order_of_the_list_is_unchanged(self) -> None:
         make_repository(self.root / 'backup' / 'neo-dealer-webapp')
         make_repository(self.root / 'backup' / 'aaa')

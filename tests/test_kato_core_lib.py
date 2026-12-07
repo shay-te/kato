@@ -4,6 +4,7 @@ from unittest.mock import ANY, Mock, patch
 
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
 from kato_core_lib.data_layers.service.release_notes_done_watcher import ReleaseNotesDoneWatcher
+from kato_core_lib.data_layers.service.task_consultation import TaskConsultation
 
 from kato_core_lib.kato_core_lib import KatoCoreLib
 from kato_core_lib.data_layers.data.fields import (
@@ -312,10 +313,12 @@ class KatoCoreLibTests(unittest.TestCase):
             review_workspace_ttl_seconds=ANY,
             lessons_service=ANY,
             release_notes_watcher=ANY,
+            task_consultation=ANY,
         )
         self.assertIsInstance(
             mock_service_cls.call_args.kwargs['release_notes_watcher'], ReleaseNotesDoneWatcher,
         )
+        self.assertIsInstance(mock_service_cls.call_args.kwargs['task_consultation'], TaskConsultation)
         mock_service_cls.return_value.validate_connections.assert_called_once_with()
         self.assertIs(app.service, mock_service_cls.return_value)
 

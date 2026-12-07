@@ -55,7 +55,7 @@ class BedrockFlowTests(unittest.TestCase):
             save_conversation(session_id, {'messages': messages}, sessions_root=root)
             self.assertEqual(read_conversation(session_id, sessions_root=root)['messages'], messages)
             events = load_history_events(session_id, sessions_root=root)
-            self.assertEqual([event['raw']['type'] for event in events], ['user', 'item.completed'])
+            self.assertEqual([event['type'] for event in events], ['user', 'item.completed'])
 
     def test_read_only_and_outside_paths_are_denied(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:

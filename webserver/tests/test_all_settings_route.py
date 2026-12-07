@@ -59,6 +59,34 @@ class _Base(unittest.TestCase):
 
 class AllSettingsGetTests(_Base):
 
+    def test_each_setting_has_one_location_in_the_drawer(self) -> None:
+        with patch.dict(os.environ, self._env({'OPENHANDS_LLM_MODEL': 'openrouter/example/model'})):
+            response = self._client().get('/api/all-settings')
+        self.assertEqual(response.status_code, 200)
+        fields = [
+            (section['id'], field)
+            for section in response.get_json()['sections']
+            for field in section['fields']
+        ]
+        keys = [field['key'] for _, field in fields]
+        self.assertCountEqual(keys, set(keys), 'A setting should appear in only one section')
+        [(section_id, model)] = [
+            (section_id, field) for section_id, field in fields
+            if field['key'] == 'OPENHANDS_LLM_MODEL'
+        ]
+        self.assertEqual(section_id, 'openrouter')
+        self.assertEqual(model['value'], 'openrouter/example/model')
+        self.assertEqual(model['datalist'], 'openrouter')
+        self.assertEqual(model['group'], 'Model and connection')
+        groups = {field['key']: field.get('group') for _, field in fields}
+        self.assertEqual(groups['OPENHANDS_LLM_TIMEOUT'], 'Request options')
+        self.assertEqual(groups['OPENHANDS_TESTING_PORT'], 'Testing container')
+        self.assertEqual(groups['AWS_ACCESS_KEY_ID'], 'AWS connection')
+        self.assertEqual(groups['EMAIL_CORE_LIB_SEND_IN_BLUE_API_KEY'], 'Email delivery (Brevo)')
+        self.assertEqual(groups['KATO_FAILURE_EMAIL_TEMPLATE_ID'], 'Failure emails')
+        self.assertEqual(groups['KATO_COMPLETION_EMAIL_TEMPLATE_ID'], 'Completion emails')
+        self.assertEqual(groups['SLACK_WEBHOOK_URL_ERRORS_EMAIL'], 'Slack notifications')
+
     def test_returns_sections_with_fields(self) -> None:
         with patch.dict(os.environ, self._env()):
             resp = self._client().get('/api/all-settings')

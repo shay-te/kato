@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from git_core_lib.git_core_lib.helpers.repository_discovery_utils import (
     AZURE_DEVOPS_SERVICES_BASE_URL,
-    DiscoveredRepository,
     branch_pull_requests_url_for_remote,
     azure_devops_remote,
     build_discovered_repository,
@@ -118,6 +118,29 @@ class DiscoverGitRepositoriesTests(unittest.TestCase):
 
 
 class BuildDiscoveredRepositoryTests(unittest.TestCase):
+    def test_discovers_a_linked_worktree_using_the_shared_remote(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            main = root / 'api'
+            worktree = root / 'api-topic'
+            remote = 'https://github.com/org/api.git'
+            subprocess.run(['git', 'init', '-q', str(main)], check=True)
+            subprocess.run(['git', '-C', str(main), 'remote', 'add', 'origin', remote], check=True)
+            subprocess.run([
+                'git', '-C', str(main), '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Initial', '--allow-empty',
+            ], check=True)
+            subprocess.run([
+                'git', '-C', str(main), 'worktree', 'add', '-q', '--detach', str(worktree),
+            ], check=True)
+
+            repositories = {Path(repo.local_path): repo for repo in discover_git_repositories(str(root))}
+            self.assertEqual(repositories[worktree].remote_url, remote)
+            self.assertEqual(repositories[worktree].provider, 'github')
+            self.assertEqual(repositories[worktree].repo_slug, 'api')
+            self.assertTrue(repositories[worktree].linked_worktree)
+            self.assertFalse(repositories[main].linked_worktree)
+
     def test_builds_from_path_with_remote(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / 'r'

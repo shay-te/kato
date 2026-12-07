@@ -92,6 +92,7 @@ from review_loop_core_lib.review_loop_core_lib.response import (
 )
 from review_loop_core_lib.review_loop_core_lib.reviewer_prompt import (
     build_reviewer_prompt,
+    build_verdict_repair_prompt,
 )
 from review_loop_core_lib.review_loop_core_lib.store import (
     ArtifactKind,
@@ -592,15 +593,41 @@ class ReviewLoopRunner(object):
         try:
             verdict = parse_review_verdict(reply, round_number=review_round.number)
         except ReviewVerdictError as exc:
-            raise _Finish(
-                ReviewLoopStatus.FAILED, f'the reviewer\'s reply had no usable verdict ({exc})',
-            ) from exc
+            if not reply.strip():
+                raise _Finish(
+                    ReviewLoopStatus.FAILED, f'the reviewer\'s reply had no usable verdict ({exc})',
+                ) from exc
+            verdict = self._repair_verdict(state, review_round.number, reply)
         verdict = settle_findings(verdict, ledger)
         with self._lock:
             review_round.findings = list(verdict.findings)
             review_round.reviewed_at = self._clock()
         self._save()
         self._notify('reviewed')
+        return verdict
+
+    def _repair_verdict(self, state: ReviewLoopState, round_number: int, report: str) -> ReviewVerdict:
+        self._raise_if_cancelled()
+        self._set_waiting('formatting the saved review report')
+        try:
+            repaired = self._reviewer.review(
+                build_verdict_repair_prompt(report, wording=self._wording),
+                task_id=self._task_id, cancel_event=self._cancel, model=state.model,
+            )
+            self._raise_if_cancelled()
+            self._store.write_artifact(state, round_number, ArtifactKind.REVIEW_REPAIR, repaired)
+            verdict = parse_review_verdict(repaired, round_number=round_number)
+            if not verdict.findings:
+                raise ReviewVerdictError('the formatting retry did not preserve any findings')
+        except _Finish:
+            raise
+        except Exception as exc:
+            self._raise_if_cancelled()
+            raise _Finish(
+                ReviewLoopStatus.FAILED,
+                f'the reviewer\'s reply had no usable verdict after one formatting retry ({exc})',
+            ) from exc
+        self._set_waiting('')
         return verdict
 
     def _changes_since_last_review(

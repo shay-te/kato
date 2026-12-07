@@ -19,6 +19,7 @@ import {
   latestTestRun,
   reviewLoopCard,
   reviewLoopChip,
+  reviewLoopElapsed,
   recheckText,
   reviewLoopResumeTooltip,
   reviewLoopRoundsText,
@@ -41,6 +42,16 @@ import {
 } from './reviewLoopHelpers.js';
 
 const NOW = 10_000;
+
+test('total elapsed follows the clock only while the loop is running', () => {
+  const running = loop({ started_at: NOW - 600, finished_at: 0 });
+  assert.equal(reviewLoopElapsed(running, NOW + 1), '10m 1s');
+  const stopped = { ...running, status: 'stopped', finished_at: NOW };
+  assert.equal(reviewLoopElapsed(stopped, NOW + 100), '10m 0s');
+  assert.equal(reviewLoopElapsed({ ...stopped, finished_at: 0 }, NOW), '');
+  assert.equal(reviewLoopElapsed({ ...stopped, started_at: NOW + 1 }, NOW), '');
+  assert.equal(reviewLoopElapsed(null, NOW), '');
+});
 
 function loop(overrides = {}) {
   return {

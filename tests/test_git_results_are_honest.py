@@ -19,15 +19,79 @@ over HTTP the way a hosted service does.
 
 from __future__ import annotations
 
+import ast
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from tests.test_local_task_branch_name import BRANCH, RealLocalTask, _git
 
 
+class PushEntryPointGateTests(unittest.TestCase):
+    def test_only_the_guarded_entry_point_can_push_a_workspace(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        service = root / 'kato_core_lib/data_layers/service/task_publish_service.py'
+        bypasses = []
+        for directory in (root / 'kato_core_lib', root / 'webserver/kato_webserver'):
+            for path in directory.rglob('*.py'):
+                source = path.read_text(encoding='utf-8')
+                if '_push_workspace' not in source:
+                    continue
+                tree = ast.parse(source, filename=str(path))
+                allowed = set()
+                if path == service:
+                    owner = next(node for node in tree.body
+                                 if isinstance(node, ast.ClassDef) and node.name == 'TaskPublishService')
+                    entry = next(node for node in owner.body
+                                 if isinstance(node, ast.FunctionDef) and node.name == 'push_task')
+                    allowed = set(ast.walk(entry))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Attribute) and node.attr == '_push_workspace' and node not in allowed:
+                        bypasses.append(f'{path.relative_to(root)}:{node.lineno}')
+        self.assertEqual(bypasses, [], 'Call TaskPublishService.push_task to serialize same-task pushes')
+
+
 class HonestGitResultsTests(RealLocalTask, unittest.TestCase):
+    def test_update_source_waits_for_an_overlapping_push_then_finds_work_on_origin(self) -> None:
+        task_id, clone = self._task_with_work()
+        first_entered = threading.Event()
+        allow_push = threading.Event()
+        second_started = threading.Event()
+        second_entered = threading.Event()
+
+        def reconcile(_task_id):
+            if first_entered.is_set():
+                second_entered.set()
+            else:
+                first_entered.set()
+                self.assertTrue(allow_push.wait(10))
+
+        def update_source():
+            second_started.set()
+            return self.publisher.update_source_for_task(task_id)
+
+        self.publisher._reconcile_task_repositories_impl = reconcile
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            push = executor.submit(self.publisher.push_task, task_id)
+            try:
+                self.assertTrue(first_entered.wait(5))
+                update = executor.submit(update_source)
+                self.assertTrue(second_started.wait(5))
+                self.assertFalse(second_entered.wait(0.5), 'the second push entered before the first finished')
+            finally:
+                allow_push.set()
+            push_result = push.result(timeout=10)
+            update_result = update.result(timeout=10)
+
+        self.assertEqual(push_result['pushed_repositories'], ['api'])
+        self.assertEqual(update_result['pushed']['failed_repositories'], [])
+        [skipped] = update_result['pushed']['skipped_repositories']
+        self.assertIn('origin already has every commit', skipped['reason'])
+        self.assertEqual(update_result['updated_repositories'], ['api'])
+        self.assertEqual(_git(self.remote, 'rev-parse', BRANCH), _git(clone, 'rev-parse', BRANCH))
+
     def _refuse_every_push(self) -> None:
         hook = self.remote / 'hooks' / 'pre-receive'
         hook.write_text('#!/bin/sh\necho "refused by the host" >&2\nexit 1\n', encoding='utf-8')
@@ -190,6 +254,8 @@ class HonestGitResultsTests(RealLocalTask, unittest.TestCase):
         self.assertFalse(skipped['problem'], skipped)
         self.assertIn('nothing to push', skipped['reason'])
         self.assertEqual(result['updated_repositories'], ['api'])
+        self.assertFalse(any('had never been branch-prepped' in str(call.args[0])
+                             for call in self.publisher.logger.info.call_args_list))
 
 
 class _RefusingHost(BaseHTTPRequestHandler):

@@ -79,6 +79,7 @@ _LIVE_DOWNLOAD_SECONDS = 10.0
 #: How every ``push_skip_reason`` that means "the remote is not missing
 #: anything" starts. Any other reason means work did NOT reach the remote.
 NOTHING_TO_PUSH = 'nothing to push'
+PUSH_WRONG_BRANCH = 'clone is on '
 
 
 def _clone_lock_for(target: Path) -> threading.Lock:
@@ -1388,7 +1389,7 @@ class RepositoryService(GitClientMixin, RepositoryInventoryService):
         # Push button can do without first checking out.
         if current_branch != normalized_branch:
             return (
-                f'clone is on {current_branch!r}, not the task branch '
+                f'{PUSH_WRONG_BRANCH}{current_branch!r}, not the task branch '
                 f'{normalized_branch!r} — nothing was committed to the '
                 f'task branch, so there is nothing to push'
             )

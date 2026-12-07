@@ -81,6 +81,7 @@ def write_plan(
     content: str,
     *,
     logger=None,
+    replace: bool = True,
 ) -> bool:
     """Write ``content`` to ``<workspace>/plan.md`` atomically.
 
@@ -93,7 +94,7 @@ def write_plan(
     logger = logger or configure_logger(__name__)
     workspace = Path(str(workspace_path))
     target = workspace / PLAN_FILENAME
-    if not atomic_write_text(target, content, logger=logger, label='plan.md'):
+    if not atomic_write_text(target, content, logger=logger, label='plan.md', replace=replace):
         return False
     _mark_captured(workspace, target, logger)
     return True

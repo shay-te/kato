@@ -1,6 +1,8 @@
 import { SchemaField } from '../SchemaSettingsPanel.jsx';
 import SettingsActions from './SettingsActions.jsx';
+import SettingsSectionHead from './SettingsSectionHead.jsx';
 import RestartBanner from './RestartBanner.jsx';
+import { groupSchemaFields } from './schemaFieldGroups.js';
 
 // The rows-plus-save-bar half of a schema settings panel: the field widgets,
 // the Save/Revert bar, and the "restart kato" banner the last save asked for.
@@ -12,18 +14,29 @@ export default function SchemaFieldsBlock({
   fields, draft, setField, fieldsRef, saveBarProps, savedAt, restartRequired,
   showActions = true,
 }) {
+  const groups = Array.from(groupSchemaFields(fields), ([title, groupFields]) => {
+    const controls = groupFields.map((field) => (
+      <SchemaField
+        key={field.key}
+        field={field}
+        value={draft[field.key] ?? ''}
+        onChange={(value) => setField(field.key, value)}
+      />
+    ));
+    if (!title) {
+      return <div key={title} className="settings-drawer-fields">{controls}</div>;
+    }
+    return (
+      <section key={title} className="settings-drawer-field-group" aria-label={title}>
+        <SettingsSectionHead title={title} />
+        <div className="settings-drawer-fields">{controls}</div>
+      </section>
+    );
+  });
+
   return (
     <>
-      <div className="settings-drawer-fields" ref={fieldsRef}>
-        {(fields || []).map((f) => (
-          <SchemaField
-            key={f.key}
-            field={f}
-            value={draft[f.key] ?? ''}
-            onChange={(v) => setField(f.key, v)}
-          />
-        ))}
-      </div>
+      <div ref={fieldsRef}>{groups}</div>
 
       {showActions && <SettingsActions {...saveBarProps} />}
 

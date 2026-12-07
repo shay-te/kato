@@ -1359,6 +1359,12 @@ export function fetchAgentBackends() {
   return fetchJson('/api/agent-backends');
 }
 
+export function consultationRequest(taskId, { method = 'GET', body, plan = false } = {}) {
+  const resource = `/api/sessions/${encodeURIComponent(taskId)}/consultation`;
+  const url = plan ? `${resource}/plan` : resource;
+  return body === undefined ? requestEnvelope(url, { method }) : postEnvelope(url, body, method);
+}
+
 // Drop the server's memoised readiness probe so the NEXT fetch re-runs it.
 // Backs the setup panel's "Check again" — an operator who just installed the
 // CLI must not be told to wait out a cache they cannot see.

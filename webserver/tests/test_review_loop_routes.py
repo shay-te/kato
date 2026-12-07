@@ -182,6 +182,21 @@ class ReviewLoopRouteTests(_RoutesBase):
                     client.get(f'/api/sessions/T-1/review-loop/{bad}').status_code, 404,
                 )
 
+    def test_failed_verdict_exposes_the_saved_report_without_sending_its_text(self) -> None:
+        report = 'Important — the change can leave a partial write.'
+        client = self.client(FakeReviewer(report))
+        client.post('/api/sessions/T-1/review-loop', json=dict.fromkeys(
+            ('self_check', 'verify_tests', 'confirm_clean', 'extra_sweep'), False,
+        ))
+        self.wait_finished()
+
+        loop = client.get('/api/sessions/T-1/review-loop').get_json()['loop']
+        self.assertEqual(loop['status'], 'failed')
+        self.assertTrue(loop['rounds'][0]['has_review_report'])
+        self.assertNotIn(report, str(loop))
+        report_response = client.get(f"/api/sessions/T-1/review-loop/{loop['loop_id']}/rounds/1/review")
+        self.assertEqual(report_response.get_json()['text'], report)
+
     def test_a_stage_left_out_takes_its_default_and_the_self_check_is_off(self) -> None:
         stages = ('self_check', 'verify_tests', 'confirm_clean', 'extra_sweep')
         client = self.client(FakeReviewer(block_until_cancelled=True))

@@ -550,10 +550,8 @@ def _persist_settings(updates: dict) -> None:
 #     this is purely "set the credentials kato uses to clone / push
 #     / open PRs against <host>". Connection-level keys only.
 #
-# The same underlying env keys back both — e.g. editing
-# ``BITBUCKET_API_TOKEN`` in either tab writes the same key. That's
-# intentional: the operator sees the key in whichever context they
-# came looking for it.
+# Shared fields stay available to setup and connection tests. The Settings
+# drawer edits those fields through the Git provider tab.
 # ---------------------------------------------------------------------------
 
 # Task providers — ``POST /api/task-providers`` writes these +
@@ -1623,6 +1621,8 @@ def create_app(
     register_plan_queue_routes(app, effort_levels=lambda: _discover_chat_effort_levels(app))
     from kato_webserver.plan_question_routes import register_plan_question_routes
     register_plan_question_routes(app)
+    from kato_webserver.consultation_routes import register_consultation_routes
+    register_consultation_routes(app)
     from kato_webserver.task_definition_routes import register_task_definition_routes
     register_task_definition_routes(app)
     from kato_webserver.chat_image_routes import register_chat_image_routes
@@ -3004,6 +3004,11 @@ def _register_http_routes(app: Flask) -> None:
         )
 
         out = _provider_field_values(_TASK_PROVIDER_FIELDS)
+        for name, git_fields in _GIT_HOST_FIELDS.items():
+            if name in out:
+                out[name]['shared_git_fields'] = [
+                    key for key in git_fields if key in out[name]['fields']
+                ]
         active = (_resolve_setting('KATO_ISSUE_PLATFORM')['value'] or 'youtrack')
         active = active.strip().lower()
         return jsonify({

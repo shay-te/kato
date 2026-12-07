@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSettingsResource } from '../hooks/useSettingsResource.js';
 import { useRestartingSave } from '../hooks/useRestartingSave.js';
 import {
-  connectionFixes, isSecretKey, isWorkflowField, buildDraftFor, orderedFieldKeys, orderedProviders, providerOptionLabel,
+  connectionFixes, isSecretKey, isWorkflowField, isProviderScopeField, buildDraftFor, editableProviderFieldKeys,
+  orderedFieldKeys, orderedProviders, providerOptionLabel,
 } from '../utils/providerFields.js';
 import { sourceLabel } from '../utils/settingsSource.js';
 import { humanizeFieldKey, fieldPlaceholder, fieldInfo } from '../utils/fieldHelp.js';
@@ -17,7 +18,9 @@ import CredentialGuide from './settings/CredentialGuide.jsx';
 import CredentialSourcePicker from './settings/CredentialSourcePicker.jsx';
 import SettingsPanelBody from './settings/SettingsPanelBody.jsx';
 import SettingsPanelHead from './settings/SettingsPanelHead.jsx';
+import SettingsSectionHead from './settings/SettingsSectionHead.jsx';
 import SettingsActions from './settings/SettingsActions.jsx';
+import SettingsChoice from './settings/SettingsChoice.jsx';
 import ConnectionTest from './settings/ConnectionTest.jsx';
 import { recheckConnections } from '../api.js';
 import { SAVE_TO_APPLY, recheckOutcome } from '../utils/connectionRecheck.js';
@@ -98,17 +101,20 @@ export default function ProviderCredentialsPanel({
     },
   );
 
-  const fields = meta.providers?.[selected]?.fields || {};
+  const provider = meta.providers?.[selected];
+  const fields = provider?.fields || {};
+  const sharedConnection = Boolean(provider?.shared_git_fields?.length);
   // The credential source is picker-owned, never a typed input; and the
   // token input only appears when the operator chose to paste one.
   const credentialKeys = credentialKeysFor(selected);
   const isPasting = !usesDiscoveredCredential(draft[credentialKeys.source]);
   // In the server's order (most needed first); the optional workflow states
   // folded away below the connection test.
-  const visibleFieldKeys = orderedFieldKeys(meta.providers?.[selected]?.order, Object.keys(fields)).filter((key) => (
+  const visibleFieldKeys = orderedFieldKeys(provider?.order, editableProviderFieldKeys(provider)).filter((key) => (
     !isCredentialSourceKey(key) && !(!isPasting && key === credentialKeys.token)
   ));
-  const mainFieldKeys = visibleFieldKeys.filter((key) => !isWorkflowField(key));
+  const connectionFieldKeys = visibleFieldKeys.filter((key) => !isWorkflowField(key) && !isProviderScopeField(key));
+  const scopeFieldKeys = visibleFieldKeys.filter(isProviderScopeField);
   const workflowFieldKeys = visibleFieldKeys.filter(isWorkflowField);
   const renderField = (key) => (
     <ProviderField
@@ -120,6 +126,47 @@ export default function ProviderCredentialsPanel({
       onChange={(value) => setDraft((current) => ({ ...current, [key]: value }))}
     />
   );
+  const connectionFields = sharedConnection ? (
+    <SettingsSectionHead title="Shared connection">
+      <p className="settings-drawer-field-group-help">
+        Edit this host’s credentials and repository details in Settings → Git provider.
+        Connection tests use those credentials with the current task filters.
+      </p>
+    </SettingsSectionHead>
+  ) : (
+    <>
+      <CredentialSourcePicker
+        provider={selected}
+        providerLabel={labels[selected] || selected}
+        value={draft[credentialKeys.source] || ''}
+        onChange={(id) => setDraft((current) => ({
+          ...current, [credentialKeys.source]: id,
+        }))}
+      />
+      {isPasting && (
+        <CredentialGuide
+          guide={credentialGuideFor(selected)}
+          settingsFilePath={meta.settingsFilePath}
+        />
+      )}
+    </>
+  );
+  const connectionTitle = !sharedConnection && scopeFieldKeys.length
+    ? <SettingsSectionHead title="Connection" />
+    : null;
+  const scopeTitle = includeActive ? 'Task filters' : 'Repository defaults';
+  const scopeFields = scopeFieldKeys.length ? (
+    <section className="settings-drawer-field-group" aria-label={scopeTitle}>
+      <SettingsSectionHead title={scopeTitle} />
+      <div className="settings-drawer-fields">{scopeFieldKeys.map(renderField)}</div>
+    </section>
+  ) : null;
+  const providerOptions = meta.supported.map((name) => ({
+    value: name,
+    label: providerOptionLabel(name, labels, meta.providers),
+    icon: name === 'local' ? 'board' : name,
+  }));
+  const providerValue = includeActive ? (selected || meta.active) : selected;
 
   return (
     <div className="settings-drawer-panel">
@@ -135,17 +182,7 @@ export default function ProviderCredentialsPanel({
         <>
           <label className="settings-drawer-field">
             <span className="settings-drawer-field-label">{selectLabel}</span>
-            <select
-              className="settings-drawer-input"
-              value={includeActive ? (selected || meta.active) : selected}
-              onChange={(ev) => setSelected(ev.target.value)}
-            >
-              {meta.supported.map((name) => (
-                <option key={name} value={name}>
-                  {providerOptionLabel(name, labels, meta.providers)}
-                </option>
-              ))}
-            </select>
+            <SettingsChoice label={selectLabel} value={providerValue} options={providerOptions} onChange={setSelected} />
             <span className="settings-drawer-field-hint">{selectHint}</span>
           </label>
 
@@ -167,31 +204,12 @@ export default function ProviderCredentialsPanel({
 
           <div className="settings-drawer-divider" />
 
-          {/* Reuse an existing login instead of a pasted token — same
-              picker as the wizard, so a token can also be swapped for a
-              CLI login later without re-running setup. */}
-          <CredentialSourcePicker
-            provider={selected}
-            providerLabel={labels[selected] || selected}
-            value={draft[credentialKeys.source] || ''}
-            onChange={(id) => setDraft((current) => ({
-              ...current, [credentialKeys.source]: id,
-            }))}
-          />
-
-          {/* Same "why + where do I get it" card the first-run wizard
-              shows — collapsed here, because rotating a token months
-              later is exactly when the menu path is forgotten again. */}
-          {isPasting && (
-            <CredentialGuide
-              guide={credentialGuideFor(selected)}
-              settingsFilePath={meta.settingsFilePath}
-            />
-          )}
-
+          {connectionTitle}
+          {connectionFields}
           <div className="settings-drawer-fields">
-            {mainFieldKeys.map(renderField)}
+            {connectionFieldKeys.map(renderField)}
           </div>
+          {scopeFields}
 
           {workflowFieldKeys.length > 0 && (
             <details className="settings-drawer-advanced">

@@ -16,9 +16,16 @@ which is why this file tests ORDER, and never mentions a message kind.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
+from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from bedrock_core_lib.bedrock_core_lib.session.history import save_conversation
+from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
 from kato_webserver import app as app_module
 
 
@@ -82,6 +89,39 @@ def _markers(frames):
 
 
 class ReplayIsChronologicalTests(unittest.TestCase):
+    def test_idle_bedrock_stream_replays_saved_messages_after_workspace_setup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            session_id = 'b' * 32
+            transcripts = root / 'transcripts'
+            save_conversation(session_id, {'messages': [
+                {'role': 'user', 'content': [{'text': 'Review the changes'}]},
+                {'role': 'assistant', 'content': [{'text': 'Review complete'}]},
+            ]}, sessions_root=transcripts)
+            os.utime(transcripts / f'{session_id}.json', (20, 20))
+            manager = ClaudeSessionManager(state_dir=str(root / 'records'))
+            manager.save_record(AgentSessionRecord(
+                task_id='T1', agent_backend='bedrock', agent_session_id=session_id,
+            ))
+            app = app_module.create_app(
+                session_manager=manager,
+                workspace_manager=_Workspace([(10.0, 'Preparing workspace')]),
+                fallback_state_dir=tmp,
+            )
+            with patch.dict(os.environ, {'BEDROCK_SESSIONS_ROOT': str(transcripts)}):
+                response = app.test_client().get('/api/sessions/T1/events')
+                self.assertEqual(response.status_code, 200)
+                body = response.get_data(as_text=True)
+
+        messages = [json.loads(line[6:])['event'] for line in body.splitlines()
+                    if line.startswith('data: ') and '"event":' in line]
+        self.assertEqual([entry['raw'].get('type') for entry in messages],
+                         ['system', 'user', 'item.completed'])
+        self.assertEqual([entry['received_at_epoch'] for entry in messages], [10, 20, 20])
+        self.assertEqual(messages[1]['raw']['message']['content'][0]['text'], 'Review the changes')
+        self.assertEqual(messages[2]['raw']['item']['text'], 'Review complete')
+        self.assertIn('event: session_idle', body)
+
     def _replay(self, *, preflight, history, backlog):
         """Drive the REAL route generator.
 

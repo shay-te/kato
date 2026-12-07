@@ -5,6 +5,7 @@ import ChatSettingsPanel from './ChatSettingsPanel.jsx';
 import ClaudePermissionsSettingsPanel from './ClaudePermissionsSettingsPanel.jsx';
 import PromptsSettingsPanel from './PromptsSettingsPanel.jsx';
 import GitProvidersSettingsPanel from './GitProvidersSettingsPanel.jsx';
+import Icon from './Icon.jsx';
 import NotificationsSettingsPanel from './NotificationsSettingsPanel.jsx';
 import RepositoriesSettingsPanel from './RepositoriesSettingsPanel.jsx';
 import SchemaSettingsPanel from './SchemaSettingsPanel.jsx';
@@ -258,6 +259,7 @@ export default function SettingsDrawer({
           </button>
         </header>
         <div className="settings-drawer-search">
+          <Icon name="search" className="settings-drawer-search-icon" />
           <input
             type="search"
             className="settings-drawer-search-input"

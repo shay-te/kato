@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 
 from kato_core_lib.helpers.workspace_repo_utils import (
+    is_inside_folder,
     sibling_repository_dirs,
     task_repository_clones,
     task_workspace_root,
@@ -28,17 +29,23 @@ def read_only_task_investigation(
     cancel_event: threading.Event,
     timeout_seconds: int = 0,
     model: str = '',
+    require_workspace: bool = False,
 ) -> str:
     """The agent's whole reply to ``prompt`` (read-only: it changes nothing)."""
     clones = task_repository_clones(workspace_manager, task_id)
+    root = task_workspace_root(workspace_manager, task_id)
+    if require_workspace:
+        if not root:
+            raise ValueError('Prepare the task workspace before running a consultation.')
+        clones = [clone for clone in clones if is_inside_folder(clone, root)]
     return implementation_service.investigate(
         prompt,
         # In a repo clone, never the bare task folder (see
         # ``resolve_session_cwd``); the task folder is reachable through
         # ``additional_dirs`` and, in docker mode, the mount.
-        cwd=clones[0] if clones else '',
+        cwd=clones[0] if clones else (root if require_workspace else ''),
         additional_dirs=sibling_repository_dirs(workspace_manager, task_id),
-        sandbox_root=task_workspace_root(workspace_manager, task_id),
+        sandbox_root=root,
         task_id=task_id,
         log_label=log_label,
         cancel_event=cancel_event,

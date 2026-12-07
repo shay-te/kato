@@ -5,12 +5,12 @@ import { useSchemaSectionDraft } from '../hooks/useSchemaSectionDraft.js';
 import { useFieldHighlight } from '../hooks/useFieldHighlight.js';
 import { sourceLabel } from '../utils/settingsSource.js';
 import { fieldPlaceholder } from '../utils/fieldHelp.js';
-import { chatAgentIcon } from '../utils/settingsNavGroups.js';
 import FieldInfoTip from './settings/FieldInfoTip.jsx';
 import PanelMessage from './settings/PanelMessage.jsx';
 import SchemaFieldsBlock from './settings/SchemaFieldsBlock.jsx';
+import { schemaSelectOptions } from './settings/schemaSelectOptions.js';
 import SettingConfirmDialog from './settings/SettingConfirmDialog.jsx';
-import SettingsIcon from './settings/SettingsIcon.jsx';
+import SettingsChoice from './settings/SettingsChoice.jsx';
 import SettingsPanelHead from './settings/SettingsPanelHead.jsx';
 
 // Generic, schema-driven settings panel. One instance renders ONE
@@ -180,8 +180,18 @@ export function SchemaField({ field, value, onChange }) {
     field.danger && `⛔ ${field.danger}`,
     `Environment variable: ${field.key}`,
   ].filter(Boolean).join('\n\n');
-  const chatIcon = field.key === 'KATO_CHAT_AGENT' ? chatAgentIcon(value) : undefined;
-  const defaultChatIcon = chatIcon ? <SettingsIcon name={chatIcon} /> : null;
+  const options = isSelect ? schemaSelectOptions(field) : [];
+  const hasIcons = options.some((option) => option.icon);
+  const nativeOptions = hasIcons ? null : options.map((option) => {
+    return <option key={option.value} value={option.value}>{option.label}</option>;
+  });
+  const selectControl = hasIcons ? (
+    <SettingsChoice label={field.label} value={value} options={options} onChange={change} />
+  ) : isSelect && (
+    <select className="settings-drawer-input" value={value} onChange={(event) => change(event.target.value)}>
+      {nativeOptions}
+    </select>
+  );
 
   return (
     <>
@@ -194,7 +204,6 @@ export function SchemaField({ field, value, onChange }) {
       ].filter(Boolean).join(' ')}
     >
       <span className="settings-drawer-field-label">
-        {defaultChatIcon}
         <span className="settings-drawer-field-name">{field.label}</span>
         {field.source && (
           <span className={`settings-drawer-source source-${field.source}`}>
@@ -211,19 +220,7 @@ export function SchemaField({ field, value, onChange }) {
           checked={boolChecked}
           onChange={(e) => change(e.target.checked ? 'true' : 'false')}
         />
-      ) : isSelect ? (
-        <select
-          className="settings-drawer-input"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {(field.options || []).map((opt) => (
-            <option key={opt} value={opt}>
-              {selectOptionLabel(field, opt)}
-            </option>
-          ))}
-        </select>
-      ) : field.picker ? (
+      ) : isSelect ? selectControl : field.picker ? (
         <ModelPickerField
           field={field}
           value={value}
@@ -287,13 +284,4 @@ export function SchemaField({ field, value, onChange }) {
     )}
     </>
   );
-}
-
-// What a select shows for ``opt``: the schema's own name for it when it has
-// one (``option_labels`` — the composer's mode names, not ``bypassPermissions``),
-// else the value itself, '' reading as "(default)".
-export function selectOptionLabel(field, opt) {
-  const named = field?.option_labels?.[opt];
-  if (named) { return named; }
-  return opt === '' ? '(default)' : opt;
 }

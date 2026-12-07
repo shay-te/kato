@@ -56,6 +56,7 @@ _MAX_KATO_LINES = {
     'provider_client_base': 0,
     'repository_core_lib': 0,
     'review_loop_core_lib': 0,
+    'multi_chat_core_lib': 0,
     'security_scanner_core_lib': 0,
     'slack_core_lib': 0,
     'container_core_lib': 0,

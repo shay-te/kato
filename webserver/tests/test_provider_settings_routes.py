@@ -79,6 +79,19 @@ class TaskProvidersGetTests(_ProviderRouteTestBase):
             resp = self._client().get('/api/task-providers')
         self.assertEqual(resp.get_json()['active'], 'jira')
 
+    def test_shared_git_credentials_have_a_single_editor_without_changing_setup_fields(self) -> None:
+        with patch.dict(os.environ, self._env({'GITHUB_API_TOKEN': 'stored-token'})):
+            client = self._client()
+            trackers = client.get('/api/task-providers').get_json()['providers']
+            git_hosts = client.get('/api/git-providers').get_json()['providers']
+
+        for name in ('github', 'gitlab', 'bitbucket'):
+            with self.subTest(provider=name):
+                shared = trackers[name]['shared_git_fields']
+                self.assertEqual(set(shared), trackers[name]['fields'].keys() & git_hosts[name]['fields'].keys())
+        self.assertNotIn('shared_git_fields', trackers['jira'])
+        self.assertIn('GITHUB_API_TOKEN', trackers['github']['fields'])
+
     def test_each_provider_says_its_order_and_each_field_its_real_default(self) -> None:
         with patch.dict(os.environ, self._env({'KATO_ISSUE_PLATFORM': 'jira'})):
             jira = self._client().get('/api/task-providers').get_json()['providers']['jira']

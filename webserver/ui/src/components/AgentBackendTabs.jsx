@@ -40,6 +40,9 @@ export default function AgentBackendTabs({
   liveAgentSessionId = '',
   onReadinessChange,
   turnInFlight = false,
+  additionalTabs = null,
+  consultantSelected = false,
+  onSelectAgent,
 }) {
   const [backends, setBackends] = useState([]);
   const [switching, setSwitching] = useState(false);
@@ -146,6 +149,7 @@ export default function AgentBackendTabs({
   }, [taskId, current]);
 
   async function pickBackend(backend) {
+    onSelectAgent?.();
     if (switching || backend === current) { return; }
     // A backend that cannot chat is selected LOCALLY and nothing is posted:
     // the switch route refuses a backend it has no manager for, so asking
@@ -179,9 +183,9 @@ export default function AgentBackendTabs({
     }
   }
 
-  if (tabs.length === 0) { return null; }
+  if (tabs.length === 0 && !additionalTabs) { return null; }
 
-  const showChatBar = !!currentEntry && currentEntry.chat_available !== false;
+  const showChatBar = !consultantSelected && !!currentEntry && currentEntry.chat_available !== false;
 
   return (
     <div className="agent-backend-header">
@@ -189,7 +193,7 @@ export default function AgentBackendTabs({
          aria-label="Agent for this task">
       {tabs.map((entry) => {
         const backend = entry.id;
-        const active = backend === current;
+        const active = !consultantSelected && backend === current;
         // Not ready = its CLI is missing or won't answer. The tab still
         // shows (hiding it is how the operator never learns the backend
         // exists) — selecting it opens setup instructions instead of a chat.
@@ -235,6 +239,7 @@ export default function AgentBackendTabs({
           </div>
         );
       })}
+      {additionalTabs}
       <MaximizePaneButton pane={MAXIMIZED_PANE.CHAT} />
     </div>
     {/* Second row: the conversation you are IN, and the controls that act on

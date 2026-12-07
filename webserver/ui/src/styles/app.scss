@@ -2280,6 +2280,124 @@ body {
   margin-left: auto;
 }
 
+.agent-backend-tabs:has(.consultation-add) {
+  flex-wrap: wrap;
+}
+
+.agent-backend-tabs > .consultation-add {
+  margin-left: 0;
+  color: $C-CYAN-78;
+}
+
+.consultation-tab-status,
+.consultation-meta,
+.consultation-saved {
+  color: $C-CYAN-78;
+}
+
+.adopt-session-modal.consultation-modal {
+  width: min(44rem, 94vw);
+}
+
+.consultation-form {
+  padding: $SPACE-16;
+  overflow: auto;
+}
+
+.consultation-form > p:first-child {
+  margin: 0 0 $SPACE-16;
+  color: $C-NEUTRAL-79;
+}
+
+.consultation-participant {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: $SPACE-8;
+  margin-bottom: $SPACE-12;
+}
+
+.consultation-participant > label:not(.consultation-master) {
+  flex: 1 1 10rem;
+}
+
+.consultation-master {
+  display: inline-flex;
+  align-items: center;
+  gap: $SPACE-4;
+  align-self: center;
+  color: $C-CYAN-78;
+}
+
+.consultation-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: $SPACE-8;
+}
+
+.consultation-chat {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.consultation-transcript {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: $SPACE-16;
+}
+
+.consultation-meta {
+  margin: 0 0 $SPACE-16;
+  font-size: $TEXT-12;
+}
+
+.consultation-turn {
+  padding: $SPACE-12 0;
+  border-top: 1px solid $C-NEUTRAL-100-A10;
+  overflow-wrap: anywhere;
+}
+
+.consultation-question {
+  margin: 0 0 $SPACE-12;
+  padding: $SPACE-8 $SPACE-12;
+  border-radius: $RADIUS-8;
+  background: $C-CYAN-52-A18;
+  white-space: pre-wrap;
+}
+
+.consultation-replies {
+  margin-top: $SPACE-12;
+  color: $C-NEUTRAL-79;
+}
+
+.consultation-replies details {
+  padding: $SPACE-6 $SPACE-12;
+}
+
+.consultation-replies summary {
+  cursor: pointer;
+}
+
+.consultation-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: $SPACE-8;
+  padding: $SPACE-12;
+  border-top: 1px solid $C-NEUTRAL-100-A10;
+}
+
+.consultation-compose .consultation-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.consultation-feedback {
+  color: $C-ORANGE-50;
+}
+
 .agent-backend-tab {
   display: flex;
   align-items: center;
@@ -6593,7 +6711,7 @@ $FILES-PANE-INSET: $SPACE-6;
   appearance: none;
   -webkit-appearance: none;
   background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23a3a3a3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: $SELECT-CARET;
   background-repeat: no-repeat;
   background-position: right $SPACE-10 center;
   background-size: 8px 5px;
@@ -10657,11 +10775,21 @@ $FILES-PANE-INSET: $SPACE-6;
 .settings-drawer-search-input {
   width: 100%;
   padding: $SPACE-7 $SPACE-11;
+  padding-inline-start: $SPACE-32;
   border: 1px solid $C-NEUTRAL-16;
   border-radius: $RADIUS-PILL;
   background: $C-NEUTRAL-04;
   color: $C-NEUTRAL-96;
   font-size: $TEXT-13;
+}
+
+.settings-drawer-search-icon {
+  position: absolute;
+  inset-inline-start: $SPACE-24;
+  inset-block-start: calc(50% + #{$SPACE-4});
+  transform: translateY(-50%);
+  color: $C-NEUTRAL-64;
+  pointer-events: none;
 }
 
 .settings-drawer-search-input:focus-visible {
@@ -10954,6 +11082,68 @@ $FILES-PANE-INSET: $SPACE-6;
   box-shadow: $SHADOW-31;
 }
 
+:is(input, select, button).settings-drawer-input {
+  box-sizing: border-box;
+  block-size: $SPACE-40;
+}
+
+select.settings-drawer-input {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: $SELECT-CARET;
+  background-repeat: no-repeat;
+  background-position: right $SPACE-10 center;
+  background-size: $SPACE-8 $SPACE-5;
+  padding-right: $SPACE-28;
+}
+
+.settings-choice {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-8;
+  min-width: 0;
+  padding-block: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-choice-check {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.anchored-menu-backdrop.settings-choice-backdrop { z-index: 1001; }
+.anchored-menu.settings-choice-menu {
+  z-index: 1002;
+  padding: $SPACE-4;
+  background: $C-NEUTRAL-09;
+  border-radius: $RADIUS-10;
+}
+
+.settings-choice-menu .anchored-menu-item {
+  min-height: $SPACE-32;
+  border-radius: $RADIUS-6;
+}
+
+.settings-choice-menu .anchored-menu-item[aria-checked="true"] {
+  background: $C-CYAN-52-A18;
+  color: $C-NEUTRAL-96;
+}
+
+.settings-choice-menu .anchored-menu-item:focus-visible {
+  outline: 1px solid $C-CYAN-52-A40;
+  outline-offset: -1px;
+}
+
+:is(.settings-choice, .settings-choice-menu .anchored-menu-item) {
+  &[data-tone="muted"] .settings-menu-icon { color: $C-NEUTRAL-64; }
+  &[data-tone="info"] .settings-menu-icon { color: $C-CYAN-78; }
+  &[data-tone="emphasis"] .settings-menu-icon { color: $C-INDIGO-76; }
+  &[data-tone="warning"] .settings-menu-icon { color: $C-ORANGE-50; }
+  &[data-tone="error"] .settings-menu-icon { color: $C-RED-82; }
+}
+
 .settings-drawer-status-row {
   display: flex;
   flex-wrap: wrap;
@@ -11068,6 +11258,32 @@ $FILES-PANE-INSET: $SPACE-6;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 360px;
+}
+
+.settings-permission-target {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-10;
+}
+
+.settings-permission-tool {
+  flex: 0 0 auto;
+  padding: $SPACE-2 $SPACE-6;
+  border-radius: $RADIUS-4;
+  background: $C-NEUTRAL-100-A06;
+  color: $C-NEUTRAL-83;
+  font-size: $TEXT-11;
+}
+
+.settings-permission-target .settings-perm-command {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.settings-permissions-table tbody td {
+  vertical-align: middle;
 }
 
 /* "×N" count when consecutive identical Action-Guard decisions are collapsed. */
@@ -11290,6 +11506,14 @@ button.settings-prompt-editor-head {
   font-size: $TEXT-12;
 }
 
+:is(input, select, button).settings-drawer-input.is-compact {
+  block-size: $SPACE-30;
+}
+
+select.settings-drawer-input.is-compact {
+  padding-right: $SPACE-28;
+}
+
 .settings-drawer-fields {
   display: flex;
   flex-direction: column;
@@ -11362,6 +11586,10 @@ button.settings-prompt-editor-head {
 /* A bare field follows immediately; a tight gap keeps them associated. */
 .settings-drawer-field-group-title {
   margin: 0 0 $SPACE-4 0;
+}
+
+.settings-drawer-field-group > .settings-drawer-section-head .settings-section-title {
+  font-size: $TEXT-14;
 }
 
 /* These sit above bordered cards or rows, which carry their own visual
@@ -13762,6 +13990,21 @@ button.settings-prompt-editor-head {
   white-space: nowrap;
   font-size: $TEXT-12;
   color: $C-NEUTRAL-96-A65;
+}
+
+.review-loop-total {
+  display: flex;
+  gap: $SPACE-8;
+  margin: 0;
+  padding: $SPACE-8 $SPACE-20;
+  border-bottom: 1px solid $C-NEUTRAL-100-A06;
+  color: $C-NEUTRAL-96-A65;
+  font-size: $TEXT-12;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-loop-total strong {
+  color: $C-NEUTRAL-96;
 }
 
 .review-loop-end-notice {

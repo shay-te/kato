@@ -158,6 +158,7 @@ class AgentService(MissionStepLoggerMixin, Service):
         review_workspace_ttl_seconds: float = 3600.0,
         lessons_service=None,
         release_notes_watcher=None,
+        task_consultation=None,
         logger: logging.Logger | None = None,
     ) -> None:
         self.logger = logger or configure_logger(self.__class__.__name__)
@@ -187,6 +188,7 @@ class AgentService(MissionStepLoggerMixin, Service):
             0.0, float(review_workspace_ttl_seconds or 0.0),
         )
         self._lessons_service = lessons_service
+        self.task_consultation = task_consultation
         # Notices tickets closed in the tracker, once per cleanup sweep.
         self._release_notes_watcher = release_notes_watcher
         # Reshapes kato's own commit message / PR title / PR description to
@@ -808,6 +810,12 @@ class AgentService(MissionStepLoggerMixin, Service):
                 self._plan_questions.shutdown()
         except Exception:
             self.logger.exception('error stopping the plan queue')
+        try:
+            consultation = getattr(self, 'task_consultation', None)
+            if consultation is not None:
+                consultation.shutdown()
+        except Exception:
+            self.logger.exception('error stopping task consultations')
         if self._parallel_task_runner is not None:
             try:
                 # DO NOT WAIT. ``wait=True`` blocks until every in-flight scan
