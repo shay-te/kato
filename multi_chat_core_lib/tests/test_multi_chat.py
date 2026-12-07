@@ -108,6 +108,134 @@ class MultiChatTests(unittest.TestCase):
         self.assertFalse(any('Write one answer' in prompt for prompt in calls))
         self.assertFalse(service.stop('task')['running'])
 
+    def test_review_runs_one_round_with_the_original_team_and_preserves_the_draft(self):
+        calls = []
+
+        def investigate(task, model, prompt, cancel):
+            calls.append((model, prompt))
+            if 'Facilitate an anonymous Delphi round' in prompt:
+                return '{"decisions":[{"proposal":"Specify how the plan is verified","for":"Catch regressions"}]}'
+            if 'Independently assess' in prompt:
+                position = 'oppose' if model == MODELS[2] else 'support'
+                return '{"votes":[{"id":1,"position":"%s","reason":"Check verification."}]}' % position
+            if 'Revise the draft' in prompt:
+                return 'Revised plan.\n<!-- consultation-changes -->\nAdded verification.'
+            return 'Original plan.'
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 1)
+        service.ask('task', 'Plan the change')
+        first = self.completed(service)
+        service.configure('task', MODELS[:2], 0)
+        with self.assertRaises(ConsultationError):
+            service.ask('task', None, review_of='unknown')
+        service.ask('task', None, review_of=first['id'])
+        revised = self.completed(service)
+        self.assertEqual(revised['review_of'], first['id'])
+        self.assertEqual(revised['master'], MODELS[1])
+        self.assertEqual(revised['answer'], 'Revised plan.')
+        self.assertEqual(revised['changes'], 'Added verification.')
+        self.assertEqual(service.answer('task', first['id']), 'Original plan.')
+        self.assertEqual(len(calls), 9)
+        self.assertEqual([reply['model'] for reply in revised['replies']], ['a-1', 'a-2', ''])
+        self.assertEqual(revised['decisions'][0]['status'], 'majority')
+        self.assertEqual(revised['decisions'][0]['oppose'], 1)
+        self.assertIn('Original plan.', calls[4][1])
+        for _, prompt in calls[5:8]:
+            self.assertNotIn('Original plan.', prompt)
+            self.assertIn('Plan the change', prompt)
+            self.assertNotIn('a-1', prompt)
+            self.assertNotIn('"majority"', prompt)
+        self.assertIn('Specify how the plan is verified', calls[-1][1])
+        service.ask('task', None, review_of=revised['id'])
+        self.assertEqual(self.completed(service)['decisions'][0]['status'], 'majority')
+        self.assertEqual(len(calls), 14)
+        next_agenda = calls[9][1]
+        self.assertIn('previous_decisions', next_agenda)
+        self.assertIn('"position": "oppose", "reason": "Check verification."', next_agenda)
+        self.assertEqual(next_agenda.count('"position": "support"'), 1)
+        self.assertNotIn('"support": 2', next_agenda)
+
+    def test_review_preserves_an_original_answer_when_revision_is_empty(self):
+        def investigate(task, model, prompt, cancel):
+            if 'Facilitate an anonymous Delphi round' in prompt:
+                return '{"decisions":[{"proposal":"Keep tests"}]}'
+            if 'Independently assess' in prompt:
+                return '{"votes":[{"id":1,"position":"support","reason":"Tests verify the change."}]}'
+            if 'Revise the draft' in prompt:
+                return '<!-- consultation-changes -->\nOnly a summary.'
+            return 'Original plan.'
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Question')
+        original = self.completed(service)
+        service.ask('task', None, review_of=original['id'])
+        review = self.completed(service)
+        self.assertFalse(review['answer'])
+        self.assertEqual(review['error'], 'The moderator returned an empty revision.')
+        self.assertEqual(service.answer('task', original['id']), 'Original plan.')
+
+    def test_invalid_agenda_or_ballots_do_not_generate_a_revision(self):
+        for agenda in ('bad JSON', '{"decisions":[{"proposal":"Keep tests"}]}'):
+            with self.subTest(agenda=agenda):
+                calls = []
+
+                def investigate(task, model, prompt, cancel):
+                    calls.append(prompt)
+                    if 'Facilitate an anonymous Delphi round' in prompt:
+                        return agenda
+                    return 'Original plan.'
+
+                service = self.service(investigate)
+                service.configure('task', MODELS, None)
+                service.ask('task', 'Question')
+                original = self.completed(service)
+                self.assertEqual(original['master'], MODELS[0])
+                service.ask('task', None, review_of=original['id'])
+                review = self.completed(service)
+                self.assertFalse(review['answer'])
+                self.assertTrue(review['error'])
+                self.assertFalse(any('Revise the draft' in prompt for prompt in calls))
+
+    def test_cancelled_ballot_or_failed_summary_keeps_the_original_answer(self):
+        for stop_during_ballot in (True, False):
+            with self.subTest(stop_during_ballot=stop_during_ballot):
+                def investigate(task, model, prompt, cancel):
+                    if 'Facilitate an anonymous Delphi' in prompt:
+                        return '{"decisions":[{"proposal":"Verify changes"}]}'
+                    if 'Independently assess' in prompt:
+                        if stop_during_ballot:
+                            cancel.set()
+                        return '{"votes":[{"id":1,"position":"support","reason":"Catches regressions"}]}'
+                    if 'Revise the draft' in prompt:
+                        return ''
+                    return 'Original plan.'
+
+                service = self.service(investigate)
+                service.configure('task', MODELS, None)
+                service.ask('task', 'Question')
+                original = self.completed(service)
+                service.ask('task', None, review_of=original['id'])
+                review = self.completed(service)
+                expected = 'Consultation stopped.' if stop_during_ballot else 'The agent returned an empty reply.'
+                self.assertEqual(review['error'], expected)
+                self.assertEqual(review['decisions'][0]['proposal'], 'Verify changes')
+                self.assertEqual(service.answer('task', original['id']), 'Original plan.')
+
+    def test_formatter_comes_from_the_responding_participants(self):
+        def investigate(task, model, prompt, cancel):
+            if model == MODELS[0]:
+                return ''
+            return 'Answer.'
+
+        service = self.service(investigate)
+        service.configure('task', MODELS, None)
+        service.ask('task', 'Question')
+        turn = self.completed(service)
+        self.assertEqual(turn['answer'], 'Answer.')
+        self.assertEqual(turn['master'], MODELS[1])
+
     def test_empty_replies_and_interrupted_turn(self):
         service = self.service(lambda *args: ' ')
         with self.assertRaises(ConsultationError):

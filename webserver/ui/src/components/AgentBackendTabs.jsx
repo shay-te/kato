@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ChatsMenu from './ChatsMenu.jsx';
 import { backendLabel } from './AgentBackendChip.jsx';
+import AgentBackendTabStatus from './AgentBackendTabStatus.jsx';
 import MaximizePaneButton from './MaximizePaneButton.jsx';
 import { MAXIMIZED_PANE } from '../utils/maximizedPanePref.js';
 import { fetchAgentBackends, switchTaskBackend } from '../api.js';
@@ -227,14 +228,7 @@ export default function AgentBackendTabs({
                 <span className="agent-backend-tab-unready" aria-hidden="true">
                   !
                 </span>
-              ) : statusById[backend] ? (
-                <span
-                  className={`agent-backend-tab-status is-${statusById[backend].kind}`}
-                  title={statusById[backend].title}
-                >
-                  {statusById[backend].label}
-                </span>
-              ) : null}
+              ) : <AgentBackendTabStatus status={statusById[backend]} />}
             </button>
           </div>
         );

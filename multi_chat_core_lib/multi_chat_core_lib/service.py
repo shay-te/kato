@@ -5,6 +5,7 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, consult, selection
+from multi_chat_core_lib.multi_chat_core_lib.delphi import plan_with_decisions
 
 _LOG = logging.getLogger(__name__)
 
@@ -29,30 +30,42 @@ class MultiChatService(object):
             return self._state(task_id)
 
     def configure(self, task_id, participants, master):
-        config = selection(participants, master, self._backends)
+        config = selection(participants, 0 if master is None else master, self._backends)
         with self._lock:
             self._require_idle(task_id)
             state = {**self._state(task_id), **config}
             self._save(task_id, state)
             return state
 
-    def ask(self, task_id, question):
-        if not isinstance(question, str) or not question.strip() or len(question) > 24_000:
+    def ask(self, task_id, question, *, review_of=None):
+        if review_of is None and (not isinstance(question, str) or not question.strip() or len(question) > 24_000):
             raise ConsultationError('Enter a question of up to 24,000 characters.')
         with self._lock:
             self._require_idle(task_id)
             state = self._state(task_id)
             if not state['participants']:
                 raise ConsultationError('Configure the consultation before asking a question.')
+            config = state
+            history = state['turns'][:]
+            source = None
+            if review_of is not None:
+                index, source = self._finished_turn(state, review_of)
+                question = source['question']
+                participants = [{key: reply[key] for key in ('backend', 'model')} for reply in source['replies']]
+                config = {'participants': participants, 'master': participants.index(source['master'])}
+                history = history[:index]
             pending = {
                 'id': uuid4().hex, 'question': question.strip(), 'answer': '',
-                'master': state['participants'][state['master']],
+                'master': config['participants'][config['master']],
                 'replies': [], 'error': '', 'pending': True,
             }
+            if source is not None:
+                pending['review_of'] = review_of
+                pending['decisions'] = []
             state['turns'].append(pending)
             self._save(task_id, state)
             cancel = Event()
-            worker = Thread(target=self._complete, args=(task_id, state, cancel), daemon=True)
+            worker = Thread(target=self._complete, args=(task_id, state, config, history, source, cancel), daemon=True)
             self._active[task_id] = cancel
             try:
                 worker.start()
@@ -74,11 +87,15 @@ class MultiChatService(object):
                 cancel.set()
 
     def answer(self, task_id, turn_id):
-        state = self.state(task_id)
-        for turn in state['turns']:
+        _, turn = self._finished_turn(self.state(task_id), turn_id)
+        return plan_with_decisions(turn['answer'], turn.get('decisions', ()))
+
+    @staticmethod
+    def _finished_turn(state, turn_id):
+        for index, turn in enumerate(state['turns']):
             if turn['id'] == turn_id and turn['answer']:
-                return turn['answer']
-        raise ConsultationError('Choose a finished answer to save.')
+                return index, turn
+        raise ConsultationError('Choose a finished answer.')
 
     def _require_idle(self, task_id):
         if task_id in self._active:
@@ -91,10 +108,10 @@ class MultiChatService(object):
             state['turns'][-1].update(pending=False, error='The consultation was interrupted.')
         return {**state, 'running': active}
 
-    def _complete(self, task_id, state, cancel):
+    def _complete(self, task_id, state, config, history, source, cancel):
         turn = state['turns'][-1]
         try:
-            result = consult(self._investigate, task_id, state, turn['question'], state['turns'][:-1], cancel)
+            result = consult(self._investigate, task_id, config, turn['question'], history, cancel, source=source)
         except Exception:
             _LOG.exception('Could not run consultation for %s', task_id)
             result = {'replies': [], 'answer': '', 'error': 'The consultation could not complete.'}

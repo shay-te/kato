@@ -32,6 +32,10 @@ test('the tab centres its contents rather than baselining them', () => {
   assert.match(body, /align-items:\s*center;/);
 });
 
+test('the consultant plus centres itself in its tab row', () => {
+  assert.match(ruleBody('.agent-backend-tabs > .consultation-add'), /align-self:\s*center;/);
+});
+
 test('the chip does not re-introduce a baseline alignment', () => {
   assert.doesNotMatch(
     ruleBody('.agent-backend-tab-status'), /vertical-align:/,

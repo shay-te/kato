@@ -2285,11 +2285,15 @@ body {
 }
 
 .agent-backend-tabs > .consultation-add {
+  align-self: center;
   margin-left: 0;
   color: $C-CYAN-78;
 }
 
-.consultation-tab-status,
+.consultation-tab-icon {
+  margin-inline-end: $SPACE-4;
+}
+
 .consultation-meta,
 .consultation-saved {
   color: $C-CYAN-78;
@@ -2348,18 +2352,13 @@ body {
 
 .consultation-participant {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto $ICON-BOX-LG;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) $ICON-BOX-LG;
   align-items: end;
   gap: $SPACE-8;
   padding: $SPACE-10;
   border: 1px solid $C-NEUTRAL-16;
   border-radius: $RADIUS-10;
   background: $C-NEUTRAL-100-A06;
-}
-
-.consultation-participant.is-lead {
-  border-color: $C-CYAN-52-A55;
-  background: $C-CYAN-52-A18;
 }
 
 .consultation-field {
@@ -2376,7 +2375,6 @@ body {
   font-family: inherit;
 }
 
-.consultation-lead,
 .consultation-remove {
   display: inline-flex;
   align-items: center;
@@ -2384,25 +2382,6 @@ body {
   min-height: $SPACE-40;
   color: $C-NEUTRAL-79;
   cursor: pointer;
-}
-
-.consultation-lead {
-  gap: $SPACE-6;
-  padding-inline: $SPACE-8;
-  border-radius: $RADIUS-8;
-  white-space: nowrap;
-}
-
-.consultation-lead input {
-  margin: 0;
-  accent-color: $C-CYAN-52;
-}
-
-.consultation-lead:hover,
-.consultation-lead:focus-within,
-.is-lead .consultation-lead {
-  color: $C-CYAN-78;
-  background: $C-NEUTRAL-100-A06;
 }
 
 .consultation-remove {
@@ -2436,13 +2415,6 @@ body {
 }
 
 @media (max-width: 35rem) {
-  .consultation-participant {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .consultation-lead { justify-self: start; }
-  .consultation-remove { justify-self: end; width: $ICON-BOX-LG; }
-
   .consultation-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -2474,6 +2446,37 @@ body {
   border-top: 1px solid $C-NEUTRAL-100-A10;
   overflow-wrap: anywhere;
 }
+
+.consultation-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $SPACE-8;
+}
+
+.consultation-changes {
+  margin: $SPACE-8 0 $SPACE-12;
+  padding: $SPACE-8 $SPACE-12;
+  border-inline-start: $SPACE-2 solid $C-CYAN-58;
+  background: $C-NEUTRAL-100-A06;
+}
+
+.consultation-changes > :last-child { margin-bottom: 0; }
+
+.consultation-decisions {
+  padding: $SPACE-8 $SPACE-12;
+  margin-bottom: $SPACE-8;
+  border: 1px solid $C-NEUTRAL-16;
+  border-radius: $RADIUS-8;
+}
+
+.consultation-decisions h4 { margin: 0 0 $SPACE-4; }
+.consultation-decisions.is-consensus h4 { color: $C-GREEN-52; }
+.consultation-decisions.is-majority h4 { color: $C-CYAN-78; }
+.consultation-decisions.is-unresolved h4 { color: $C-ORANGE-50; }
+.consultation-decisions ul { padding-inline-start: $SPACE-20; }
+.consultation-decisions > ul { margin: 0; }
+.consultation-decisions small { color: $C-NEUTRAL-79; }
+.consultation-decisions summary { cursor: pointer; }
 
 .consultation-question {
   margin: 0 0 $SPACE-12;

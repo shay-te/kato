@@ -389,8 +389,17 @@ describe('SessionDetail — working indicator placement', () => {
     const body = { consultation: state, backends: ['claude', 'codex'], workspace_ready: true };
     const onOpenPlan = vi.fn();
     consultationRequest.mockImplementation(async (task, options) => {
-      if (options?.method === 'PUT') { Object.assign(state, options.body); }
-      if (options?.method === 'POST' && !options.plan) {
+      if (options?.method === 'PUT') { Object.assign(state, options.body, { master: 0 }); }
+      if (options?.body?.review_of) {
+        state.turns.push({
+          id: 'reviewed-turn', question: 'Plan this change', answer: 'The revised plan', changes: 'Added verification.',
+          review_of: options.body.review_of, master: state.participants[state.master], pending: false,
+          replies: [{ backend: 'claude', model: 'claude-version-a', text: 'Check verification', error: '' }],
+          decisions: [{ id: 1, proposal: 'Verify the migration', status: 'unresolved',
+            support: 1, oppose: 1, insufficient: 0, missing: 0,
+            reasons: [{ position: 'oppose', reason: 'Rollback needs a test.' }] }],
+        });
+      } else if (options?.method === 'POST' && !options.plan) {
         state.turns.push({
           id: 'turn-one', question: options.body.question, answer: 'The combined plan',
           master: state.participants[state.master], pending: false, error: '',
@@ -412,18 +421,15 @@ describe('SessionDetail — working indicator placement', () => {
         fireEvent.change(screen.getByRole('combobox', { name: `Model version ${row}` }), { target: { value: model } });
       }
       expect(fetchClaudeModels).toHaveBeenCalledTimes(1);
-      expect(save).toBeDisabled();
-      const lead = screen.getByRole('radio', { name: 'Use model 2 as lead' });
-      fireEvent.click(lead);
-      expect(lead).toBeChecked();
-      expect(lead.closest('.consultation-participant')).toHaveClass('is-lead');
+      expect(save).toBeEnabled();
+      expect(screen.queryByRole('radio', { name: /lead/ })).not.toBeInTheDocument();
       fireEvent.click(save);
       const tab = await screen.findByRole('tab', { name: 'Consultant' });
       expect(tab).toHaveAttribute('aria-selected', 'true');
       expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
         method: 'PUT', body: { participants: [
           { backend: 'claude', model: 'claude-version-a' }, { backend: 'claude', model: 'claude-version-b' },
-        ], master: 1 },
+        ] },
       });
       const regularPosts = postChatMessage.mock.calls.length;
       fireEvent.change(screen.getByRole('textbox', { name: 'Question for consultants' }), { target: { value: 'Plan this change' } });
@@ -435,6 +441,16 @@ describe('SessionDetail — working indicator placement', () => {
       await waitFor(() => expect(onOpenPlan).toHaveBeenCalledWith('CONSULT-1'));
       expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
         method: 'POST', plan: true, body: { turn_id: 'turn-one', replace: false },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
+      expect(await screen.findByText('The revised plan')).toBeInTheDocument();
+      expect(screen.getByText('The combined plan')).toBeInTheDocument();
+      expect(screen.getByText('Added verification.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Unresolved' })).toBeInTheDocument();
+      expect(screen.getByText('Verify the migration')).toBeInTheDocument();
+      expect(screen.getByText('1 support · 1 oppose · 0 insufficient · 0 missing')).toBeInTheDocument();
+      expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
+        method: 'POST', body: { review_of: 'turn-one' },
       });
       fireEvent.click(screen.getByRole('tab', { name: 'Claude' }));
       expect(screen.queryByRole('region', { name: 'Consultation chat' })).not.toBeInTheDocument();

@@ -44,7 +44,10 @@ def register_consultation_routes(app):
 
     @app.post(prefix)
     def ask_consultation(task_id):
-        return dispatch(task_id, lambda service: service.ask(task_id, payload().get('question')), status=202)
+        body = payload()
+        return dispatch(task_id, lambda service: service.ask(
+            task_id, body.get('question'), review_of=body.get('review_of'),
+        ), status=202)
 
     @app.delete(prefix)
     def stop_consultation(task_id):

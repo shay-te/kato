@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon, { BusyIcon } from '../Icon.jsx';
 import MarkdownContent from '../MarkdownContent.jsx';
+import DelphiDecisions from './DelphiDecisions.jsx';
 import { consultationModelLabel } from './consultationOptions.js';
 
-function ConsultationTurn({ turn, onSavePlan, busy, workspaceReady }) {
+function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspaceReady }) {
   const [confirm, setConfirm] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -17,7 +18,9 @@ function ConsultationTurn({ turn, onSavePlan, busy, workspaceReady }) {
     }
   }
 
-  const replyList = turn.replies.map((reply) => {
+  const delphi = Array.isArray(turn.decisions);
+  const visibleReplies = delphi ? turn.replies.filter((reply) => reply.error) : turn.replies;
+  const replyList = visibleReplies.map((reply) => {
     const label = consultationModelLabel(reply);
     const content = reply.error ? <p>{reply.error}</p> : <MarkdownContent>{reply.text}</MarkdownContent>;
     const icon = reply.error ? 'warning' : 'chat-line';
@@ -28,36 +31,60 @@ function ConsultationTurn({ turn, onSavePlan, busy, workspaceReady }) {
       </details>
     );
   });
+  const revised = !!turn.review_of;
+  const repliesLabel = delphi ? 'Unavailable models' : revised ? 'Model critiques' : 'Individual replies';
   const replies = replyList.length > 0 && (
     <details className="consultation-replies">
-      <summary>Individual replies ({replyList.length})</summary>
+      <summary>{repliesLabel} ({replyList.length})</summary>
       {replyList}
     </details>
   );
+  const progressLabel = delphi ? 'Running Delphi review' : revised ? 'Reviewing the draft' : 'Consulting the selected models';
   const progress = turn.pending && (
-    <p role="status"><Icon name="spinner" spin /> Consulting the selected models</p>
+    <p role="status"><Icon name="spinner" spin /> {progressLabel}</p>
   );
   const error = turn.error && <p className="consultation-feedback" role="alert">{turn.error}</p>;
   const saveTitle = workspaceReady ? undefined : 'Prepare the task workspace before saving a plan.';
   const saveLabel = confirm ? 'Replace plan.md' : 'Save as plan';
-  const author = turn.master && <p className="consultation-meta">Synthesized by {consultationModelLabel(turn.master)}</p>;
+  const author = !delphi && turn.master && <p className="consultation-meta">Synthesized by {consultationModelLabel(turn.master)}</p>;
+  const reviewTitle = !workspaceReady
+    ? 'Prepare the task workspace before reviewing this answer.'
+    : running || busy
+      ? 'Wait for the current consultation to finish or stop it first.'
+      : 'Run a Delphi round with the original models to find agreement and open questions.';
+  const heading = delphi ? 'Delphi review' : revised ? 'Review round' : turn.question;
+  const decisions = turn.decisions?.length > 0 && <DelphiDecisions decisions={turn.decisions} />;
+  const changes = turn.changes && (
+    <div className="consultation-changes">
+      <strong>What changed</strong>
+      <MarkdownContent>{turn.changes}</MarkdownContent>
+    </div>
+  );
   const answer = turn.answer && (
     <>
       {author}
+      {changes}
       <MarkdownContent>{turn.answer}</MarkdownContent>
-      <button type="button" className="plan-action" onClick={savePlan} disabled={busy || !workspaceReady}
-        title={saveTitle}>
-        <Icon name="notes" /> {saveLabel}
-      </button>
+      <div className="consultation-answer-actions">
+        <button type="button" className="plan-action" title={reviewTitle}
+          disabled={busy || running || !workspaceReady} onClick={() => onReview(turn.id)}>
+          <Icon name="loop" /> Review again
+        </button>
+        <button type="button" className="plan-action" onClick={savePlan} disabled={busy || !workspaceReady}
+          title={saveTitle}>
+          <Icon name="notes" /> {saveLabel}
+        </button>
+      </div>
     </>
   );
   const savedMessage = saved && <span className="consultation-saved" role="status"> Saved to plan.md</span>;
 
   return (
     <article className="consultation-turn">
-      <p className="consultation-question">{turn.question}</p>
+      <p className="consultation-question">{heading}</p>
       {progress}
       {error}
+      {decisions}
       {answer}
       {savedMessage}
       {replies}
@@ -95,9 +122,13 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
     return result;
   }
 
-  const master = consultationModelLabel(state.participants[state.master]);
+  function review(turnId) {
+    return act({ method: 'POST', body: { review_of: turnId } });
+  }
+
   const turnList = state.turns.map((turn) => {
-    return <ConsultationTurn key={turn.id} turn={turn} onSavePlan={savePlan} busy={busy} workspaceReady={workspaceReady} />;
+    return <ConsultationTurn key={turn.id} turn={turn} onSavePlan={savePlan} onReview={review}
+      busy={busy} running={running} workspaceReady={workspaceReady} />;
   });
   const intro = !turnList.length && <p>Ask for a plan, compare approaches, or request a second opinion.</p>;
   const issue = error || (!workspaceReady && 'Prepare the task workspace before asking a question.');
@@ -118,7 +149,7 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
   return (
     <section className="consultation-chat" aria-label="Consultation chat">
       <div className="consultation-transcript">
-        <p className="consultation-meta"><Icon name="check-double" /> Lead model {master} · {state.participants.length} models</p>
+        <p className="consultation-meta"><Icon name="check-double" /> {state.participants.length} models</p>
         {intro}
         {turnList}
         <div ref={latest} />

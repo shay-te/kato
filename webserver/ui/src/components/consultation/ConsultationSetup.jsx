@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchClaudeModels, fetchModels } from '../../api.js';
 import { useEscapeKey } from '../../hooks/useEscapeKey.js';
-import { cx } from '../../utils/cx.js';
 import { chatAgentIcon } from '../../utils/settingsNavGroups.js';
 import { backendLabel } from '../AgentBackendChip.jsx';
 import Icon from '../Icon.jsx';
@@ -10,7 +9,7 @@ import ModalShell from '../ModalShell.jsx';
 import SettingsChoice from '../settings/SettingsChoice.jsx';
 import { consultationSetupReason } from './consultationOptions.js';
 
-function Participant({ row, agents, number, master, onMaster, onUpdate, onRemove, radioName, loadModels }) {
+function Participant({ row, agents, number, onUpdate, onRemove, loadModels }) {
   const listId = useId();
   const [models, setModels] = useState([]);
 
@@ -27,10 +26,9 @@ function Participant({ row, agents, number, master, onMaster, onUpdate, onRemove
   const suggestions = models.map(({ id, label }) => {
     return <option key={id} value={id} label={label} />;
   });
-  const selected = row.id === master;
   const removeLabel = `Remove model ${number}`;
   return (
-    <div className={cx('consultation-participant', selected && 'is-lead')}>
+    <div className="consultation-participant">
       <label className="consultation-field">
         Agent
         <SettingsChoice label={`Agent ${number}`} value={row.backend} options={agents}
@@ -42,11 +40,6 @@ function Participant({ row, agents, number, master, onMaster, onUpdate, onRemove
           list={listId} value={row.model} placeholder="Configured default"
           onChange={(event) => onUpdate(row.id, { model: event.target.value })} />
         <datalist id={listId}>{suggestions}</datalist>
-      </label>
-      <label className="consultation-lead">
-        <input type="radio" name={radioName} aria-label={`Use model ${number} as lead`}
-          checked={selected} onChange={() => onMaster(row.id)} />
-        Lead model
       </label>
       <button type="button" className="consultation-remove" aria-label={removeLabel} title={removeLabel}
         onClick={() => onRemove(row.id)}>
@@ -63,7 +56,6 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     return initial.map((row, index) => ({ ...row, id: index }));
   });
   const nextId = useRef(rows.length);
-  const [master, setMaster] = useState(() => rows[state?.master]?.id);
   const catalogs = useRef(new Map());
   const loadModels = useRef((backend) => {
     if (!catalogs.current.has(backend)) {
@@ -74,7 +66,6 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     }
     return catalogs.current.get(backend);
   });
-  const radioName = useId();
   useEscapeKey(onClose);
 
   function update(id, changes) {
@@ -82,7 +73,6 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
   }
 
   function remove(id) {
-    if (id === master) { setMaster(undefined); }
     setRows((current) => current.filter((row) => row.id !== id));
   }
 
@@ -90,7 +80,6 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     event.preventDefault();
     onSave({
       participants: rows.map(({ backend, model }) => ({ backend, model: model.trim() })),
-      master: rows.findIndex((row) => row.id === master),
     });
   }
 
@@ -99,15 +88,14 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     setRows((current) => [...current, { backend: '', model: '', id }]);
   }
 
-  const reason = consultationSetupReason(rows, master, backends);
+  const reason = consultationSetupReason(rows, backends);
   const agents = [{ value: '', label: 'Choose agent' }, ...backends.map((backend) => ({
     value: backend, label: backendLabel(backend), icon: chatAgentIcon(backend),
   }))];
   const blocked = busy || !!reason;
   const rowsView = rows.map((row, index) => {
     return <Participant key={row.id} row={row} number={index + 1} agents={agents}
-      master={master} onMaster={setMaster} onUpdate={update} onRemove={remove}
-      radioName={radioName} loadModels={loadModels.current} />;
+      onUpdate={update} onRemove={remove} loadModels={loadModels.current} />;
   });
   const feedback = error && <p className="consultation-feedback" role="alert">{error}</p>;
   const saveTitle = busy ? 'Saving this consultation.' : reason;
@@ -116,7 +104,7 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     <ModalShell title={title} ariaLabel="Multi Chat Consultant" onClose={onClose} extraClass="consultation-modal">
       <form className="consultation-form" onSubmit={save}>
         <div className="consultation-config">
-          <p className="consultation-intro">Each model answers independently. The lead model combines their replies into one answer.</p>
+          <p className="consultation-intro">Choose the models that will answer independently and vote on decisions in Delphi reviews.</p>
           <div className="consultation-participants">{rowsView}</div>
           <button type="button" className="plan-action" onClick={add}>
             <Icon name="plus" /> Add model

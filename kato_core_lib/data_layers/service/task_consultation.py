@@ -34,10 +34,10 @@ class TaskConsultation(MultiChatService):
     def workspace_ready(self, task_id):
         return bool(task_workspace_root(self._workspace_manager, task_id))
 
-    def ask(self, task_id, question):
+    def ask(self, task_id, question, *, review_of=None):
         if not self.workspace_ready(task_id):
             raise ConsultationConflict('Prepare the task workspace before running a consultation.')
-        return super().ask(task_id, question)
+        return super().ask(task_id, question, review_of=review_of)
 
     def save_plan(self, task_id, turn_id, *, replace=False):
         root = task_workspace_root(self._workspace_manager, task_id)

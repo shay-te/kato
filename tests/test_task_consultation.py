@@ -29,6 +29,12 @@ class Provider(object):
 
     def investigate(self, prompt, **options):
         self.calls.append((self.backend, prompt, options))
+        if 'Facilitate an anonymous Delphi round' in prompt:
+            return '{"decisions":[{"proposal":"Add verification","against":"May need a separate fixture"}]}'
+        if 'Independently assess' in prompt:
+            return '{"votes":[{"id":1,"position":"support","reason":"Verification catches regressions."}]}'
+        if 'Revise the draft' in prompt:
+            return '# Revised plan\n<!-- consultation-changes -->\nAdded verification.'
         return '# Implementation plan\n\n## Progress\n- [ ] Verify the change' if 'Write one answer' in prompt else 'Independent reply.'
 
 
@@ -59,6 +65,16 @@ class TaskConsultationTests(unittest.TestCase):
             agent_service=AgentServiceWithConsultant(consultation),
         )
 
+    def completed(self, client):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            state = client.get(self.URL).json['consultation']
+            if not state['running']:
+                break
+            time.sleep(0.005)
+        self.assertFalse(state['running'])
+        return state
+
     def test_configure_consult_save_plan_and_reload(self):
         client = self.app().test_client()
         self.assertEqual(client.get(self.URL).json['consultation']['turns'], [])
@@ -70,13 +86,7 @@ class TaskConsultationTests(unittest.TestCase):
         clone = self.workspace.repository_path('TASK-1', 'repo')
         clone.mkdir()
         self.assertEqual(client.post(self.URL, json={'question': 'Request a plan'}).status_code, 202)
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline:
-            state = client.get(self.URL).json['consultation']
-            if not state['running']:
-                break
-            time.sleep(0.005)
-        self.assertFalse(state['running'])
+        state = self.completed(client)
         turn = state['turns'][0]
         self.assertIn('Implementation plan', turn['answer'])
         self.assertEqual([name for name, _, _ in self.providers.calls][-1], 'codex')
@@ -98,6 +108,26 @@ class TaskConsultationTests(unittest.TestCase):
         self.assertEqual(plan.read_text(), turn['answer'])
         self.assertEqual(client.post(self.URL + '/plan', json={'turn_id': turn['id']}).status_code, 200)
         self.assertEqual(self.app().test_client().get(self.URL).json['consultation'], state)
+
+    def test_review_endpoint_keeps_original_and_only_saves_revision_on_request(self):
+        client = self.app().test_client()
+        self.workspace.create(task_id='TASK-1')
+        client.put(self.URL, json=self.CONFIG)
+        self.assertEqual(client.post(self.URL, json={'review_of': 'unknown'}).status_code, 400)
+        client.post(self.URL, json={'question': 'Plan a change'})
+        original = self.completed(client)['turns'][0]
+        self.assertEqual(client.post(self.URL, json={'review_of': original['id']}).status_code, 202)
+        old, new = self.completed(client)['turns']
+        self.assertEqual(original, old)
+        self.assertEqual(new['review_of'], old['id'])
+        self.assertEqual(new['changes'], 'Added verification.')
+        self.assertEqual(new['decisions'][0]['status'], 'consensus')
+        plan = self.workspace.workspace_path('TASK-1') / 'plan.md'
+        self.assertFalse(plan.exists())
+        self.assertEqual(client.post(self.URL + '/plan', json={'turn_id': new['id']}).status_code, 200)
+        self.assertIn('# Revised plan', plan.read_text())
+        self.assertIn('**Consensus** — Add verification (2 support', plan.read_text())
+        self.assertNotIn('Added verification.', plan.read_text())
 
     def test_unconfigured_server_explains_unavailable(self):
         client = create_app(fallback_state_dir=str(self.root / 'sessions')).test_client()
