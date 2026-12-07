@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AgentBackendChip, { backendLabel } from './AgentBackendChip.jsx';
 import { fetchTaskChats, renameTaskChat, startTaskChat } from '../api.js';
-import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
+import { AGENT_SESSION_ID, MAX_CHAT_NAME_LENGTH } from '../constants/sessionFields.js';
 import { useEscapeKey } from '../hooks/useEscapeKey.js';
 import { toast } from '../stores/toastStore.js';
 import { createPortal } from 'react-dom';
@@ -240,7 +240,7 @@ export default function ChatsMenu({
               autoFocus
               aria-label="Chat name"
               placeholder="Name this chat — empty clears it"
-              maxLength={120}
+              maxLength={MAX_CHAT_NAME_LENGTH}
               onChange={(e) => setRenaming({ sid, value: e.target.value })}
               onKeyDown={(e) => {
                 // Escape cancels the rename WITHOUT closing the menu — the

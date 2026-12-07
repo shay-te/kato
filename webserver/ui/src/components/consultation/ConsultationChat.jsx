@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon, { BusyIcon } from '../Icon.jsx';
+import CopyResponseButton from '../CopyResponseButton.jsx';
+import { StickyPrompt } from '../EventLog.jsx';
 import MarkdownContent from '../MarkdownContent.jsx';
 import DelphiDecisions from './DelphiDecisions.jsx';
+import ConsultationTitle from './ConsultationTitle.jsx';
 import { consultationModelLabel } from './consultationOptions.js';
 
 function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspaceReady }) {
@@ -22,7 +25,12 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
   const visibleReplies = delphi ? turn.replies.filter((reply) => reply.error) : turn.replies;
   const replyList = visibleReplies.map((reply) => {
     const label = consultationModelLabel(reply);
-    const content = reply.error ? <p>{reply.error}</p> : <MarkdownContent>{reply.text}</MarkdownContent>;
+    const content = reply.error ? <p>{reply.error}</p> : (
+      <>
+        <MarkdownContent>{reply.text}</MarkdownContent>
+        <CopyResponseButton label={`reply from ${label}`} getText={() => reply.text} />
+      </>
+    );
     const icon = reply.error ? 'warning' : 'chat-line';
     return (
       <details key={`${reply.backend}:${reply.model}`}>
@@ -52,7 +60,9 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
     : running || busy
       ? 'Wait for the current consultation to finish or stop it first.'
       : 'Run a Delphi round with the original models to find agreement and open questions.';
-  const heading = delphi ? 'Delphi review' : revised ? 'Review round' : turn.question;
+  const reviewHeading = delphi ? 'Delphi review' : 'Review round';
+  const prompt = revised ? <p className="consultation-question">{reviewHeading}</p>
+    : <StickyPrompt text={turn.question} epoch={turn.asked_at} scrollport=".consultation-transcript" />;
   const decisions = turn.decisions?.length > 0 && <DelphiDecisions decisions={turn.decisions} />;
   const changes = turn.changes && (
     <div className="consultation-changes">
@@ -66,6 +76,7 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
       {changes}
       <MarkdownContent>{turn.answer}</MarkdownContent>
       <div className="consultation-answer-actions">
+        <CopyResponseButton getText={() => turn.answer} />
         <button type="button" className="plan-action" title={reviewTitle}
           disabled={busy || running || !workspaceReady} onClick={() => onReview(turn.id)}>
           <Icon name="loop" /> Review again
@@ -80,8 +91,8 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
   const savedMessage = saved && <span className="consultation-saved" role="status"> Saved to plan.md</span>;
 
   return (
-    <article className="consultation-turn">
-      <p className="consultation-question">{heading}</p>
+    <article className="chat-turn consultation-turn">
+      {prompt}
       {progress}
       {error}
       {decisions}
@@ -126,6 +137,10 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
     return act({ method: 'POST', body: { review_of: turnId } });
   }
 
+  function rename(name) {
+    return act({ method: 'PATCH', body: { name } });
+  }
+
   const turnList = state.turns.map((turn) => {
     return <ConsultationTurn key={turn.id} turn={turn} onSavePlan={savePlan} onReview={review}
       busy={busy} running={running} workspaceReady={workspaceReady} />;
@@ -148,6 +163,7 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
 
   return (
     <section className="consultation-chat" aria-label="Consultation chat">
+      <ConsultationTitle name={state.name} busy={busy} running={running} onRename={rename} />
       <div className="consultation-transcript">
         <p className="consultation-meta"><Icon name="check-double" /> {state.participants.length} models</p>
         {intro}

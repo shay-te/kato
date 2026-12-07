@@ -49,6 +49,11 @@ def register_consultation_routes(app):
             task_id, body.get('question'), review_of=body.get('review_of'),
         ), status=202)
 
+    @app.patch(prefix)
+    def rename_consultation(task_id):
+        name = payload().get('name')
+        return dispatch(task_id, lambda service: service.rename(task_id, name))
+
     @app.delete(prefix)
     def stop_consultation(task_id):
         return dispatch(task_id, lambda service: service.stop(task_id))

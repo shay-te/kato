@@ -12,6 +12,7 @@ from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
 from kato_core_lib.data_layers.service.implementation_service import ImplementationService
 from kato_core_lib.data_layers.service.read_only_investigation import read_only_task_investigation
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
+from kato_core_lib.helpers.chat_name_store import normalize_chat_name
 from kato_core_lib.helpers.plan_writer import PLAN_FILENAME, read_task_plan, write_plan
 from kato_core_lib.helpers.workspace_repo_utils import task_workspace_root
 
@@ -38,6 +39,9 @@ class TaskConsultation(MultiChatService):
         if not self.workspace_ready(task_id):
             raise ConsultationConflict('Prepare the task workspace before running a consultation.')
         return super().ask(task_id, question, review_of=review_of)
+
+    def rename(self, task_id, name):
+        return super().rename(task_id, normalize_chat_name(name) if isinstance(name, str) else None)
 
     def save_plan(self, task_id, turn_id, *, replace=False):
         root = task_workspace_root(self._workspace_manager, task_id)

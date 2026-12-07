@@ -2,6 +2,7 @@
 
 import logging
 from threading import Event, Lock, Thread
+from time import time
 from uuid import uuid4
 
 from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, consult, selection
@@ -37,6 +38,18 @@ class MultiChatService(object):
             self._save(task_id, state)
             return state
 
+    def rename(self, task_id, name):
+        if not isinstance(name, str):
+            raise ConsultationError('Provide a consultation name.')
+        with self._lock:
+            self._require_idle(task_id)
+            state = self._state(task_id)
+            if not state['participants']:
+                raise ConsultationError('Configure the consultation before naming it.')
+            state['name'] = name
+            self._save(task_id, state)
+            return state
+
     def ask(self, task_id, question, *, review_of=None):
         if review_of is None and (not isinstance(question, str) or not question.strip() or len(question) > 24_000):
             raise ConsultationError('Enter a question of up to 24,000 characters.')
@@ -55,7 +68,7 @@ class MultiChatService(object):
                 config = {'participants': participants, 'master': participants.index(source['master'])}
                 history = history[:index]
             pending = {
-                'id': uuid4().hex, 'question': question.strip(), 'answer': '',
+                'id': uuid4().hex, 'question': question, 'answer': '', 'asked_at': time(),
                 'master': config['participants'][config['master']],
                 'replies': [], 'error': '', 'pending': True,
             }

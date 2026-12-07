@@ -964,6 +964,7 @@ export default function SessionDetail({
   const setupReason = consultation.state?.running ? 'Stop the consultation or wait for it to finish before changing models.' : '';
   const consultationTabs = (
     <ConsultationTabs configured={configured} active={showConsultant} running={consultation.state?.running}
+      name={consultation.state?.name || undefined}
       setupReason={setupReason} onSelect={() => { setConsultantSelected(true); consultation.refresh(); }}
       onSetup={() => { setConsultationSetupOpen(true); consultation.refresh(); }} />
   );

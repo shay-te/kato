@@ -40,7 +40,8 @@ vi.mock('./SessionHeader.jsx', () => ({
     <div data-testid="session-header-placeholder">Select a task</div>
   ),
 }));
-vi.mock('./EventLog.jsx', () => ({
+vi.mock('./EventLog.jsx', async (importOriginal) => ({
+  ...await importOriginal(),
   default: ({ footer }) => <div id="event-log" data-testid="event-log">{footer}</div>,
 }));
 // The mock exposes a button that invokes the real ``onSubmit`` prop
@@ -390,6 +391,7 @@ describe('SessionDetail — working indicator placement', () => {
     const onOpenPlan = vi.fn();
     consultationRequest.mockImplementation(async (task, options) => {
       if (options?.method === 'PUT') { Object.assign(state, options.body, { master: 0 }); }
+      if (options?.method === 'PATCH') { state.name = options.body.name; }
       if (options?.body?.review_of) {
         state.turns.push({
           id: 'reviewed-turn', question: 'Plan this change', answer: 'The revised plan', changes: 'Added verification.',
@@ -431,11 +433,30 @@ describe('SessionDetail — working indicator placement', () => {
           { backend: 'claude', model: 'claude-version-a' }, { backend: 'claude', model: 'claude-version-b' },
         ] },
       });
+      fireEvent.click(screen.getByRole('button', { name: 'Rename consultation' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Consultation name' }), { target: { value: 'Migration review' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save consultation name' }));
+      expect(await screen.findByRole('tab', { name: 'Migration review' })).toHaveAttribute('aria-selected', 'true');
       const regularPosts = postChatMessage.mock.calls.length;
       fireEvent.change(screen.getByRole('textbox', { name: 'Question for consultants' }), { target: { value: 'Plan this change' } });
       fireEvent.click(screen.getByRole('button', { name: 'Ask models' }));
       expect(await screen.findByText('The combined plan')).toBeInTheDocument();
+      expect(screen.getByText('Plan this change').closest('.chat-sticky-prompt')).toHaveTextContent(/you asked/i);
       expect(screen.getByText('Individual replies (1)')).toBeInTheDocument();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      try {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy response' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('The combined plan'));
+        screen.getByText('Individual replies (1)').closest('details').open = true;
+        screen.getByText('Claude · claude-version-a').closest('details').open = true;
+        fireEvent.click(screen.getByRole('button', { name: 'Copy reply from Claude · claude-version-a' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('First opinion'));
+      } finally {
+        if (clipboard) { Object.defineProperty(navigator, 'clipboard', clipboard); }
+        else { delete navigator.clipboard; }
+      }
       expect(postChatMessage).toHaveBeenCalledTimes(regularPosts);
       fireEvent.click(screen.getByRole('button', { name: 'Save as plan' }));
       await waitFor(() => expect(onOpenPlan).toHaveBeenCalledWith('CONSULT-1'));

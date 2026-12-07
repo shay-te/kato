@@ -49,7 +49,7 @@ def _norm_id(chat_id: object) -> str:
     return str(chat_id or '').strip()
 
 
-def _norm_name(name: object) -> str:
+def normalize_chat_name(name: object) -> str:
     """Collapse whitespace and cap the length.
 
     Newlines matter: the name is rendered in a single-line row, and a pasted
@@ -73,7 +73,7 @@ def read_chat_names() -> dict[str, str]:
         return {}
     names: dict[str, str] = {}
     for chat_id, name in data.items():
-        key, value = _norm_id(chat_id), _norm_name(name)
+        key, value = _norm_id(chat_id), normalize_chat_name(name)
         if key and value:
             names[key] = value
     return names
@@ -95,7 +95,7 @@ def set_chat_name(chat_id: str, name: object) -> str:
     key = _norm_id(chat_id)
     if not key:
         return ''
-    value = _norm_name(name)
+    value = normalize_chat_name(name)
     with _lock:
         names = read_chat_names()
         if names.get(key, '') == value:

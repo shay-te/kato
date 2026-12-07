@@ -103,10 +103,27 @@ class MultiChatTests(unittest.TestCase):
             service.ask('task', 'Overlapping question')
         with self.assertRaises(ConsultationConflict):
             service.configure('task', MODELS, 1)
+        with self.assertRaises(ConsultationConflict):
+            service.rename('task', 'In progress')
         service.stop('task')
         self.assertEqual(self.completed(service)['error'], 'Consultation stopped.')
         self.assertFalse(any('Write one answer' in prompt for prompt in calls))
         self.assertFalse(service.stop('task')['running'])
+
+    def test_thread_name_and_exact_user_prompt_are_persisted(self):
+        service = self.service(lambda *args: 'Answer.')
+        with self.assertRaises(ConsultationError):
+            service.rename('task', 'Name')
+        with self.assertRaises(ConsultationError):
+            service.rename('task', None)
+        service.configure('task', MODELS, None)
+        self.assertEqual(service.rename('task', 'Named')['name'], 'Named')
+        question = ' First line\n  Second line\n'
+        service.ask('task', question)
+        turn = self.completed(service)
+        self.assertEqual(turn['question'], question)
+        self.assertGreater(turn['asked_at'], 0)
+        self.assertEqual(self.service(lambda *args: '').state('task')['name'], 'Named')
 
     def test_review_runs_one_round_with_the_original_team_and_preserves_the_draft(self):
         calls = []

@@ -2294,6 +2294,27 @@ body {
   margin-inline-end: $SPACE-4;
 }
 
+.consultation-tab-name {
+  max-width: $SPACE-160;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.consultation-name-form {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: $SPACE-4;
+}
+
+.consultation-name-form .settings-drawer-input {
+  flex: 1;
+  min-width: 0;
+  height: $SPACE-30;
+  font-family: inherit;
+}
+
 .consultation-meta,
 .consultation-saved {
   color: $C-CYAN-78;
@@ -2441,7 +2462,8 @@ body {
   font-size: $TEXT-12;
 }
 
-.consultation-turn {
+.chat-turn.consultation-turn {
+  display: block;
   padding: $SPACE-12 0;
   border-top: 1px solid $C-NEUTRAL-100-A10;
   overflow-wrap: anywhere;
@@ -2947,6 +2969,10 @@ button#session-task-summary:hover { text-decoration: underline; }
    * blur on all four sides; because the bar bleeds to the chat's edges,
    * that blur piled up against the panel wall and read as a thick blue
    * left border. The hairlines above already frame the bar. */
+}
+
+.consultation-turn > .chat-sticky-prompt {
+  margin-inline: calc(-1 * #{$SPACE-16});
 }
 
 /* Jump-to-comment icon on a comment-run prompt (kato addressing an

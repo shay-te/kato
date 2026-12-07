@@ -133,6 +133,18 @@ class TaskConsultationTests(unittest.TestCase):
         client = create_app(fallback_state_dir=str(self.root / 'sessions')).test_client()
         self.assertEqual(client.get(self.URL).status_code, 503)
 
+    def test_name_is_normalized_and_survives_reload_and_reconfiguration(self):
+        client = self.app().test_client()
+        self.assertEqual(client.patch(self.URL, json={'name': 'Draft'}).status_code, 400)
+        client.put(self.URL, json=self.CONFIG)
+        self.assertEqual(client.patch(self.URL, json={}).status_code, 400)
+        result = client.patch(self.URL, json={'name': '  Migration\n review \t'})
+        self.assertEqual(result.json['consultation']['name'], 'Migration review')
+        reloaded = self.app().test_client()
+        self.assertEqual(reloaded.get(self.URL).json['consultation']['name'], 'Migration review')
+        self.assertEqual(reloaded.put(self.URL, json=self.CONFIG).json['consultation']['name'], 'Migration review')
+        self.assertEqual(reloaded.patch(self.URL, json={'name': ''}).json['consultation']['name'], '')
+
 
 class ReadOnlyInvestigationGateTests(unittest.TestCase):
     def test_investigation_calls_go_through_shared_service(self):

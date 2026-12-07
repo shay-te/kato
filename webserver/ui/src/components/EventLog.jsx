@@ -4,6 +4,7 @@ import Bubble from './Bubble.jsx';
 import Icon from './Icon.jsx';
 import MarkdownContent from './MarkdownContent.jsx';
 import StickyHeader from './StickyHeader.jsx';
+import CopyResponseButton from './CopyResponseButton.jsx';
 import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
 import { BUBBLE_KIND } from '../constants/bubbleKind.js';
 import { CLAUDE_EVENT, CLAUDE_SYSTEM_SUBTYPE } from '../constants/claudeEvent.js';
@@ -490,19 +491,9 @@ export function collectTurnResponseText(turnEl) {
 // chat apps). Walks up to its ``.chat-turn`` and copies the entire response to
 // that prompt (every bubble), with brief "Copied" feedback.
 function TurnCopyButton() {
-  const { copied, copy } = useCopyAction();
   return (
     <div className="chat-turn-actions">
-      <button
-        type="button"
-        className="chat-turn-copy tooltip-start"
-        onClick={(e) => copy(collectTurnResponseText(e.currentTarget.closest('.chat-turn')), e)}
-        aria-label="Copy response"
-        data-tooltip={copied ? 'Copied' : 'Copy the full response'}
-      >
-        <Icon name={copied ? 'check' : 'copy'} />
-        <span className="chat-turn-copy-label">{copied ? 'Copied' : 'Copy'}</span>
-      </button>
+      <CopyResponseButton getText={(event) => collectTurnResponseText(event.currentTarget.closest('.chat-turn'))} />
     </div>
   );
 }
@@ -980,7 +971,7 @@ function formatPromptTime(epoch) {
 // ``images`` (refs, utils/promptImages.js) are drawn as thumbnails under the
 // text; only when none can be drawn does the text say "(2 images attached)",
 // as it always did. ``imageCount`` is every image the prompt carried.
-function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, epoch = 0 }) {
+export function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, epoch = 0, scrollport = '#event-log' }) {
   const [expanded, toggle] = useExpandable();
   const promptTime = formatPromptTime(epoch);
   const commentStatusMap = useContext(CommentStatusContext);
@@ -1050,7 +1041,7 @@ function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, epoch = 0
     const node = promptRef.current;
     if (!node) { return; }
     scrollElementToTop(
-      node.closest('.chat-turn') || node, node.closest('#event-log'),
+      node.closest('.chat-turn') || node, node.closest(scrollport),
     );
   }
   // INLINE, in the meta row beside "You asked" — not floated into a corner.
