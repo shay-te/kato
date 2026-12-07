@@ -118,7 +118,7 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
   return (
     <section className="consultation-chat" aria-label="Consultation chat">
       <div className="consultation-transcript">
-        <p className="consultation-meta"><Icon name="check-double" /> Master {master} · {state.participants.length} models</p>
+        <p className="consultation-meta"><Icon name="check-double" /> Lead model {master} · {state.participants.length} models</p>
         {intro}
         {turnList}
         <div ref={latest} />

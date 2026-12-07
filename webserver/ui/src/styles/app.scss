@@ -2296,43 +2296,159 @@ body {
 }
 
 .adopt-session-modal.consultation-modal {
-  width: min(44rem, 94vw);
+  width: min(39rem, 94vw);
+  background: $C-NEUTRAL-09;
+  border-color: $C-NEUTRAL-32;
+  border-radius: $RADIUS-16;
+  box-shadow: $SHADOW-25;
+  overflow: hidden;
+}
+
+.consultation-modal .adopt-session-modal-header {
+  padding: $SPACE-14 $SPACE-20;
+}
+
+.consultation-modal .adopt-session-modal-header h2 {
+  font-size: $TEXT-16;
+  font-weight: 600;
+}
+
+.consultation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: $SPACE-8;
+}
+
+.consultation-title svg {
+  color: $C-CYAN-78;
 }
 
 .consultation-form {
-  padding: $SPACE-16;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.consultation-form > p:first-child {
+.consultation-config {
+  overflow: auto;
+  padding: $SPACE-16 $SPACE-20;
+}
+
+.consultation-intro {
   margin: 0 0 $SPACE-16;
   color: $C-NEUTRAL-79;
+  line-height: 1.5;
 }
 
-.consultation-participant {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
+.consultation-participants {
+  display: grid;
   gap: $SPACE-8;
   margin-bottom: $SPACE-12;
 }
 
-.consultation-participant > label:not(.consultation-master) {
-  flex: 1 1 10rem;
+.consultation-participant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto $ICON-BOX-LG;
+  align-items: end;
+  gap: $SPACE-8;
+  padding: $SPACE-10;
+  border: 1px solid $C-NEUTRAL-16;
+  border-radius: $RADIUS-10;
+  background: $C-NEUTRAL-100-A06;
 }
 
-.consultation-master {
+.consultation-participant.is-lead {
+  border-color: $C-CYAN-52-A55;
+  background: $C-CYAN-52-A18;
+}
+
+.consultation-field {
+  display: grid;
+  gap: $SPACE-4;
+  min-width: 0;
+  font-size: $TEXT-12;
+  color: $C-NEUTRAL-79;
+}
+
+.consultation-field .settings-drawer-input {
+  width: 100%;
+  min-width: 0;
+  font-family: inherit;
+}
+
+.consultation-lead,
+.consultation-remove {
   display: inline-flex;
   align-items: center;
-  gap: $SPACE-4;
-  align-self: center;
+  justify-content: center;
+  min-height: $SPACE-40;
+  color: $C-NEUTRAL-79;
+  cursor: pointer;
+}
+
+.consultation-lead {
+  gap: $SPACE-6;
+  padding-inline: $SPACE-8;
+  border-radius: $RADIUS-8;
+  white-space: nowrap;
+}
+
+.consultation-lead input {
+  margin: 0;
+  accent-color: $C-CYAN-52;
+}
+
+.consultation-lead:hover,
+.consultation-lead:focus-within,
+.is-lead .consultation-lead {
   color: $C-CYAN-78;
+  background: $C-NEUTRAL-100-A06;
+}
+
+.consultation-remove {
+  border: 0;
+  border-radius: $RADIUS-8;
+  background: transparent;
+}
+
+.consultation-remove:hover {
+  color: $C-RED-82;
+  background: $C-NEUTRAL-100-A06;
 }
 
 .consultation-actions {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: $SPACE-8;
+  padding: $SPACE-12 $SPACE-20;
+  border-top: 1px solid $C-NEUTRAL-16;
+}
+
+.consultation-actions button {
+  flex-shrink: 0;
+}
+
+.consultation-guidance {
+  margin: 0;
+  color: $C-NEUTRAL-79;
+  font-size: $TEXT-12;
+}
+
+@media (max-width: 35rem) {
+  .consultation-participant {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .consultation-lead { justify-self: start; }
+  .consultation-remove { justify-self: end; width: $ICON-BOX-LG; }
+
+  .consultation-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .consultation-guidance { flex: 1 1 max-content; }
 }
 
 .consultation-chat {

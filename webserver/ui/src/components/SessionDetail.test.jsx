@@ -413,7 +413,10 @@ describe('SessionDetail — working indicator placement', () => {
       }
       expect(fetchClaudeModels).toHaveBeenCalledTimes(1);
       expect(save).toBeDisabled();
-      fireEvent.click(screen.getByRole('radio', { name: 'Use model 2 as master' }));
+      const lead = screen.getByRole('radio', { name: 'Use model 2 as lead' });
+      fireEvent.click(lead);
+      expect(lead).toBeChecked();
+      expect(lead.closest('.consultation-participant')).toHaveClass('is-lead');
       fireEvent.click(save);
       const tab = await screen.findByRole('tab', { name: 'Consultant' });
       expect(tab).toHaveAttribute('aria-selected', 'true');

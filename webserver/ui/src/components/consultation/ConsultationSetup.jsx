@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchClaudeModels, fetchModels } from '../../api.js';
 import { useEscapeKey } from '../../hooks/useEscapeKey.js';
+import { cx } from '../../utils/cx.js';
 import { chatAgentIcon } from '../../utils/settingsNavGroups.js';
 import { backendLabel } from '../AgentBackendChip.jsx';
 import Icon from '../Icon.jsx';
@@ -27,26 +28,28 @@ function Participant({ row, agents, number, master, onMaster, onUpdate, onRemove
     return <option key={id} value={id} label={label} />;
   });
   const selected = row.id === master;
+  const removeLabel = `Remove model ${number}`;
   return (
-    <div className="consultation-participant">
-      <label>
+    <div className={cx('consultation-participant', selected && 'is-lead')}>
+      <label className="consultation-field">
         Agent
         <SettingsChoice label={`Agent ${number}`} value={row.backend} options={agents}
           onChange={(backend) => onUpdate(row.id, { backend, model: '' })} />
       </label>
-      <label>
+      <label className="consultation-field">
         Model version
         <input className="settings-drawer-input" aria-label={`Model version ${number}`}
           list={listId} value={row.model} placeholder="Configured default"
           onChange={(event) => onUpdate(row.id, { model: event.target.value })} />
         <datalist id={listId}>{suggestions}</datalist>
       </label>
-      <label className="consultation-master">
-        <input type="radio" name={radioName} aria-label={`Use model ${number} as master`}
+      <label className="consultation-lead">
+        <input type="radio" name={radioName} aria-label={`Use model ${number} as lead`}
           checked={selected} onChange={() => onMaster(row.id)} />
-        Master
+        Lead model
       </label>
-      <button type="button" className="plan-action" aria-label={`Remove model ${number}`} onClick={() => onRemove(row.id)}>
+      <button type="button" className="consultation-remove" aria-label={removeLabel} title={removeLabel}
+        onClick={() => onRemove(row.id)}>
         <Icon name="trash" />
       </button>
     </div>
@@ -106,24 +109,26 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
       master={master} onMaster={setMaster} onUpdate={update} onRemove={remove}
       radioName={radioName} loadModels={loadModels.current} />;
   });
-  const guidance = error || reason;
-  const role = error ? 'alert' : 'status';
-  const feedback = guidance && <p className="consultation-feedback" role={role}>{guidance}</p>;
+  const feedback = error && <p className="consultation-feedback" role="alert">{error}</p>;
   const saveTitle = busy ? 'Saving this consultation.' : reason;
+  const title = <span className="consultation-title"><Icon name="chat-line" /> Multi Chat Consultant</span>;
   return createPortal(
-    <ModalShell title="Multi Chat Consultant" ariaLabel="Multi Chat Consultant" onClose={onClose} extraClass="consultation-modal">
+    <ModalShell title={title} ariaLabel="Multi Chat Consultant" onClose={onClose} extraClass="consultation-modal">
       <form className="consultation-form" onSubmit={save}>
-        <p>Each model answers independently. The master compares the replies and writes one answer.</p>
-        {rowsView}
-        <div className="consultation-actions">
+        <div className="consultation-config">
+          <p className="consultation-intro">Each model answers independently. The lead model combines their replies into one answer.</p>
+          <div className="consultation-participants">{rowsView}</div>
           <button type="button" className="plan-action" onClick={add}>
             <Icon name="plus" /> Add model
           </button>
+          {feedback}
+        </div>
+        <div className="consultation-actions">
+          <p className="consultation-guidance" role="status">{saveTitle}</p>
           <button type="submit" className="plan-action is-primary" disabled={blocked} title={saveTitle}>
             <Icon name="check" /> Save and open chat
           </button>
         </div>
-        {feedback}
       </form>
     </ModalShell>,
     document.body,
