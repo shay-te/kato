@@ -23,7 +23,7 @@ import { placeHoverCard } from '../utils/hoverCardPlacement.js';
 // ``model.title`` (optional) heads a card that is not a task's (the review
 // loop chip's); a task's card is headed by its id.
 
-export default function TabTooltip({ anchorRect, model, placement = 'beside' }) {
+export function AnchoredTooltip({ anchorRect, children, placement = 'beside' }) {
   const cardRef = useRef(null);
   const [pos, setPos] = useState(null);
 
@@ -34,19 +34,29 @@ export default function TabTooltip({ anchorRect, model, placement = 'beside' }) 
     if (!anchorRect || !cardRef.current) { return; }
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     setPos(placeHoverCard(anchorRect, cardRef.current.getBoundingClientRect(), viewport, placement));
-  }, [anchorRect, model, placement]);
+  }, [anchorRect, children, placement]);
 
-  if (!anchorRect || !model) { return null; }
+  if (!anchorRect) { return null; }
+
+  const className = `tab-tooltip ${pos ? `is-${pos.placement}` : 'is-measuring'}`;
+  const style = pos
+    ? { top: `${pos.top}px`, left: `${pos.left}px` }
+    : { top: '-9999px', left: '-9999px' };
 
   const card = (
-    <div
-      ref={cardRef}
-      className={`tab-tooltip ${pos ? `is-${pos.placement}` : 'is-measuring'}`}
-      style={pos
-        ? { top: `${pos.top}px`, left: `${pos.left}px` }
-        : { top: '-9999px', left: '-9999px' }}
-      role="tooltip"
-    >
+    <div ref={cardRef} className={className} style={style} role="tooltip">
+      {children}
+    </div>
+  );
+
+  return createPortal(card, document.body);
+}
+
+export default function TabTooltip({ anchorRect, model, placement = 'beside' }) {
+  if (!anchorRect || !model) { return null; }
+
+  return (
+    <AnchoredTooltip anchorRect={anchorRect} placement={placement}>
       {model.caption && <p className="tab-tooltip-caption">{model.caption}</p>}
       <header className="tab-tooltip-head">
         <span className={`tab-tooltip-dot status-${model.statusKey}`} />
@@ -74,8 +84,6 @@ export default function TabTooltip({ anchorRect, model, placement = 'beside' }) 
           ))}
         </dl>
       )}
-    </div>
+    </AnchoredTooltip>
   );
-
-  return createPortal(card, document.body);
 }

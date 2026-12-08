@@ -18,7 +18,66 @@ from unittest.mock import MagicMock, patch
 
 from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
     read_lessons_file,
+    shared_skill_edit_path,
 )
+
+
+class SharedSkillEditPathTests(unittest.TestCase):
+    def test_only_existing_markdown_edits_inside_the_configured_skills_are_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = root / 'lessons.md'
+            skills = root / 'skills'
+            nested = skills / 'data'
+            nested.mkdir(parents=True)
+            skill = nested / 'pipeline.md'
+            skill.write_text('A durable rule.', encoding='utf-8')
+            outside = root / 'other.md'
+            outside.write_text('Outside.', encoding='utf-8')
+            config = skills / 'config.json'
+            config.touch()
+            directory = skills / 'folder.md'
+            directory.mkdir()
+            self.assertEqual(shared_skill_edit_path('Edit', {'file_path': str(skill)}, str(index)), str(skill))
+            for tool, payload, index_path in (
+                ('Write', {'file_path': str(skill)}, str(index)),
+                ('Bash', {'command': f'cat {skill}'}, str(index)),
+                ('Edit', {'file_path': str(skill)}, ''),
+                ('Edit', None, str(index)),
+                ('Edit', {}, str(index)),
+                ('Edit', {'file_path': str(skill), 'path': str(outside)}, str(index)),
+                ('Edit', {'file_path': 'skills/data/pipeline.md'}, str(index)),
+                ('Edit', {'file_path': str(outside)}, str(index)),
+                ('Edit', {'file_path': str(skills / '..' / outside.name)}, str(index)),
+                ('Edit', {'file_path': str(config)}, str(index)),
+                ('Edit', {'file_path': str(directory)}, str(index)),
+                ('Edit', {'file_path': str(skills / 'missing.md')}, str(index)),
+            ):
+                with self.subTest(tool=tool, payload=payload, index_path=index_path):
+                    self.assertEqual(shared_skill_edit_path(tool, payload, index_path), '')
+
+    def test_rejects_redirected_files_and_skill_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = root / 'lessons.md'
+            skills = root / 'skills'
+            skills.mkdir()
+            outside = root / 'outside'
+            outside.mkdir()
+            document = outside / 'rules.md'
+            document.touch()
+            alias = skills / 'alias.md'
+            try:
+                alias.symlink_to(document)
+            except OSError as exc:
+                self.skipTest(f'Cannot create symlinks: {exc}')
+            self.assertEqual(shared_skill_edit_path('Edit', {'file_path': str(alias)}, str(index)), '')
+            alias.unlink()
+            skills.rmdir()
+            skills.symlink_to(outside, target_is_directory=True)
+            self.assertEqual(
+                shared_skill_edit_path('Edit', {'file_path': str(skills / document.name)}, str(index)), '',
+            )
 
 
 class ReadLessonsFileTests(unittest.TestCase):

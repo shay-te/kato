@@ -78,6 +78,7 @@ from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
 )
 from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
 from agent_core_lib.agent_core_lib.helpers.plain_write import is_plain_write
+from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import shared_skill_edit_path
 from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
     READ_ONLY_DISALLOWED_TOOLS,
 )
@@ -5658,7 +5659,8 @@ def _maybe_auto_resolve_pending(
     tool_name, tool_input = _pending_tool(session, request_id)
     if not tool_name or is_answerable_question(tool_input):
         return False
-    if outside_sandbox and not _timed_grant_may_cover_outside(tool_name, tool_input):
+    skill_path = shared_skill_edit_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
+    if outside_sandbox and not skill_path and not _timed_grant_may_cover_outside(tool_name, tool_input):
         return False
     # Leaving plan mode is the operator's decision, every time. A remembered
     # decision here is stored under the bare tool key (no command signature
@@ -5687,6 +5689,13 @@ def _maybe_auto_resolve_pending(
     if tool_name in _MUTATING_TOOLS and _task_is_plan_locked(app, task_id):
         return False
     verdict = _classify_action_for(session, tool_name, tool_input)
+    if skill_path and (
+        _requested_restriction(_task_mode_of(app, task_id))
+        or _live_restriction(session)
+        or verdict is None
+        or _action_guard_enum_value(verdict.category) != 'none'
+    ):
+        return False
     if (
         verdict is not None
         and _action_guard_enum_value(verdict.category) in _HIGH_RISK_ACTION_GUARD_CATEGORIES
@@ -5702,6 +5711,8 @@ def _maybe_auto_resolve_pending(
         # expiry, not a wider one.
         if timed_grant_active(tool_name, programs):
             rationale = 'auto-resolved: time-boxed approval'
+        elif skill_path:
+            rationale = 'auto-resolved: shared skill edit'
         elif _is_task_folder_edit(app, session, task_id, tool_name, tool_input, verdict):
             rationale = 'auto-resolved: edit inside the task folder'
         else:
@@ -5938,11 +5949,12 @@ def _classify_action_for(session, tool_name: str, tool_input: dict):
             classify_command_sandbox,
             classify_tool_input_sandbox,
         )
+        skill_path = shared_skill_edit_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
         return classify_action(
             tool_name, tool_input,
             cwd=str(getattr(session, 'cwd', '') or ''),
             additional_dirs=_session_additional_dirs(session),
-            allowed_paths=tuple(getattr(session, 'sandbox_allowed_paths', ()) or ()),
+            allowed_paths=(*tuple(getattr(session, 'sandbox_allowed_paths', ()) or ()), skill_path),
             policy=resolve_action_guard_policy(),
             command_sandbox_classifier=classify_command_sandbox,
             tool_input_sandbox_classifier=classify_tool_input_sandbox,

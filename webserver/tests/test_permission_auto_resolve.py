@@ -12,13 +12,14 @@ Action Guard category) are preserved server-side.
 """
 from __future__ import annotations
 
+import ast
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from kato_webserver.app import _replay_session_backlog, create_app
+from kato_webserver.app import _pending_permission_tool_by_task, _replay_session_backlog, create_app
 
 
 class _Record:
@@ -43,6 +44,9 @@ class _Session:
 
     def pending_request_input(self, request_id: str):
         return self._tool_name, dict(self._tool_input)
+
+    def pending_control_request_tool(self) -> str:
+        return self._tool_name if not self.permission_calls else ''
 
     def pending_control_requests(self):
         envelope = {
@@ -465,6 +469,52 @@ class TaskFolderEditTests(_BaseCase):
         self.assertEqual(self._resolve(session), [])
         self.assertTrue(session.permission_calls[0]['allow'])
 
+    def _shared_skill_ask(self, *, tool='Edit', mode='default', sibling=False):
+        root = self.task.parent
+        skills = root / ('skills-copy' if sibling else 'skills')
+        skills.mkdir(exist_ok=True)
+        skill = skills / 'data-pipeline.md'
+        skill.touch()
+        session = self._ask(skill, tool=tool, mode=mode, outside=True)
+        session.lessons_path = str(root / 'lessons.md')
+        return session
+
+    def test_shared_skill_edit_automatically_resolves_even_in_manual_mode(self):
+        session = self._shared_skill_ask()
+        self.assertEqual(self._resolve(session), [])
+        self.assertTrue(session.permission_calls[0]['allow'])
+        self.assertIn('shared skill edit', session.permission_calls[0]['rationale'])
+
+    def test_shared_skill_edit_does_not_replay_or_mark_the_task_as_waiting(self):
+        session = self._shared_skill_ask()
+        event = _ControlRequestEvent('r1', 'Edit', session._tool_input, outside_sandbox=True)
+        app = self._app(session)
+        frames = list(_replay_session_backlog(session, backlog=[event], task_id='T-1', app=app))
+        self.assertEqual(frames, [])
+        self.assertTrue(session.permission_calls[0]['allow'])
+
+        session = self._shared_skill_ask()
+        app = self._app(session)
+        self.assertEqual(_pending_permission_tool_by_task(app.config['SESSION_MANAGER'], app=app), {})
+        self.assertTrue(session.permission_calls[0]['allow'])
+
+    def test_shared_skill_exception_keeps_the_read_only_modes(self):
+        self._assert_waits_for_a_person(self._shared_skill_ask(mode='plan'))
+        self._assert_waits_for_a_person(self._shared_skill_ask(), picked='plan')
+        self._assert_waits_for_a_person(self._shared_skill_ask(), picked='explain')
+
+    def test_shared_skill_exception_does_not_cover_other_tools_or_folders(self):
+        self._assert_waits_for_a_person(self._shared_skill_ask(tool='Write', mode='acceptEdits'))
+        pending = self._resolve(self._shared_skill_ask(sibling=True))
+        self.assertEqual(pending[0]['action_guard']['category'], 'out_of_scope')
+
+    def test_shared_skill_edit_respects_a_remembered_deny(self):
+        from kato_core_lib.helpers.tool_decision_store import remember_tool_decision
+        remember_tool_decision('Edit', '', False)
+        session = self._shared_skill_ask()
+        self.assertEqual(self._resolve(session), [])
+        self.assertFalse(session.permission_calls[0]['allow'])
+
     def test_a_folder_the_session_was_spawned_with(self) -> None:
         extra = self.task.parent / 'shared'
         session = self._ask(extra / 'a.py')
@@ -478,6 +528,29 @@ class TaskFolderEditTests(_BaseCase):
         session = self._ask(self.repo / 'a.py')
         self.assertEqual(self._resolve(session), [])
         self.assertFalse(session.permission_calls[0]['allow'])
+
+
+class PermissionResolutionGateTests(unittest.TestCase):
+    def test_session_permission_responses_go_through_the_shared_resolver(self):
+        package = Path(__file__).resolve().parents[1] / 'kato_webserver'
+        unexpected = []
+        for path in sorted(package.rglob('*.py')):
+            module = ast.parse(path.read_text(encoding='utf-8'))
+            for node in module.body:
+                if path == package / 'app.py' and isinstance(node, ast.FunctionDef):
+                    if node.name == '_resolve_permission_decision':
+                        continue
+                for part in ast.walk(node):
+                    direct = isinstance(part, ast.Attribute) and part.attr == 'send_permission_response'
+                    dynamic = (
+                        isinstance(part, ast.Call)
+                        and isinstance(part.func, ast.Name) and part.func.id == 'getattr'
+                        and len(part.args) >= 2 and isinstance(part.args[1], ast.Constant)
+                        and part.args[1].value == 'send_permission_response'
+                    )
+                    if direct or dynamic:
+                        unexpected.append(f'{path.relative_to(package)}:{part.lineno}')
+        self.assertEqual(unexpected, [], f'Permission responses bypass the shared resolver at {unexpected}')
 
 
 if __name__ == '__main__':

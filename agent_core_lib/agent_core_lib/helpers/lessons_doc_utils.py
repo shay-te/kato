@@ -59,6 +59,34 @@ def lessons_skills_directory(path: str | Path) -> Path:
     return Path(path).expanduser().absolute().with_name('skills')
 
 
+def shared_skill_edit_path(tool_name: str, tool_input: dict, lessons_path: str) -> str:
+    """Return the exact path eligible for automatic edits to shared skills."""
+    if tool_name != 'Edit' or not isinstance(tool_input, dict):
+        return ''
+    if not isinstance(lessons_path, str) or not lessons_path.strip():
+        return ''
+    if tool_input.keys() - {'file_path', 'old_string', 'new_string', 'replace_all'}:
+        return ''
+    raw_path = tool_input.get('file_path')
+    if not isinstance(raw_path, str) or not raw_path or raw_path != raw_path.strip():
+        return ''
+    try:
+        target = Path(raw_path)
+        if not target.is_absolute() or target.suffix.lower() != '.md':
+            return ''
+        skills = lessons_skills_directory(lessons_path)
+        relative = target.relative_to(skills)
+        if any(part.startswith('.') or ':' in part or part.endswith((' ', '.'))
+               for part in relative.parts):
+            return ''
+        real_target = target.resolve(strict=True)
+        if real_target != skills.parent.resolve(strict=True) / skills.name / relative:
+            return ''
+        return raw_path if real_target.is_file() else ''
+    except (OSError, RuntimeError, ValueError):
+        return ''
+
+
 def is_skills_index(text: str) -> bool:
     """Whether the document is marked as a skills-only index."""
     return _strip_timestamp_header(text).startswith(_SKILLS_INDEX_MARKER)

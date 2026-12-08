@@ -1060,15 +1060,7 @@ function RepoTreeSkeleton({ repoId, cwd, branch, taskId, taskBranch = '', busy =
           >
             <Icon name="history" />
           </button>
-          <button
-            type="button"
-            className="files-tab-repo-update-source-btn"
-            disabled
-            aria-hidden="true"
-            tabIndex={-1}
-          >
-            <Icon name="refresh" />
-          </button>
+          <RepoUpdateSourceButton taskId={taskId} repoId={repoId} heading={heading} loading />
         </div>
       </StickyHeader>
     </section>

@@ -58,6 +58,7 @@ from agent_core_lib.agent_core_lib.helpers.command_floor import effective_git_ac
 from agent_core_lib.agent_core_lib.helpers.command_introspection import (
     classify_command_escape,
 )
+from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import shared_skill_edit_path
 from agent_core_lib.agent_core_lib.helpers.sandbox_scope import (
     classify_command_sandbox,
     classify_tool_input_sandbox,
@@ -548,6 +549,10 @@ class StreamingClaudeSession(object):
         signal in the sync response.
         """
         return tuple(self._additional_dirs)
+
+    @property
+    def lessons_path(self) -> str:
+        return self._lessons_path
 
     @property
     def sandbox_allowed_paths(self) -> tuple[str, ...]:
@@ -1894,27 +1899,30 @@ class StreamingClaudeSession(object):
         shout a warning and withhold the *remembered* approval scope —
         an "allow always" for a path outside the task folder would hand
         the agent standing out-of-sandbox access on every future run.
-        The classification is purely lexical (see ``sandbox_scope``); on
-        any error we leave the event unflagged (fail-open on the WARNING,
-        never fail-closed into a crash of the permission pipeline).
+        Task scope is lexical; the shared skill exception checks the real target.
+        On error, omit the warning without interrupting the permission pipeline.
         """
         try:
-            outside, offending = self._classify_sandbox(request.get('input') or {})
+            outside, offending = self._classify_sandbox(
+                request.get('tool_name') or request.get('tool') or '',
+                request.get('input') or {},
+            )
         except Exception:
             return
         if outside:
             event.raw['outside_sandbox'] = True
             event.raw['outside_path'] = offending
 
-    def _classify_sandbox(self, tool_input) -> tuple[bool, str]:
+    def _classify_sandbox(self, tool_name, tool_input) -> tuple[bool, str]:
         """``(outside, offending_path)`` for a tool input — structured path
         args first, then (for Bash) the command's absolute path arguments.
 
         One place so the live SSE annotation and the global pending-permissions
         feed classify identically."""
+        skill_path = shared_skill_edit_path(tool_name, tool_input, self._lessons_path)
         outside, offending = classify_tool_input_sandbox(
             tool_input, self._cwd, self._additional_dirs,
-            self._sandbox_allowed_paths,
+            (*self._sandbox_allowed_paths, skill_path),
         )
         if outside:
             return outside, offending
@@ -1990,13 +1998,10 @@ class StreamingClaudeSession(object):
         for block in content:
             if not isinstance(block, dict) or block.get('type') != 'tool_use':
                 continue
-            if str(block.get('name') or '') not in self._SANDBOX_WRITE_TOOLS:
+            tool_name = str(block.get('name') or '')
+            if tool_name not in self._SANDBOX_WRITE_TOOLS:
                 continue
-            tool_input = block.get('input')
-            outside, offending = classify_tool_input_sandbox(
-                tool_input, self._cwd, self._additional_dirs,
-                self._sandbox_allowed_paths,
-            )
+            outside, offending = self._classify_sandbox(tool_name, block.get('input'))
             if outside and offending not in paths:
                 paths.append(offending)
         return paths
@@ -2063,7 +2068,10 @@ class StreamingClaudeSession(object):
                 'request': request,
             }
             try:
-                outside, offending = self._classify_sandbox(request.get('input') or {})
+                outside, offending = self._classify_sandbox(
+                    request.get('tool_name') or request.get('tool') or '',
+                    request.get('input') or {},
+                )
                 if outside:
                     envelope['outside_sandbox'] = True
                     envelope['outside_path'] = offending

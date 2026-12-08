@@ -7431,6 +7431,11 @@ $FILES-PANE-INSET: $SPACE-6;
   pointer-events: none;
 }
 
+.files-tab-repo-update-source {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
 .files-tab-repo-commits-btn[aria-expanded=true] {
   background: $C-NEUTRAL-16;
   color: $C-NEUTRAL-96;

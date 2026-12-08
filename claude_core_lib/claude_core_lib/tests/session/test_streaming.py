@@ -712,6 +712,31 @@ class StreamingClaudeSessionPureMethodTests(unittest.TestCase):
         session._maybe_capture_control_request(event)
         self.assertNotIn('outside_sandbox', event.raw)
 
+    def test_shared_skill_edit_has_no_scope_warning_in_either_feed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            skills = root / 'skills'
+            skills.mkdir()
+            skill = skills / 'data-pipeline.md'
+            skill.touch()
+            session = StreamingClaudeSession(
+                task_id='T-1', cwd=str(root / 'T-1' / 'repo'),
+                lessons_path=str(root / 'lessons.md'),
+            )
+            payload = {'file_path': str(skill), 'old_string': 'old', 'new_string': 'new'}
+            edit = {'tool_name': 'Edit', 'input': payload}
+            event = SessionEvent(raw={
+                'type': 'control_request', 'request_id': 'skill', 'request': edit,
+            })
+            session._maybe_capture_control_request(event)
+            self.assertNotIn('outside_sandbox', event.raw)
+            self.assertNotIn('outside_sandbox', session.pending_control_requests()[0])
+            assistant = SessionEvent(raw={
+                'type': 'assistant',
+                'message': {'content': [{'type': 'tool_use', 'name': 'Edit', 'input': payload}]},
+            })
+            self.assertEqual(session._out_of_sandbox_write_paths(assistant), [])
+
     def test_out_of_sandbox_write_emits_warning_event(self) -> None:
         # A Write to /tmp (outside the task folder) that the CLI
         # auto-accepted — no permission request — must still surface a
