@@ -63,6 +63,7 @@ from kato_core_lib.data_layers.data_access.lessons_data_access import (
 )
 from kato_core_lib.data_layers.service.lessons_service import LessonsService
 from kato_core_lib.helpers.lessons_path_utils import (
+    SHARED_SKILLS_KEY,
     LEGACY_ARCHITECTURE_DOC_ENV,
     lesson_extraction_cwd,
     resolve_and_sync_lessons_path,
@@ -100,6 +101,7 @@ from kato_core_lib.data_layers.service.release_notes_done_watcher import Release
 from kato_core_lib.data_layers.service.release_notes_google_sync import ReleaseNotesGoogleSync
 from kato_core_lib.data_layers.service.release_notes_service import ReleaseNotesService
 from kato_core_lib.data_layers.service.done_announcements import DoneAnnouncements
+from kato_core_lib.data_layers.service.shared_skills_publisher import SharedSkillsPublisher
 from kato_core_lib.data_layers.service.slack_done_announcer import SlackDoneAnnouncer
 from kato_core_lib.data_layers.service.task_commits import TaskCommits
 from kato_core_lib.data_layers.service.task_containers import TaskContainers
@@ -165,6 +167,10 @@ def _export_agent_env_from_kato_config() -> None:
     dedupe = os.environ.get('KATO_DEDUPE_READS', '').strip()
     if dedupe:
         os.environ.setdefault('AGENT_READ_DEDUPE_ENABLED', dedupe)
+    from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import SHARED_SKILLS_DIRECTORY_ENV
+    skills_directory = os.environ.get(SHARED_SKILLS_KEY, '').strip()
+    if skills_directory:
+        os.environ[SHARED_SKILLS_DIRECTORY_ENV] = skills_directory
     from kato_core_lib.helpers.kato_paths_utils import kato_home_path
     os.environ.setdefault(
         'AGENT_READ_DEDUPE_STATE_DIR',
@@ -598,9 +604,11 @@ class KatoCoreLib(CoreLib):
         self.task_containers = TaskContainers(workspace_manager=later(self, 'workspace_manager'))
         # A plan's sub-task reaching Done moves its board card at once.
         self.plan_queue_done_nudge = PlanQueueDoneNudge(agent_service=later(self, 'service'))
+        self.shared_skills_publisher = SharedSkillsPublisher()
         self.done_announcements = DoneAnnouncements([
             later(self, 'release_notes_service'), later(self, 'slack_done_announcer'),
             later(self, 'task_containers'), later(self, 'plan_queue_done_nudge'),
+            self.shared_skills_publisher,
         ])
         notification_service = self._build_notification_service(open_cfg)
         # Persist processed-review-comment marks to ~/.kato so a restart does
@@ -723,6 +731,7 @@ class KatoCoreLib(CoreLib):
             review_comment_service=review_comment_service,
             task_failure_handler=task_failure_handler,
             task_publisher=task_publisher,
+            shared_skills_publisher=self.shared_skills_publisher,
             publish_conventions_writer=self.publish_conventions_writer,
             repository_connections_validator=repository_connections_validator,
             startup_validator=startup_validator,

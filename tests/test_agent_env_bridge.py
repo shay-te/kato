@@ -58,6 +58,14 @@ class AgentEnvBridgeTests(unittest.TestCase):
             self.assertEqual(os.environ['GROK_CLI_BINARY'], '/opt/grok')
             self.assertEqual(os.environ['OPENCODE_CLI_BINARY'], '/opt/opencode')
 
+    def test_the_shared_skills_override_reaches_the_agents(self) -> None:
+        with patch.dict(os.environ, {
+            'KATO_SKILLS_DIR': '/work/shared-skills',
+            'AGENT_SHARED_SKILLS_DIRECTORY': '/work/previous-skills',
+        }):
+            _export_agent_env_from_kato_config()
+            self.assertEqual(os.environ['AGENT_SHARED_SKILLS_DIRECTORY'], '/work/shared-skills')
+
     def test_unset_cli_binaries_bridge_nothing(self) -> None:
         with patch.dict(os.environ, {}, clear=False):
             for key in ('KATO_GROK_BINARY', 'KATO_OPENCODE_BINARY', 'GROK_CLI_BINARY', 'OPENCODE_CLI_BINARY'):

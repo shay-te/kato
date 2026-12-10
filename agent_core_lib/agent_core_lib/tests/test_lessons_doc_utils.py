@@ -11,12 +11,14 @@ Locks the spawn-time injection contract:
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
+    SHARED_SKILLS_DIRECTORY_ENV,
     read_lessons_file,
     shared_skill_edit_path,
 )
@@ -163,6 +165,32 @@ class ReadLessonsFileTests(unittest.TestCase):
         self.assertIn('rows in the index table match the task', result)
         self.assertIn('Never read the whole folder', result)
         self.assertIn('about 0.0 KB', result)
+
+    def test_override_updates_the_cached_prompt_and_the_edit_boundary(self) -> None:
+        index = self._write('<!-- skills-index -->\n# Skills index\n')
+        default_skill = index.parent / 'skills' / 'rule.md'
+        shared_skill = index.parent / 'custom-skills' / 'rule.md'
+        for skill in (default_skill, shared_skill):
+            skill.parent.mkdir()
+            skill.touch()
+        with patch.dict(os.environ, {SHARED_SKILLS_DIRECTORY_ENV: ''}):
+            self.assertIn(str(default_skill.parent), read_lessons_file(str(index)))
+            self.assertEqual(
+                shared_skill_edit_path('Edit', {'file_path': str(default_skill)}, str(index)),
+                str(default_skill),
+            )
+        with patch.dict(os.environ, {SHARED_SKILLS_DIRECTORY_ENV: str(shared_skill.parent)}):
+            prompt = read_lessons_file(str(index))
+            self.assertIn(str(shared_skill.parent), prompt)
+            self.assertNotIn(str(default_skill.parent), prompt)
+            self.assertIn('Resolve the index\'s skills/ links from the skills folder named here', prompt)
+            self.assertEqual(
+                shared_skill_edit_path('Edit', {'file_path': str(shared_skill)}, str(index)),
+                str(shared_skill),
+            )
+            self.assertEqual(
+                shared_skill_edit_path('Edit', {'file_path': str(default_skill)}, str(index)), '',
+            )
 
     def test_record_a_rule_once_and_keep_each_file_focused(self) -> None:
         result = read_lessons_file(str(self._write('- a rule\n')))

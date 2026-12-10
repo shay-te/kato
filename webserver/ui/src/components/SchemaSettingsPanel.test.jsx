@@ -49,6 +49,30 @@ test('fields with the same title share one subsection and save together', () => 
   expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
 });
 
+test('a dependent toggle waits for the saved folder to pass the repository check', () => {
+  const folder = { key: 'directory', type: 'text', label: 'Shared skills folder', value: '/saved' };
+  const toggle = {
+    key: 'push', type: 'bool', label: 'Automatically push skills when a task is done',
+    requires_saved_field: folder.key,
+  };
+  const common = { setField: () => {}, showActions: false };
+  const { rerender } = render(<SchemaFieldsBlock
+    {...common}
+    fields={[folder, { ...toggle, disabled_reason: 'Choose a Git checkout.' }]}
+    draft={{ directory: '/saved' }}
+  />);
+  const checkbox = screen.getByRole('checkbox');
+  expect(checkbox).toBeDisabled();
+  expect(screen.getByText('Choose a Git checkout.')).toBeInTheDocument();
+
+  rerender(<SchemaFieldsBlock {...common} fields={[folder, toggle]} draft={{ directory: '/draft' }} />);
+  expect(checkbox).toBeDisabled();
+  expect(screen.getByText(/Save the shared skills folder/)).toBeInTheDocument();
+
+  rerender(<SchemaFieldsBlock {...common} fields={[folder, toggle]} draft={{ directory: '/saved' }} />);
+  expect(checkbox).toBeEnabled();
+});
+
 describe('SchemaField — datalist autocomplete', () => {
   beforeEach(() => {
     fetchOpenRouterModels.mockReset();

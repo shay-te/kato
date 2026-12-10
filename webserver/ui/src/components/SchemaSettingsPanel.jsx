@@ -130,7 +130,7 @@ function loadDatalist(name) {
 
 // Exported for unit tests (datalist autocomplete + widget selection). Not a
 // public component — render the panel, not this, in app code.
-export function SchemaField({ field, value, onChange }) {
+export function SchemaField({ field, value, onChange, disabledReason = '' }) {
   const isBool = field.type === 'bool';
   const isSelect = field.type === 'select';
   const isSecret = field.type === 'secret';
@@ -192,6 +192,9 @@ export function SchemaField({ field, value, onChange }) {
       {nativeOptions}
     </select>
   );
+  const disabledHint = disabledReason
+    ? <span className="settings-drawer-field-hint">{disabledReason}</span>
+    : null;
 
   return (
     <>
@@ -218,6 +221,7 @@ export function SchemaField({ field, value, onChange }) {
           type="checkbox"
           className="settings-drawer-toggle"
           checked={boolChecked}
+          disabled={Boolean(disabledReason)}
           onChange={(e) => change(e.target.checked ? 'true' : 'false')}
         />
       ) : isSelect ? selectControl : field.picker ? (
@@ -266,6 +270,7 @@ export function SchemaField({ field, value, onChange }) {
           {String(value).length.toLocaleString()} / {field.max_length.toLocaleString()} characters
         </span>
       )}
+      {disabledHint}
       {field.warning && (
         <span className="settings-drawer-field-warning">⚠ {field.warning}</span>
       )}

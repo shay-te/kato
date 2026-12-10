@@ -12,11 +12,11 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-_cache: dict[str, tuple[float, int, str]] = {}
+_cache: dict[tuple[str, str], tuple[float, int, str]] = {}
 _cache_lock = threading.Lock()
 
 
-def cached_file_render(path: str, renderer: Callable[[Path], str]) -> str:
+def cached_file_render(path: str, renderer: Callable[[Path], str], *, variant: str = '') -> str:
     """Return ``renderer(file_path)`` cached on the file's mtime+size.
 
     * Empty / blank ``path`` → ``''`` (renderer not invoked).
@@ -39,7 +39,7 @@ def cached_file_render(path: str, renderer: Callable[[Path], str]) -> str:
             raise OSError('not a file')
     except OSError:
         return ''
-    cache_key = str(file_path)
+    cache_key = (str(file_path), variant)
     mtime = stat.st_mtime
     size = stat.st_size
     with _cache_lock:

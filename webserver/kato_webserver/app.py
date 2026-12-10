@@ -3137,13 +3137,18 @@ def _register_http_routes(app: Flask) -> None:
         from kato_core_lib.helpers.kato_settings_store_utils import (
             kato_settings_path,
         )
+        from kato_core_lib.data_layers.service.shared_skills_publisher import SharedSkillsPublisher
+        from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
 
+        _, skills_push_reason = SharedSkillsPublisher().repository(_resolve_setting(SHARED_SKILLS_KEY)['value'])
         schema = schema_for_api()
         for section in schema:
             for field in section['fields']:
                 resolved = _resolve_setting(field['key'])
                 field['value'] = resolved['value']
                 field['source'] = resolved['source']
+                if field['key'] == AUTO_PUSH_SKILLS_KEY:
+                    field['disabled_reason'] = skills_push_reason
                 # Action Guard pickers must always show a CONCRETE posture
                 # (never blank / "Auto") — fill the secure default when the
                 # operator has not set one. The picker then reflects exactly
@@ -3177,6 +3182,8 @@ def _register_http_routes(app: Flask) -> None:
         from kato_core_lib.helpers.kato_settings_schema_utils import (
             all_settings_keys,
         )
+        from kato_core_lib.data_layers.service.shared_skills_publisher import SharedSkillsPublisher
+        from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
 
         payload = request.get_json(silent=True) or {}
         raw = payload.get('updates')
@@ -3193,6 +3200,11 @@ def _register_http_routes(app: Flask) -> None:
                 updates[key] = str(value if value is not None else '')
         if not updates:
             return jsonify({'error': 'no recognised settings in payload'}), 400
+        if updates.get(AUTO_PUSH_SKILLS_KEY, '').strip().lower() == 'true':
+            skills_dir = updates.get(SHARED_SKILLS_KEY, _resolve_setting(SHARED_SKILLS_KEY)['value'])
+            _, reason = SharedSkillsPublisher().repository(skills_dir)
+            if reason:
+                return jsonify({'error': reason}), 400
         return _validate_persist_and_respond(updates, app)
 
     @app.get('/logo.png')

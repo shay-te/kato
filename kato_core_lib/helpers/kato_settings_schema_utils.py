@@ -33,6 +33,7 @@ from agent_core_lib.agent_core_lib.helpers.command_policy import (
 from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS as BEDROCK_MAX_TURNS
 from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
 from kato_core_lib.helpers.agent_git_access_utils import AGENT_GIT_STRICT_KEY
+from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
 from kato_core_lib.helpers.automation_switches_utils import (
     RUN_TESTS_KEY,
     STOP_CONTAINERS_ON_DONE_KEY,
@@ -371,9 +372,17 @@ SETTINGS_SCHEMA: list[dict] = [
              'for a line range. Off by default.', {'group': 'Prompt context'}),
             ('KATO_LESSONS_PATH', 'text',
              'Lessons index path',
-             'Path to lessons.md, the index for the adjacent skills/ folder. '
+             'Path to lessons.md, the index for shared skills. '
              'Leave empty to use lessons.md in the workspaces folder.',
              {'group': 'Prompt context'}),
+            (SHARED_SKILLS_KEY, 'text', 'Shared skills folder',
+             'Folder Kato agents use for shared skills. Leave empty to use '
+             'the skills folder next to the lessons index. Restart Kato to apply.',
+             {'group': 'Prompt context'}),
+            (AUTO_PUSH_SKILLS_KEY, 'bool', 'Automatically push skills when a task is done',
+             'Commit Markdown changes in the custom shared skills checkout and '
+             'push to the current branch\'s configured upstream when you mark a task done.',
+             {'group': 'Prompt context', 'requires_saved_field': SHARED_SKILLS_KEY}),
             # Lifted into the Prompts tab: it is prompt text, and that tab is
             # where an operator looks for "what kato tells the agent".
             (STANDING_INSTRUCTIONS_KEY, 'textarea',

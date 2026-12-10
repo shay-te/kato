@@ -160,6 +160,8 @@ class AgentService(MissionStepLoggerMixin, Service):
         release_notes_watcher=None,
         task_consultation=None,
         logger: logging.Logger | None = None,
+        *,
+        shared_skills_publisher=None,
     ) -> None:
         self.logger = logger or configure_logger(self.__class__.__name__)
         _require_collaborators(
@@ -221,7 +223,7 @@ class AgentService(MissionStepLoggerMixin, Service):
             task_preflight_service=task_preflight_service,
             task_publisher=task_publisher,
         )
-        self._build_subsystems()
+        self._build_subsystems(shared_skills_publisher=shared_skills_publisher)
 
     def _build_default_collaborators(
         self,
@@ -288,7 +290,7 @@ class AgentService(MissionStepLoggerMixin, Service):
             self._task_failure_handler,
         )
 
-    def _build_subsystems(self) -> None:
+    def _build_subsystems(self, *, shared_skills_publisher=None) -> None:
         """Build the sub-services this object is a facade over.
 
         Order matters: the lesson service is a collaborator of the comment and
@@ -525,6 +527,7 @@ class AgentService(MissionStepLoggerMixin, Service):
             is_plan_source=call_later(self, '_is_plan_source'),
             plan_parent_of=call_later(self._plan_step_source, 'source_of'),
             publish_conventions_writer=self._publish_conventions_writer,
+            shared_skills_publisher=shared_skills_publisher,
             logger=later(self, 'logger'),
         )
 

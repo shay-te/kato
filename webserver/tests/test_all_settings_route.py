@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +22,7 @@ from unittest.mock import patch
 
 from kato_webserver.app import create_app
 from kato_core_lib.helpers.kato_settings_schema_utils import all_settings_keys
+from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
 
 
 class _FakeManager:
@@ -230,6 +232,42 @@ class AllSettingsPostTests(_Base):
 
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(self._saved()['KATO_LESSONS_PATH'], target)
+
+    def test_shared_skills_folder_is_editable_in_general_settings(self) -> None:
+        target = '/work/shared-skills'
+        with patch.dict(os.environ, self._env()):
+            client = self._client()
+            response = client.post('/api/all-settings', json={'updates': {'KATO_SKILLS_DIR': target}})
+            general = next(s for s in client.get('/api/all-settings').get_json()['sections']
+                           if s['id'] == 'general')
+            field = next(f for f in general['fields'] if f['key'] == 'KATO_SKILLS_DIR')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()['restart_required'])
+        self.assertEqual(self._saved()['KATO_SKILLS_DIR'], target)
+        self.assertEqual(field['type'], 'text')
+        self.assertEqual(field['value'], target)
+
+    def test_skills_auto_push_is_available_only_for_a_git_checkout(self) -> None:
+        target = self.tmp / 'skills'
+        with patch.dict(os.environ, self._env({SHARED_SKILLS_KEY: '', AUTO_PUSH_SKILLS_KEY: ''})):
+            client = self._client()
+
+            def field():
+                return next(f for s in client.get('/api/all-settings').get_json()['sections']
+                            for f in s['fields'] if f['key'] == AUTO_PUSH_SKILLS_KEY)
+
+            self.assertTrue(field()['disabled_reason'])
+            target.mkdir()
+            updates = {SHARED_SKILLS_KEY: str(target), AUTO_PUSH_SKILLS_KEY: True}
+            response = client.post('/api/all-settings', json={'updates': updates})
+            self.assertEqual(response.status_code, 400)
+            self.assertNotIn(AUTO_PUSH_SKILLS_KEY, self._saved())
+            subprocess.run(['git', '-C', str(target), 'init', '--quiet'], check=True)
+            response = client.post('/api/all-settings', json={'updates': updates})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(field()['disabled_reason'], '')
+            self.assertEqual(self._saved()[AUTO_PUSH_SKILLS_KEY], 'true')
 
     def test_unknown_key_is_dropped(self) -> None:
         with patch.dict(os.environ, self._env()):

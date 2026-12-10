@@ -15,14 +15,22 @@ export default function SchemaFieldsBlock({
   showActions = true,
 }) {
   const groups = Array.from(groupSchemaFields(fields), ([title, groupFields]) => {
-    const controls = groupFields.map((field) => (
-      <SchemaField
-        key={field.key}
-        field={field}
-        value={draft[field.key] ?? ''}
-        onChange={(value) => setField(field.key, value)}
-      />
-    ));
+    const controls = groupFields.map((field) => {
+      const dependency = fields.find((other) => other.key === field.requires_saved_field);
+      const dependencyChanged = dependency && draft[dependency.key] !== dependency.value;
+      const disabledReason = dependencyChanged
+        ? `Save the ${dependency.label.toLowerCase()} to check whether this option is available.`
+        : field.disabled_reason;
+      return (
+        <SchemaField
+          key={field.key}
+          field={field}
+          value={draft[field.key] ?? ''}
+          onChange={(value) => setField(field.key, value)}
+          disabledReason={disabledReason}
+        />
+      );
+    });
     if (!title) {
       return <div key={title} className="settings-drawer-fields">{controls}</div>;
     }

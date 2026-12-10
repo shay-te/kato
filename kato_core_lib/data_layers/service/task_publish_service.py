@@ -205,6 +205,7 @@ class TaskPublishService(object):
         is_plan_source=None,
         plan_parent_of=None,
         publish_conventions_writer=None,
+        shared_skills_publisher=None,
         logger=None,
     ) -> None:
         # Collaborators may arrive as the object itself or wrapped in
@@ -216,6 +217,7 @@ class TaskPublishService(object):
         self._get_workspace_manager = provider_for(workspace_manager)
         self._get_lesson_service = provider_for(lesson_service)
         self._get_publish_conventions_writer = provider_for(publish_conventions_writer)
+        self._shared_skills_publisher = shared_skills_publisher
         # ``task_id -> {status, error}``: tells the team the task is done (the
         # Slack post), set by the host once its announcer exists. None = nobody.
         self.announce_finished = None
@@ -1451,6 +1453,8 @@ class TaskPublishService(object):
         # LLM round-trip; failures stay inside the worker.
         self._kick_lesson_extraction(normalized, push_result, pr_result)
         finished = moved_to_review or moved_to_done
+        if by_operator and moved_to_review and self._shared_skills_publisher is not None:
+            self._shared_skills_publisher.task_done(normalized)
         if finished:
             # A task kato ran by itself parked its work for "Approve push"; it
             # has just been published, so there is nothing left to approve.

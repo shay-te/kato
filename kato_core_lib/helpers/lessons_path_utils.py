@@ -25,6 +25,8 @@ from pathlib import Path
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 
 LESSONS_FILENAME = 'lessons.md'
+SHARED_SKILLS_KEY = 'KATO_SKILLS_DIR'
+AUTO_PUSH_SKILLS_KEY = 'KATO_AUTO_PUSH_SKILLS_ON_DONE'
 
 # Where a SECOND document used to be configured: a hand-maintained
 # "architecture doc" the agent read alongside the lessons file. There is one
