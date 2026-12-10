@@ -4,7 +4,6 @@ import {
   mergeDefaultBranch,
   postChatMessage,
   triggerScan,
-  updateTaskSource,
 } from '../api.js';
 import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
 import FastPromptButtons from './FastPromptButtons.jsx';
@@ -21,6 +20,7 @@ import { useBusyAction } from '../hooks/useBusyAction.js';
 import { gitActionKey } from '../stores/gitActionStore.js';
 import { usePushApproval } from '../hooks/usePushApproval.js';
 import { useTaskPublish } from '../hooks/useTaskPublish.js';
+import { useSourceUpdate } from '../hooks/useSourceUpdate.js';
 import { cx } from '../utils/cx.js';
 import { lastActionSuffix, recordGitActionNow } from '../utils/lastGitAction.js';
 import { deriveTabStatus, tabStatusTitle } from '../utils/tabStatus.js';
@@ -158,24 +158,15 @@ export default function SessionHeader({
     },
   );
 
-  const [updatingSource, onUpdateSource] = useBusyAction(
-    () => updateTaskSource(session.task_id),
-    {
-      scope: gitActionKey(session?.task_id, 'update-source'),
-      onDone: (result) => {
-        if (typeof taskPublish.refresh === 'function') {
-          taskPublish.refresh();
-        }
-        // STICKY — never auto-dismissed. This toast is a per-repo report
-        // (updated / skipped / blocked / failed, one line each), and on a
-        // task with many repos it is the only place that record exists. Any
-        // timeout means the operator can lose the answer to "what actually
-        // synced?" while still reading it. It closes on click like every
-        // other toast. Its colour comes from the formatter, with its title.
-        toastResult(formatUpdateSourceResult(result), { defaultMs: 0 });
-      },
+  const sourceUpdate = useSourceUpdate(session?.task_id, {
+    onDone: (result) => {
+      if (typeof taskPublish.refresh === 'function') {
+        taskPublish.refresh();
+      }
+      // Keep the per-repository result visible until dismissed.
+      toastResult(formatUpdateSourceResult(result), { defaultMs: 0 });
     },
-  );
+  });
 
   // Scoped like the other long actions: Done pushes + opens the PR, which
   // takes as long as a push does, and the operator switches away while it
@@ -308,7 +299,7 @@ export default function SessionHeader({
   // clicks are fine (a no-op just toasts "already up to date"), and each
   // tooltip shows when you last ran it — no remote-state guessing.
   const anyGitOpBusy = taskPublish.pushBusy || taskPublish.pullBusy
-    || taskPublish.prBusy || mergingDefault || updatingSource;
+    || taskPublish.prBusy || mergingDefault || sourceUpdate.updating;
   let gitBlockedReason = '';  // '' → ready to run a git op
   if (!taskPublish.publishStateReady && !taskPublish.publishStateError) {
     gitBlockedReason = "Loading this task's git status — one moment…";
@@ -354,7 +345,7 @@ export default function SessionHeader({
   const prButtonLabel = taskPublish.prBusy ? 'Opening PR…' : 'Pull request';
   // Update-source pushes the task branch then pulls each source repo — also a
   // git op, so it honours the same one-at-a-time gate.
-  const updateSourceDisabled = gitDisabled;
+  const updateSourceDisabled = sourceUpdate.updating ? sourceUpdate.stopping : gitDisabled;
   // ``gitBlockedReason`` FIRST — it is the same gate that actually disabled
   // the button, and it distinguishes "still loading" and "couldn't load" from
   // "there is genuinely no workspace".
@@ -365,9 +356,13 @@ export default function SessionHeader({
   // was reported as a task with no clone on disk — the operator went looking
   // for a provisioning problem that did not exist. Every other button already
   // leads with this reason; this one was the outlier.
-  const updateSourceTitle = gitBlockedReason
+  const startUpdateSourceTitle = gitBlockedReason
     || 'Update source — push the task branch, then for each repo under REPOSITORY_ROOT_PATH: fetch, checkout the task branch, and pull. Lets you test the task on your live running system. Refuses if a source repo has uncommitted changes.';
-  const updateSourceLabel = updatingSource ? 'Updating source…' : 'Update source';
+  const updateSourceLabel = sourceUpdate.updating ? sourceUpdate.stopLabel : 'Update source';
+  const updateSourceTitle = sourceUpdate.updating ? sourceUpdate.stopHelp : startUpdateSourceTitle;
+  const updateSourceAction = sourceUpdate.updating ? sourceUpdate.stop : sourceUpdate.run;
+  const updateSourceIcon = sourceUpdate.updating ? 'stop' : 'refresh';
+  const updateSourceClass = cx('session-action', sourceUpdate.updating && 'is-danger');
   const finishLabel = finishing ? 'Finishing…' : 'Done';
   const stopOrResumeButton = isResumable ? (
     <button
@@ -524,13 +519,13 @@ export default function SessionHeader({
           <button
             id="session-update-source"
             type="button"
-            className="session-action"
+            className={updateSourceClass}
             data-tooltip={updateSourceTitle}
-            onClick={onUpdateSource}
+            onClick={updateSourceAction}
             disabled={updateSourceDisabled}
             aria-label={updateSourceLabel}
           >
-            <BusyIcon busy={updatingSource} idle="refresh" />
+            <BusyIcon busy={sourceUpdate.stopping} idle={updateSourceIcon} />
           </button>
           {/* ...and closed here: Done / Sync / Stop are task-lifecycle
               actions, not git ones. */}

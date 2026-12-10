@@ -31,10 +31,12 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import threading
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from kato_core_lib.data_layers.service.repository_service import RepositoryService
 from tests.utils import build_test_cfg
@@ -494,7 +496,7 @@ class UpdateSourceForTaskOrchestrationTests(unittest.TestCase):
         with patch.object(self.agent, 'push_task', return_value=push_payload) as push_mock:
             result = self.agent.update_source_for_task('UNA-1234')
 
-        push_mock.assert_called_once_with('UNA-1234')
+        push_mock.assert_called_once_with('UNA-1234', repository_ids=None, stop_requested=ANY)
         # update_source_to_task_branch invoked once per inventory repo
         # with the task-id branch.
         calls = self._repository_service.update_source_to_task_branch.call_args_list
@@ -505,6 +507,63 @@ class UpdateSourceForTaskOrchestrationTests(unittest.TestCase):
         self.assertTrue(result['updated'])
         self.assertEqual(set(result['updated_repositories']), {'client', 'backend'})
         self.assertEqual(result['failed_repositories'], [])
+
+    def test_stop_during_a_push_skips_the_remaining_pushes_and_source_switches(self) -> None:
+        rs = self._repository_service
+        rs.push_skip_reason.return_value = ''
+        body = self._stop_while(rs.publish_review_fix)
+        self.assertTrue(body['cancelled'])
+        self.assertEqual(body['pushed']['pushed_repositories'], ['client'])
+        rs.publish_review_fix.assert_called_once()
+        rs.update_source_to_task_branch.assert_not_called()
+
+    def test_stop_during_a_source_switch_preserves_the_completed_switch(self) -> None:
+        rs = self._repository_service
+        rs.push_skip_reason.return_value = ''
+        body = self._stop_while(rs.update_source_to_task_branch, {'updated': True})
+        self.assertTrue(body['cancelled'])
+        self.assertEqual(body['updated_repositories'], ['client'])
+        rs.update_source_to_task_branch.assert_called_once()
+
+    def test_stop_during_the_source_precheck_skips_the_checkout(self) -> None:
+        rs = self._repository_service
+        rs.push_skip_reason.return_value = ''
+        body = self._stop_while(rs.workspace_has_task_changes, True)
+        self.assertTrue(body['cancelled'])
+        self.assertEqual(body['updated_repositories'], [])
+        self.assertEqual(body['skipped_repositories'][0]['repository_id'], 'client')
+        rs.update_source_to_task_branch.assert_not_called()
+
+    def _stop_while(self, git_call, result=None):
+        from kato_webserver.app import create_app
+
+        app = create_app()
+        app.config['AGENT_SERVICE'] = types.SimpleNamespace(publish=self.agent)
+        endpoint = '/api/sessions/UNA-1234/update-source'
+        started = threading.Event()
+        finish = threading.Event()
+
+        def wait_for_stop(*args, **kwargs):
+            started.set()
+            if not finish.wait(5):
+                raise RuntimeError('test did not release the active Git operation')
+            return result
+
+        git_call.side_effect = wait_for_stop
+        with ThreadPoolExecutor() as worker:
+            response = worker.submit(app.test_client().post, endpoint)
+            try:
+                self.assertTrue(started.wait(5))
+                with app.test_client() as client:
+                    self.assertEqual(client.post(endpoint).status_code, 409)
+                    self.assertEqual(client.post(f'{endpoint}/stop').status_code, 202)
+                    self.assertFalse(response.done())
+            finally:
+                finish.set()
+            completed = response.result(timeout=5)
+        self.assertEqual(completed.status_code, 200)
+        self.assertEqual(app.test_client().post(f'{endpoint}/stop').status_code, 409)
+        return completed.get_json()
 
     def test_logs_one_completion_line_for_the_ui_notification(self) -> None:
         # A single "Mission <task>: source update finished (...)" line is

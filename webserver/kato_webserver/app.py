@@ -3834,9 +3834,19 @@ def _register_http_routes(app: Flask) -> None:
             only = [single]
         if only is not None and not (isinstance(only, list) and all(isinstance(rid, str) for rid in only)):
             return jsonify({'error': '"repository_ids" must be a list of repository ids'}), 400
-        if only:
-            return _envelope_response(update(task_id, repository_ids=only), 'updated')
-        return _envelope_response(update(task_id), 'updated')
+        result = (update(task_id, repository_ids=only) if only else update(task_id)) or {}
+        if result.get('already_running'):
+            return jsonify(result), 409
+        return _envelope_response(result, 'updated')
+
+    @app.post('/api/sessions/<task_id>/update-source/stop')
+    def stop_task_source_update(task_id: str):
+        stop, err = _resolve_agent_method(app, 'publish.stop_source_update')
+        if err:
+            return err
+        if not stop(task_id):
+            return jsonify({'error': 'There is no source update running for this task.'}), 409
+        return jsonify({'stopping': True}), 202
 
     @app.get('/api/sessions/<task_id>/comments')
     def list_task_comments(task_id: str):

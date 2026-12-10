@@ -1,8 +1,6 @@
 import { useEffect } from 'react';
-import { updateTaskSource } from '../api.js';
-import { useBusyAction } from '../hooks/useBusyAction.js';
 import { useHoverCard } from '../hooks/useHoverCard.js';
-import { gitActionKey } from '../stores/gitActionStore.js';
+import { useSourceUpdate } from '../hooks/useSourceUpdate.js';
 import { toastResult } from '../stores/toastStore.js';
 import { BusyIcon } from './Icon.jsx';
 import { AnchoredTooltip } from './TabTooltip.jsx';
@@ -17,19 +15,20 @@ import { formatUpdateSourceResult } from './sessionHeaderFormatters.js';
 // The task's one git slot (``gitActionKey(task, 'update-source')``), so it and
 // the header's button never run at once; the same sticky per-repo toast.
 export default function RepoUpdateSourceButton({ taskId, repoId, heading, loading = false }) {
-  const [busy, run] = useBusyAction(() => updateTaskSource(taskId, repoId), {
-    scope: gitActionKey(taskId, 'update-source'),
+  const { updating, stopping, stopLabel, stopHelp, run, stop } = useSourceUpdate(taskId, {
+    repositoryId: repoId,
     onDone: (result) => toastResult(formatUpdateSourceResult(result), { defaultMs: 0 }),
   });
   const { ref, anchorRect, open, close } = useHoverCard();
-  const updateTooltip = busy
-    ? 'Update source is busy. Wait for the current source update to finish.'
-    : `Update source — only ${heading}`;
+  const updateTooltip = updating ? stopHelp : `Update source — only ${heading}`;
   const tooltipText = loading ? 'Update source is available once the repository finishes loading.' : updateTooltip;
   const tooltip = anchorRect
     ? <AnchoredTooltip anchorRect={anchorRect} placement="below">{tooltipText}</AnchoredTooltip>
     : null;
-  const label = busy ? `Updating the ${heading} source…` : `Update the ${heading} source only`;
+  const label = updating ? stopLabel : `Update the ${heading} source only`;
+  const icon = updating ? 'stop' : 'refresh';
+  const disabled = loading || stopping;
+  const action = updating ? stop : run;
 
   useEffect(() => {
     if (!anchorRect) { return; }
@@ -48,7 +47,7 @@ export default function RepoUpdateSourceButton({ taskId, repoId, heading, loadin
   function handleClick(event) {
     event.stopPropagation();
     close();
-    run();
+    action();
   }
 
   return (
@@ -59,10 +58,10 @@ export default function RepoUpdateSourceButton({ taskId, repoId, heading, loadin
         onFocus={handleFocus}
         onBlur={close}
         onClick={handleClick}
-        disabled={loading || busy}
+        disabled={disabled}
         aria-label={label}
       >
-        <BusyIcon busy={busy} idle="refresh" />
+        <BusyIcon busy={stopping} idle={icon} />
       </button>
       {tooltip}
     </span>

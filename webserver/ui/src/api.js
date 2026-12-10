@@ -441,6 +441,14 @@ export function updateTaskSource(taskId, repositoryId = '') {
   return requestEnvelope(url, { method: 'POST' });
 }
 
+export function stopTaskSourceUpdate(taskId) {
+  if (!taskId) { return { ok: false, error: 'no task id' }; }
+  return requestEnvelope(
+    `/api/sessions/${encodeURIComponent(taskId)}/update-source/stop`,
+    { method: 'POST' },
+  );
+}
+
 // Diff-tab review comments: list / create / resolve / reopen /
 // delete + sync from the source git platform.
 // Every comment on the task, deliberately UNSCOPED.

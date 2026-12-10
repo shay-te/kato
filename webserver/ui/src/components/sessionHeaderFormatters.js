@@ -356,7 +356,9 @@ export function formatUpdateSourceResult(result) {
   // A push that went wrong is already above, with its reason, as that
   // repository's failure: the same git error twice buries the rest.
   const pushLine = formatPushSummary(
-    { ...(body.pushed || {}), failed_repositories: [], skipped_repositories: harmlessSkips(body.pushed) },
+    body.cancelled && !body.updated_repositories
+      ? body.pushed || {}
+      : { ...(body.pushed || {}), failed_repositories: [], skipped_repositories: harmlessSkips(body.pushed) },
     { pushedSummary: 'count_only' },
   );
   if (pushLine) { progress.push(pushLine); }
@@ -390,6 +392,9 @@ export function formatUpdateSourceResult(result) {
   const lines = problems.length
     ? [...problems, '', ...progress]
     : progress;
+  if (body.cancelled) {
+    return { title: 'Source update stopped', kind: 'warning', message: lines.join('\n') };
+  }
   return {
     title: updateSourceTitle(body.updated, problemCount),
     kind: updateSourceKind(body.updated, problemCount, notes.length),

@@ -228,6 +228,8 @@ class TaskPublishService(object):
         self._pending_publish_lock = pending_publish_lock or threading.RLock()
         self._push_locks = WeakValueDictionary()
         self._push_locks_guard = threading.Lock()
+        self._source_updates: dict[str, threading.Event] = {}
+        self._source_updates_lock = threading.Lock()
         self._update_workspace_status_after_publish = update_workspace_status_after_publish
         # Folding the ticket's ``kato:repo:`` tags into the workspace metadata
         # belongs to the repositories subsystem; publishing only needs it run
@@ -469,11 +471,37 @@ class TaskPublishService(object):
         normalized = str(task_id or '').strip()
         if not normalized:
             return failure('empty task id', flag='updated', task_id=task_id)
+        key = normalized.casefold()
+        stop_requested = threading.Event()
+        with self._source_updates_lock:
+            if key in self._source_updates:
+                return {
+                    **failure('A source update is already running for this task.',
+                              flag='updated', task_id=normalized),
+                    'already_running': True,
+                }
+            self._source_updates[key] = stop_requested
+        try:
+            return self._update_sources(normalized, repository_ids, stop_requested)
+        finally:
+            with self._source_updates_lock:
+                del self._source_updates[key]
+
+    def stop_source_update(self, task_id: str) -> bool:
+        """Ask the active update to stop at its next safe Git boundary."""
+        with self._source_updates_lock:
+            active = self._source_updates.get(str(task_id or '').strip().casefold())
+            if active is None:
+                return False
+            active.set()
+            return True
+
+    def _update_sources(self, normalized: str, repository_ids, stop_requested: threading.Event) -> dict:
         wanted = _wanted_ids(repository_ids)
-        push_result = (
-            self.push_task(normalized) if wanted is None
-            else self.push_task(normalized, repository_ids=repository_ids)
-        )
+        push_result = self.push_task(normalized, repository_ids=repository_ids, stop_requested=stop_requested)
+        if stop_requested.is_set():
+            self.logger.info('Mission %s: source update stopped before switching source repositories', normalized)
+            return {'updated': False, 'cancelled': True, 'task_id': normalized, 'pushed': push_result}
         # A repository whose work did not reach the remote is refused, not
         # updated: its source would switch to whatever origin has, and read
         # "updated" without the work. The others still go ahead, because
@@ -507,6 +535,8 @@ class TaskPublishService(object):
             ), False))
         repos = _only(repos, repository_ids)
         for repository in repos:
+            if stop_requested.is_set():
+                break
             push_problem = push_problems.get(str(repository.id))
             if push_problem is not None:
                 outcomes.append((_SourceRepoOutcome(
@@ -518,21 +548,26 @@ class TaskPublishService(object):
                 normalized,
                 repository,
                 self._repository_service.build_branch_name(task_obj, repository),
+                stop_requested,
             )
-            if outcome.kind == 'skipped' and main_branch:
+            if outcome.kind == 'skipped' and main_branch and not stop_requested.is_set():
                 # Nothing of the sub-task's own here: the plan's work so far.
                 outcomes.append((self._switch_source(
-                    normalized, repository.id, main_branch, only_if_on_remote=True,
+                    normalized, repository.id, main_branch, stop_requested, only_if_on_remote=True,
                 ), True))
                 continue
             outcomes.append((outcome, False))
-        task_repository_ids = {str(rid).lower() for rid in self._all_repository_ids(normalized)}
+        task_repository_ids = set()
+        if main_repository_ids and not stop_requested.is_set():
+            task_repository_ids = {str(rid).lower() for rid in self._all_repository_ids(normalized)}
         for repository_id in main_repository_ids:
+            if stop_requested.is_set():
+                break
             if wanted is not None and repository_id.lower() not in wanted:
                 continue
             if repository_id.lower() not in task_repository_ids:
                 outcomes.append((self._switch_source(
-                    normalized, repository_id, main_branch, only_if_on_remote=True,
+                    normalized, repository_id, main_branch, stop_requested, only_if_on_remote=True,
                 ), True))
         for outcome, to_main_branch in outcomes:
             if outcome.warning is not None:
@@ -558,9 +593,14 @@ class TaskPublishService(object):
         # operator is on another window. Big / multi-repo updates take a while;
         # this is the "it's done" ping. Uses the ``Mission <task>:`` convention
         # the frontend's classifyStatusEntry matches.
+        cancelled = stop_requested.is_set()
+        log_message = (
+            'Mission %s: source update stopped (%d updated, %d skipped, %d failed)' if cancelled
+            else 'Mission %s: source update finished (%d updated, %d skipped, %d failed)'
+        )
         self.logger.info(
-            'Mission %s: source update finished (%d updated, %d skipped, %d failed)',
-            normalized, len(updated_repositories) + len(on_main_branch), len(skipped_repositories),
+            log_message, normalized,
+            len(updated_repositories) + len(on_main_branch), len(skipped_repositories),
             len(failed_repositories) + blocked_count,
         )
         return {
@@ -574,6 +614,7 @@ class TaskPublishService(object):
             'skipped_repositories': skipped_repositories,
             'failed_repositories': failed_repositories,
             'warnings': warnings_per_repo,
+            'cancelled': cancelled,
         }
 
     def _all_repository_ids(self, task_id: str) -> list[str]:
@@ -603,7 +644,7 @@ class TaskPublishService(object):
         return [str(rid) for rid in (getattr(workspace, 'repository_ids', None) or []) if str(rid).strip()]
 
     def _update_one_source_repository(
-        self, task_id: str, repository, branch_name: str,
+        self, task_id: str, repository, branch_name: str, stop_requested: threading.Event,
     ) -> '_SourceRepoOutcome':
         """Switch ONE operator clone to the task branch; report what happened.
 
@@ -637,10 +678,11 @@ class TaskPublishService(object):
             return _SourceRepoOutcome(
                 'skipped', repository.id, reason='no changes in workspace clone',
             )
-        return self._switch_source(task_id, repository.id, branch_name)
+        return self._switch_source(task_id, repository.id, branch_name, stop_requested)
 
     def _switch_source(
-        self, task_id: str, repository_id: str, branch_name: str, *, only_if_on_remote: bool = False,
+        self, task_id: str, repository_id: str, branch_name: str, stop_requested: threading.Event,
+        *, only_if_on_remote: bool = False,
     ) -> '_SourceRepoOutcome':
         """Switch the operator's clone of ``repository_id`` to ``branch_name``.
 
@@ -677,6 +719,8 @@ class TaskPublishService(object):
                     'skipped', repository_id,
                     reason=f'{branch_name}, the main task\'s branch, is not on the remote yet',
                 )
+        if stop_requested.is_set():
+            return _SourceRepoOutcome('skipped', repository_id, reason='stop requested before source checkout')
         try:
             update_result = self._repository_service.update_source_to_task_branch(
                 source_repo, branch_name,
@@ -759,7 +803,7 @@ class TaskPublishService(object):
             # operator-facing error.
             return ''
 
-    def push_task(self, task_id: str, *, repository_ids=None) -> dict[str, object]:
+    def push_task(self, task_id: str, *, repository_ids=None, stop_requested=None) -> dict[str, object]:
         """Commit + push the task branch for every repo in its workspace.
 
         Used by the planning UI's ``Push`` button: surfaces the work-in-
@@ -778,12 +822,14 @@ class TaskPublishService(object):
         with self._push_locks_guard:
             task_lock = self._push_locks.setdefault(normalized.casefold(), threading.Lock())
         with task_lock:
-            return self._push_workspace(normalized, repository_ids)
+            return self._push_workspace(normalized, repository_ids, stop_requested)
 
-    def _push_workspace(self, normalized: str, repository_ids) -> dict[str, object]:
+    def _push_workspace(self, normalized: str, repository_ids, stop_requested) -> dict[str, object]:
         # A repo tagged onto the task after the workspace was built is
         # only in the ticket's tags, not yet in the metadata this reads —
         # so fold the tags in FIRST or the newcomer is silently skipped.
+        if stop_requested is not None and stop_requested.is_set():
+            return {'pushed': False, 'task_id': normalized}
         reconciled = self._reconcile_task_repositories(normalized)
         repos, branch_name_for_task, _task = self._resolve_publish_context(normalized)
         if not repos:
@@ -793,6 +839,8 @@ class TaskPublishService(object):
                 task_id=normalized,
             )
         repos = _only(repos, repository_ids)
+        if stop_requested is not None and stop_requested.is_set():
+            return {'pushed': False, 'task_id': normalized}
         commit_message = self._conventioned_commit_message(
             repos, context_text=_task_context_text(_task),
             fallback_commit_message=f'Update {normalized}',
@@ -801,6 +849,8 @@ class TaskPublishService(object):
         skipped_repositories: list[dict[str, str]] = []
         failed_repositories: list[dict[str, str]] = []
         for repository in repos:
+            if stop_requested is not None and stop_requested.is_set():
+                break
             branch_name = self._repository_service.build_branch_name(_task, repository)
             # Only act on repos that actually have unpushed work. The
             # ``Push`` button is enabled when *any* repo on the task
@@ -818,6 +868,8 @@ class TaskPublishService(object):
                     normalized, repository.id,
                 )
                 skip_reason = 'push pre-check failed — see the kato log'
+            if stop_requested is not None and stop_requested.is_set():
+                break
             if skip_reason and skip_reason.startswith(PUSH_WRONG_BRANCH):
                 # A clone that was never branch-prepped is RECOVERABLE, not a
                 # dead end: the work is sitting in its working tree and the
@@ -858,6 +910,8 @@ class TaskPublishService(object):
                     'problem': not skip_reason.startswith(NOTHING_TO_PUSH),
                 })
                 continue
+            if stop_requested is not None and stop_requested.is_set():
+                break
             try:
                 self._repository_service.publish_review_fix(
                     repository,

@@ -4,16 +4,17 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('../api.js', () => ({ updateTaskSource: vi.fn() }));
+vi.mock('../api.js', () => ({ updateTaskSource: vi.fn(), stopTaskSourceUpdate: vi.fn() }));
 
-import { updateTaskSource } from '../api.js';
-import { gitActionKey, gitActionStore } from '../stores/gitActionStore.js';
+import { stopTaskSourceUpdate, updateTaskSource } from '../api.js';
+import { gitActionStore } from '../stores/gitActionStore.js';
 import { toastStore } from '../stores/toastStore.js';
 import RepoUpdateSourceButton from './RepoUpdateSourceButton.jsx';
 
 beforeEach(() => {
   updateTaskSource.mockReset();
-  gitActionStore.setBusy(gitActionKey('UNA-1', 'update-source'), false);
+  stopTaskSourceUpdate.mockReset();
+  gitActionStore._reset();
 });
 
 describe('RepoUpdateSourceButton', () => {
@@ -68,14 +69,21 @@ describe('RepoUpdateSourceButton', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  test('shows why another source update is unavailable while the shared slot is busy', async () => {
-    gitActionStore.setBusy(gitActionKey('UNA-1', 'update-source'), true);
+  test('stops the active update and waits for the server to report what finished', async () => {
+    let finish;
+    updateTaskSource.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    stopTaskSourceUpdate.mockResolvedValue({ ok: true, body: { stopping: true } });
+    const pushed = vi.spyOn(toastStore, 'push');
     render(<RepoUpdateSourceButton taskId="UNA-1" repoId="api" heading="api" />);
-    const button = screen.getByRole('button', { name: 'Updating the api source…' });
-    expect(button).toBeDisabled();
-    await userEvent.setup().hover(button.parentElement);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Wait for the current source update to finish.');
-    fireEvent.click(button);
-    expect(updateTaskSource).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Update the api source only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop source update' }));
+    expect(stopTaskSourceUpdate).toHaveBeenCalledWith('UNA-1');
+    expect(await screen.findByRole('button', { name: 'Stopping source update…' })).toBeDisabled();
+    finish({ ok: true, body: { cancelled: true, updated_repositories: ['api'] } });
+    await screen.findByRole('button', { name: 'Update the api source only' });
+    expect(pushed).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Source update stopped',
+      message: expect.stringContaining('api'),
+    }));
   });
 });

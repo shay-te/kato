@@ -15,6 +15,7 @@ vi.mock('../api.js', () => ({
   finishTask: vi.fn().mockResolvedValue({ ok: true, body: { finished: true } }),
   postSession: vi.fn().mockResolvedValue({ ok: true }),
   triggerScan: vi.fn().mockResolvedValue({ ok: true, body: {} }),
+  stopTaskSourceUpdate: vi.fn().mockResolvedValue({ ok: true, body: { stopping: true } }),
   updateTaskSource: vi.fn().mockResolvedValue({
     ok: true,
     body: { updated_repositories: [], failed_repositories: [], warnings: [] },
@@ -56,6 +57,7 @@ vi.mock('../stores/toastStore.js', () => {
 
 import {
   postSession, triggerScan, fetchTaskAgentStatus, fetchHandoverAvailability,
+  updateTaskSource, stopTaskSourceUpdate,
 } from '../api.js';
 import { usePushApproval } from '../hooks/usePushApproval.js';
 import { useTaskPublish } from '../hooks/useTaskPublish.js';
@@ -657,6 +659,20 @@ describe('SessionHeader — Push / Pull / PR buttons', () => {
       />,
     );
     expect(screen.getByRole('button', { name: /^update source$/i })).not.toBeDisabled();
+  });
+
+  test('Update source becomes an enabled stop action while Git is busy', async () => {
+    let finish;
+    updateTaskSource.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    render(<SessionHeader session={_session()} streamLifecycle={SESSION_LIFECYCLE.STREAMING} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update source' }));
+    const stop = screen.getByRole('button', { name: 'Stop source update' });
+    expect(stop).toBeEnabled();
+    fireEvent.click(stop);
+    expect(stopTaskSourceUpdate).toHaveBeenCalledWith('PROJ-1');
+    expect(await screen.findByRole('button', { name: 'Stopping source update…' })).toBeDisabled();
+    finish({ ok: true, body: { cancelled: true } });
+    await screen.findByRole('button', { name: 'Update source' });
   });
 
   test('Push action calls taskPublish.push and refreshes', async () => {
