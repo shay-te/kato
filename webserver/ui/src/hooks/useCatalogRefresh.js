@@ -12,9 +12,9 @@ const _subs = new Set();
 // Notify every subscribed picker to re-fetch its catalogue (bypassing caches).
 // Drop the module cache first so even a catalogue whose picker isn't currently
 // mounted is re-fetched fresh on its next use.
-export function refreshCatalogs() {
+export function refreshCatalogs(force = true) {
   clearCatalogCache();
-  for (const cb of _subs) { cb(); }
+  for (const cb of _subs) { cb(force); }
 }
 
 export function subscribeCatalogRefresh(cb) {

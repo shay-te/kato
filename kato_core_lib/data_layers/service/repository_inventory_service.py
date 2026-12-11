@@ -135,14 +135,26 @@ class RepositoryInventoryService(Service):
     def repositories(self) -> list[object]:
         return list(self._ensure_repositories())
 
-    def _ensure_repositories(self) -> list[object]:
+    def inventory_for_picker(self) -> list[object]:
+        """List the current checkouts, refreshing disk discovery for the chooser."""
+        return list(self._ensure_repositories(refresh=True, allow_empty=True))
+
+    def _ensure_repositories(self, *, refresh: bool = False, allow_empty: bool = False) -> list[object]:
         with self._inventory_lock:
-            if self._repositories is None:
-                self._repositories = self._load_repositories(self._repositories_config)
-            if not self._inventory_validated:
-                self._repositories = self._filter_denied_repositories(self._repositories)
-                self._validate_inventory()
-                self._inventory_validated = True
+            reload_inventory = self._repositories is None or (refresh and self._inventory_from_discovery)
+            if reload_inventory or not self._inventory_validated:
+                repositories, from_discovery = (
+                    self._load_repositories(self._repositories_config) if reload_inventory
+                    else (self._repositories, self._inventory_from_discovery)
+                )
+                repositories = self._filter_denied_repositories(repositories)
+                if repositories or not allow_empty:
+                    self._validate_inventory(repositories, from_discovery=from_discovery)
+                self._repositories = repositories
+                self._inventory_from_discovery = from_discovery
+                self._inventory_validated = bool(repositories)
+                if reload_inventory:
+                    self._tag_cache = {}
             return self._repositories
 
     def _filter_denied_repositories(self, repositories: list[object]) -> list[object]:
@@ -339,16 +351,17 @@ class RepositoryInventoryService(Service):
         tag_key = normalized_lower_text(repository_tag)
         if not tag_key:
             return None
-        cached = self._tag_cache.get(tag_key)
+        cache = self._tag_cache
+        cached = cache.get(tag_key)
         if cached is not None:
             return cached
         direct = self._discover_repository_at_named_folder(repository_tag)
         if direct is not None:
-            self._tag_cache[tag_key] = direct
+            cache[tag_key] = direct
             return direct
         for repository in self._ensure_repositories():
             if self._repository_matches(repository_tag, repository):
-                self._tag_cache[tag_key] = repository
+                cache[tag_key] = repository
                 return repository
         return None
 
@@ -418,13 +431,13 @@ class RepositoryInventoryService(Service):
             return direct
         raise ValueError(f'unknown repository id: {repository_id}')
 
-    def _validate_inventory(self) -> None:
-        if not self._repositories:
+    def _validate_inventory(self, repositories, *, from_discovery: bool) -> None:
+        if not repositories:
             raise ValueError('at least one repository must be configured')
 
         seen_repository_ids: set[str] = set()
         seen_aliases: dict[str, str] = {}
-        for repository in self._repositories:
+        for repository in repositories:
             if repository.id in seen_repository_ids:
                 raise ValueError(f'duplicate repository id: {repository.id}')
             seen_repository_ids.add(repository.id)
@@ -439,7 +452,7 @@ class RepositoryInventoryService(Service):
                     # task pickup crashed). Keep the alias on its first owner,
                     # warn, and carry on; repos still resolve by their unique
                     # ids and folder aliases.
-                    if self._inventory_from_discovery:
+                    if from_discovery:
                         self.logger.warning(
                             'auto-discovery: alias "%s" is shared by "%s" and '
                             '"%s"; keeping it on "%s". Resolving a task to a '
@@ -468,21 +481,15 @@ class RepositoryInventoryService(Service):
                 return [repositories_config]
         return [repositories_config]
 
-    def _load_repositories(self, repository_source) -> list[object]:
+    def _load_repositories(self, repository_source) -> tuple[list[object], bool]:
         if self._looks_like_repository_settings(repository_source):
             configured_repositories = self._normalized_repositories(
                 getattr(repository_source, 'repositories', None)
             )
             if configured_repositories:
-                return configured_repositories
-            discovered_repositories = self._discover_repositories_from_root(
-                repository_source
-            )
-            if discovered_repositories:
-                self._inventory_from_discovery = True
-                return discovered_repositories
-            return []
-        return self._normalized_repositories(repository_source)
+                return configured_repositories, False
+            return self._discover_repositories_from_root(repository_source), True
+        return self._normalized_repositories(repository_source), False
 
     @staticmethod
     def _provider_api_defaults_from_source(repository_source) -> dict[str, dict[str, str]]:

@@ -22,13 +22,16 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from kato_webserver.app import create_app, _build_fallback_manager
+from kato_core_lib.data_layers.service.task_repository_service import TaskRepositoryService
 
 from tests.chaos_lib import (
     build_real_agent_service,
     materialize_workspace,
 )
+from tests.test_local_task_branch_name import RealLocalTask, _git
 
 
 _FIXTURE_DIR = (
@@ -149,6 +152,42 @@ class AddRepositoryContractTests(unittest.TestCase):
         _FIXTURE_PATH.write_text(
             json.dumps(self._build_stable_fixture(), indent=2, sort_keys=True) + '\n',
             encoding='utf-8',
+        )
+
+
+class NewlyClonedRepositoryTests(RealLocalTask, unittest.TestCase):
+    def test_picker_finds_and_adds_a_clone_created_after_inventory_warmup(self):
+        task_id, _ = self._prepared()
+        task_repositories = TaskRepositoryService(
+            repository_service=self.repositories, task_service=self.service._task_service,
+            workspace_manager=self.workspace,
+        )
+        client = create_app(
+            agent_service=SimpleNamespace(repositories=task_repositories),
+            workspace_manager=self.workspace,
+            fallback_state_dir=str(self.root / 'sessions'),
+        ).test_client()
+
+        first = client.get('/api/repositories')
+        self.assertEqual([repo['id'] for repo in first.get_json()['repositories']], ['api'])
+        nested = self.source_root / 'services'
+        nested.mkdir()
+        _git(nested, 'clone', '-q', str(self.remote), 'new-lib')
+        self.assertEqual([repo.id for repo in self.repositories.repositories], ['api'])
+
+        reloaded = client.get('/api/repositories')
+        self.assertEqual(reloaded.cache_control.no_store, True)
+        self.assertEqual([repo['id'] for repo in reloaded.get_json()['repositories']], ['api', 'new-lib'])
+        added = client.post(
+            f'/api/sessions/{task_id}/add-repository', json={'repository_ids': ['new-lib']},
+        )
+        self.assertEqual(added.status_code, 200, added.get_json())
+        self.assertEqual(added.get_json()['sync']['added_repositories'], ['new-lib'])
+        self.assertTrue((self.workspace.repository_path(task_id, 'new-lib') / 'app.py').is_file())
+
+        (nested / 'new-lib').rename(self.root / 'removed-checkout')
+        self.assertEqual(
+            [repo['id'] for repo in client.get('/api/repositories').get_json()['repositories']], ['api'],
         )
 
 

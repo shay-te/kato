@@ -1166,6 +1166,7 @@ class KatoCoreLib(CoreLib):
         from kato_core_lib.helpers.review_comment_utils import (
             KATO_SELF_REPLY_PREFIXES,
         )
+        from kato_core_lib.helpers.claude_model_settings_utils import live_claude_model
         platform = resolve_platform(getattr(open_cfg, 'agent_backend', '') or '')
         return AgentBackendCoreLib(
             platform,
@@ -1182,4 +1183,5 @@ class KatoCoreLib(CoreLib):
             # streaming review-fix path needs the identical set and, while
             # this was the only definition, that path shipped with none.
             self_reply_prefixes=KATO_SELF_REPLY_PREFIXES,
+            claude_model_resolver=live_claude_model,
         ).agent

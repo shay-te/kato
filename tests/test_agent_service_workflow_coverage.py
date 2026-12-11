@@ -213,23 +213,18 @@ class AdoptTaskTests(unittest.TestCase):
 
 
 class ListInventoryRepositoriesTests(unittest.TestCase):
-    def test_returns_empty_on_exception(self) -> None:
+    def test_preserves_scan_error_for_the_picker_to_display(self) -> None:
         repo = MagicMock()
-        # Configure the .repositories property to raise.
-        type(repo).repositories = property(
-            lambda self: (_ for _ in ()).throw(RuntimeError('fail')),
-        )
+        repo.inventory_for_picker.side_effect = OSError('scan failed')
         service = AgentService(**_kwargs(repository_service=repo))
-        service.logger = MagicMock()
-        self.assertEqual(service.repositories.list_inventory_repositories(), [])
+        with self.assertRaisesRegex(OSError, 'scan failed'):
+            service.repositories.list_inventory_repositories()
 
     def test_returns_inventory_dicts(self) -> None:
         repo = MagicMock()
-        type(repo).repositories = property(
-            lambda self: [
-                SimpleNamespace(id='r1', owner='o', repo_slug='s', local_path='/x'),
-            ],
-        )
+        repo.inventory_for_picker.return_value = [
+            SimpleNamespace(id='r1', owner='o', repo_slug='s', local_path='/x'),
+        ]
         service = AgentService(**_kwargs(repository_service=repo))
         result = service.repositories.list_inventory_repositories()
         self.assertEqual(result[0]['id'], 'r1')

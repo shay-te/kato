@@ -18,11 +18,15 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from kato_webserver.app import create_app
+from kato_core_lib.data_layers.service.planning_session_runner import PlanningSessionRunner
+from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
 from kato_core_lib.helpers.kato_settings_schema_utils import all_settings_keys
 from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
+from kato_core_lib.kato_core_lib import KatoCoreLib
 
 
 class _FakeManager:
@@ -201,6 +205,48 @@ class AllSettingsGetTests(_Base):
 
 
 class AllSettingsPostTests(_Base):
+
+    def test_saving_the_claude_default_changes_next_spawns_without_a_restart(self) -> None:
+        class SpawnRecorder(_FakeManager):
+            def start_session(self, **kwargs):
+                return SimpleNamespace(model=kwargs['model'])
+
+        manager = SpawnRecorder()
+        cfg = SimpleNamespace(
+            agent_backend='claude', claude=SimpleNamespace(binary='claude', model='opus'),
+            codex=SimpleNamespace(binary='codex', model='gpt-test'),
+        )
+        with patch.dict(os.environ, self._env({CLAUDE_MODEL_KEY: 'opus'})):
+            runner = PlanningSessionRunner.from_config(cfg, 'claude', manager)
+            headless = KatoCoreLib._build_agent_client(cfg, 1)
+            app = create_app(session_manager=manager, planning_session_runner=runner)
+            client = app.test_client()
+
+            def spawn(task_id, **kwargs):
+                return runner.start_session(task_id=task_id, task_summary='', initial_prompt='hi',
+                                            cwd=str(self.tmp), **kwargs)
+
+            self.assertEqual(headless.model, 'opus')
+            already_open = spawn('MODEL-TEST-1')
+            self.assertEqual(already_open.model, 'opus')
+            response = client.post('/api/all-settings', json={'updates': {CLAUDE_MODEL_KEY: 'sonnet'}})
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(response.get_json()['restart_required'])
+            self.assertEqual(spawn('MODEL-TEST-2').model, 'sonnet')
+            self.assertEqual(spawn('MODEL-TEST-3', model='haiku').model, 'haiku')
+            self.assertEqual(runner.defaults_for_backend('codex').model, 'gpt-test')
+            self.assertEqual(already_open.model, 'opus')
+            argv = headless._build_command(additional_dirs=[], agent_session_id='', resolve_binary=False)
+            self.assertEqual(argv[argv.index('--model') + 1], 'sonnet')
+
+            response = client.post('/api/all-settings', json={'updates': {CLAUDE_MODEL_KEY: ''}})
+            self.assertFalse(response.get_json()['restart_required'])
+            field = next(f for s in client.get('/api/all-settings').get_json()['sections']
+                         for f in s['fields'] if f['key'] == CLAUDE_MODEL_KEY)
+            self.assertEqual(field['value'], '')
+            self.assertEqual(spawn('MODEL-TEST-4').model, '')
+            argv = headless._build_command(additional_dirs=[], agent_session_id='', resolve_binary=False)
+            self.assertNotIn('--model', argv)
 
     def test_writes_whitelisted_keys_to_settings_json(self) -> None:
         self.env_path.write_text('# keep\nX=1\n', encoding='utf-8')

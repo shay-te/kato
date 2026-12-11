@@ -348,7 +348,7 @@ class EnsureRepositoriesConcurrencyTests(unittest.TestCase):
             return [
                 types.SimpleNamespace(id='repoA'),
                 types.SimpleNamespace(id='denied-repo'),
-            ]
+            ], True
 
         def fake_filter(repositories):
             call_counts['filter'] += 1

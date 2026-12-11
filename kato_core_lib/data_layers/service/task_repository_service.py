@@ -105,11 +105,7 @@ class TaskRepositoryService(object):
         UI-side rather than here so the same payload can power other
         chooser UIs in the future.
         """
-        try:
-            inventory = self._repository_service.repositories
-        except Exception:
-            self.logger.exception('failed to list inventory repositories')
-            return []
+        inventory = self._repository_service.inventory_for_picker()
         out: list[dict[str, str]] = []
         for repo in inventory:
             out.append({

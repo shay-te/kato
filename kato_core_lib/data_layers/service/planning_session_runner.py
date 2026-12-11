@@ -17,7 +17,7 @@ from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
 import time
 from collections.abc import Callable
 from pathlib import PureWindowsPath
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
@@ -37,6 +37,7 @@ from kato_core_lib.data_layers.data.task import Task
 from agent_core_lib.agent_core_lib.helpers import agent_prompt_utils
 from agent_core_lib.agent_core_lib.helpers.result_utils import build_openhands_result
 from kato_core_lib.helpers.logging_utils import configure_logger
+from kato_core_lib.helpers.claude_model_settings_utils import live_claude_model
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
 from kato_core_lib.helpers.explain_mode_utils import (
     explain_prompt,
@@ -223,6 +224,7 @@ class PlanningSessionRunner(object):
             session_manager=session_manager,
             defaults=defaults,
             defaults_by_backend=by_backend,
+            default_backend=backend.value,
             max_wait_seconds=_positive_int_or_none(
                 getattr(claude_cfg, 'timeout_seconds', None),
             ),
@@ -261,9 +263,11 @@ class PlanningSessionRunner(object):
         clock: Callable[[], float] = time.monotonic,
         hook_runner=None,
         defaults_by_backend: dict | None = None,
+        default_backend: str = '',
     ) -> None:
         self._session_manager = session_manager
         self._defaults = defaults
+        self._default_backend = default_backend
         # Defaults PER BACKEND, because a task's chat tab decides which CLI
         # runs — not the boot-time configured backend.
         #
@@ -322,17 +326,23 @@ class PlanningSessionRunner(object):
         """
         resolver = getattr(self._session_manager, 'backend_for', None)
         if not callable(resolver) or not self._defaults_by_backend:
-            return self._defaults
+            return self.defaults_for_backend('')
         try:
             backend = str(resolver(task_id) or '').strip().lower()
         except Exception:
-            return self._defaults
+            return self.defaults_for_backend('')
         return self.defaults_for_backend(backend)
 
     def defaults_for_backend(self, backend: str) -> StreamingSessionDefaults:
         """The spawn defaults of ``backend`` — its binary, model, effort —
         else the configured backend's (one with no set of its own)."""
-        return self._defaults_by_backend.get(str(backend or '').strip().lower(), self._defaults)
+        backend = str(backend or '').strip().lower()
+        defaults = self._defaults_by_backend.get(backend)
+        if defaults is None:
+            backend, defaults = self._default_backend, self._defaults
+        if backend == AgentBackend.CLAUDE.value:
+            return replace(defaults, model=live_claude_model(defaults.model))
+        return defaults
 
     def tagged_model(self, task_id: str) -> str:
         """The model the task's ``kato:model:`` tag selects — Claude chats only.

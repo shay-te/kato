@@ -32,6 +32,7 @@ from agent_core_lib.agent_core_lib.helpers.command_policy import (
 )
 from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS as BEDROCK_MAX_TURNS
 from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
+from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
 from kato_core_lib.helpers.agent_git_access_utils import AGENT_GIT_STRICT_KEY
 from kato_core_lib.helpers.lessons_path_utils import AUTO_PUSH_SKILLS_KEY, SHARED_SKILLS_KEY
 from kato_core_lib.helpers.automation_switches_utils import (
@@ -443,11 +444,9 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_CLAUDE_BINARY', 'text', 'Claude binary',
              'Path to the `claude` CLI. Plain `claude` works on PATH.',
              {'group': 'Agent and model'}),
-            ('KATO_CLAUDE_MODEL', 'text', 'Model override',
-             'The model every task runs on: the newest of a family (opus / sonnet / haiku), '
-             'or a specific version — older ones included, for a plan that runs an older model. '
-             '"Other" takes any model id ("Sonnet 4.6" works too). Not set = Claude Code\'s '
-             'own default.',
+            (CLAUDE_MODEL_KEY, 'text', 'Default model',
+             'Used for new Claude tasks unless they have a model override. '
+             'Save to apply immediately. Clear the field to use Claude Code\'s own default.',
              {'group': 'Agent and model', 'placeholder': 'claude-sonnet-4-6', 'picker': 'claude',
               'empty_label': 'Not set — Claude Code\'s own default'}),
             ('KATO_CLAUDE_FALLBACK_MODEL', 'text', 'Safeguard fallback model',

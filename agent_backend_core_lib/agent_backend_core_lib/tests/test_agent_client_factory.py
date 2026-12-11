@@ -702,7 +702,7 @@ class AgentBackendCoreLibTests(unittest.TestCase):
 
         def spy_init(self_f, *, max_retries, testing=False, docker_mode_on=False,
                      read_only_tools_on=False, workspace_refusal_guidance='',
-                     self_reply_prefixes=()):
+                     self_reply_prefixes=(), claude_model_resolver=None):
             captured['max_retries'] = max_retries
             captured['testing'] = testing
             captured['docker_mode_on'] = docker_mode_on
@@ -717,6 +717,7 @@ class AgentBackendCoreLibTests(unittest.TestCase):
                 read_only_tools_on=read_only_tools_on,
                 workspace_refusal_guidance=workspace_refusal_guidance,
                 self_reply_prefixes=self_reply_prefixes,
+                claude_model_resolver=claude_model_resolver,
             )
 
         with patch.object(AgentClientFactory, '__init__', spy_init), \

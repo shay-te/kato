@@ -11,6 +11,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
 import { useSessionOption } from './useSessionOption.js';
+import { refreshCatalogs } from './useCatalogRefresh.js';
 
 
 function _config(overrides = {}) {
@@ -48,6 +49,17 @@ describe('useSessionOption', () => {
     expect(cfg.fetchOptions).toHaveBeenCalledTimes(1);
   });
 
+  test('a saved default refreshes the picker without rediscovering the CLI catalog', async () => {
+    const fetchOptions = vi.fn()
+      .mockResolvedValueOnce({ models: [{ id: 'opus', default: true }] })
+      .mockResolvedValueOnce({ models: [{ id: 'sonnet', default: true }] });
+    const cfg = _config({ fetchOptions });
+    const { result } = renderHook(() => useSessionOption('T1', cfg));
+    await waitFor(() => expect(result.current[0][0]?.id).toBe('opus'));
+    act(() => { refreshCatalogs(false); });
+    await waitFor(() => expect(result.current[0][0]?.id).toBe('sonnet'));
+    expect(fetchOptions).toHaveBeenLastCalledWith(false);
+  });
   test('loads the current value for the bound task', async () => {
     const cfg = _config({ fetchCurrent: vi.fn().mockResolvedValue({ model: 'm9' }) });
     const { result } = renderHook(() => useSessionOption('T1', cfg));

@@ -2335,7 +2335,7 @@ class RepositoryServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, 'at least one repository must be configured',
         ):
-            service._validate_inventory()
+            _ = service.repositories
 
 
 class EnsureCloneTests(unittest.TestCase):

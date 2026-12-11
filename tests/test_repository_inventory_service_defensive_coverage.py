@@ -160,14 +160,14 @@ class LoadRepositoriesTests(unittest.TestCase):
         # Line 313: ``return []`` when both branches empty.
         service = _make_service()
         result = service._load_repositories(SimpleNamespace(repositories=[]))
-        self.assertEqual(result, [])
+        self.assertEqual(result, ([], True))
 
     def test_returns_normalized_for_non_settings_source(self) -> None:
         # Lines 314 / 307 — non-settings input takes the bottom branch.
         service = _make_service()
         repos = [SimpleNamespace(id='r')]
         result = service._load_repositories(repos)
-        self.assertEqual(result, repos)
+        self.assertEqual(result, (repos, False))
 
 
 class DiscoverRepositoriesFromRootTests(unittest.TestCase):
@@ -537,7 +537,7 @@ class LoadRepositoriesConfiguredOverridesDiscoveryTests(unittest.TestCase):
         result = service._load_repositories(
             SimpleNamespace(repositories=configured),
         )
-        self.assertEqual(result, configured)
+        self.assertEqual(result, (configured, False))
 
 
 class LooksLikeRepositorySettingsTests(unittest.TestCase):

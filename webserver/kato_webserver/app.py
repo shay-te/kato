@@ -310,10 +310,12 @@ def _resolve_setting(key: str) -> dict:
     only config file.)
     """
     from kato_core_lib.helpers.kato_settings_store_utils import read_kato_settings
+    from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
 
     live = os.environ.get(key, '')
-    settings_value = read_kato_settings().get(key, '')
-    if settings_value:
+    settings = read_kato_settings()
+    settings_value = settings.get(key, '')
+    if settings_value or (key == CLAUDE_MODEL_KEY and key in settings):
         value, source = settings_value, 'kato_settings'
     elif live:
         value, source = live, 'env'
@@ -385,6 +387,7 @@ def _live_settings_keys() -> frozenset[str]:
         LID_AWAKE_ENABLED_KEY,
     )
     from kato_core_lib.helpers.agent_name_utils import AGENT_NAME_KEY
+    from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
     from kato_core_lib.helpers.done_states_utils import DONE_STATES_KEY
     from kato_core_lib.helpers.release_notes_settings_utils import RELEASE_NOTES_KEYS
     from kato_core_lib.helpers.review_comment_gate_utils import (
@@ -402,6 +405,7 @@ def _live_settings_keys() -> frozenset[str]:
             LID_AWAKE_ENABLED_KEY,
             DONE_STATES_KEY,
             AGENT_NAME_KEY,
+            CLAUDE_MODEL_KEY,
         })
         | RELEASE_NOTES_KEYS
         | SLACK_DONE_KEYS
@@ -440,12 +444,15 @@ def _apply_live_settings(app: Flask, updates: dict) -> str:
         LID_AWAKE_ENABLED_KEY,
     )
     from kato_core_lib.helpers.done_states_utils import DONE_STATES_KEY
+    from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
     from kato_core_lib.helpers.release_notes_settings_utils import RELEASE_NOTES_KEYS
     from kato_core_lib.helpers.standing_instructions_utils import (
         STANDING_INSTRUCTIONS_KEY,
     )
 
     messages = [_apply_review_comment_switch(app, updates)]
+    if CLAUDE_MODEL_KEY in updates:
+        messages.append('Saved. New Claude tasks will use this default.')
     if DONE_STATES_KEY in updates:
         messages.append('Saved. Plan boards read ticket states with it within a minute.')
     if LID_AWAKE_ENABLED_KEY in updates:
@@ -4079,7 +4086,14 @@ def _register_http_routes(app: Flask) -> None:
         )
         if not callable(list_repos):
             return jsonify({'repositories': []})
-        return jsonify({'repositories': list_repos()})
+        try:
+            repositories = list_repos()
+        except (OSError, ValueError) as exc:
+            app.logger.exception('could not scan the repository inventory')
+            return jsonify({'error': str(exc)}), 500
+        response = jsonify({'repositories': repositories})
+        response.cache_control.no_store = True
+        return response
 
     @app.post('/api/sessions/<task_id>/add-repository')
     def add_task_repository(task_id: str):
@@ -4601,11 +4615,11 @@ def _chat_runner_defaults(app: Flask, backend: str = ''):
     runner = app.config.get('PLANNING_SESSION_RUNNER')
     if runner is None:
         return None
-    if not backend:
-        return getattr(runner, '_defaults', None)
-    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import platform_for_binary
     pick = getattr(runner, 'defaults_for_backend', None)
     defaults = pick(backend) if callable(pick) else None
+    if not backend:
+        return defaults if defaults is not None else getattr(runner, '_defaults', None)
+    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import platform_for_binary
     binary = str(getattr(defaults, 'binary', '') or '')
     return defaults if binary and platform_for_binary(binary) == platform_for_binary(backend) else None
 
@@ -4837,9 +4851,7 @@ def _discover_chat_models(app: Flask, force: bool = False, backend: str = '') ->
 def _configured_chat_model(app: Flask, backend: str = '') -> str:
     """The model the chat runner falls back to when a task has no override.
 
-    This is ``runner._defaults.model`` — i.e. what spawn uses as ``model or
-    self._defaults.model``. Empty string means "no configured model", in which
-    case the CLI picks its own default (which ``discover`` already flags).
+    Empty string means the CLI picks its own default, which discovery flags.
     """
     defaults = _chat_runner_defaults(app, backend)
     return str(getattr(defaults, 'model', '') or '').strip() if defaults else ''

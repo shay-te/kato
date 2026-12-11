@@ -108,6 +108,7 @@ class AgentClientFactory(object):
         permission_bypass_allowed: bool = True,
         workspace_refusal_guidance: str = '',
         self_reply_prefixes: tuple = (),
+        claude_model_resolver=None,
     ) -> None:
         self._max_retries = max_retries
         self._testing = testing
@@ -124,6 +125,7 @@ class AgentClientFactory(object):
         # from review-comment context. Empty for any consumer that doesn't set
         # it (no filtering), so this base hardcodes no product's bot name.
         self._self_reply_prefixes = tuple(self_reply_prefixes or ())
+        self._claude_model_resolver = claude_model_resolver
 
     def build(self, platform: AgentPlatform, cfg: Any) -> AgentProvider:
         if platform in _CLI_CLIENTS:
@@ -146,6 +148,9 @@ class AgentClientFactory(object):
                 'rebuild the configuration template'
             )
         repository_root_path = str(getattr(open_cfg, 'repository_root_path', '') or '').strip()
+        model_options = {}
+        if config_key == AgentPlatform.CLAUDE.value and self._claude_model_resolver is not None:
+            model_options['model_resolver'] = self._claude_model_resolver
         return client_cls(
             binary=str(getattr(cli_cfg, 'binary', '') or ''),
             model=str(getattr(cli_cfg, 'model', '') or ''),
@@ -173,6 +178,7 @@ class AgentClientFactory(object):
             # Host bot's self-reply prefixes — same rationale: every CLI
             # agent drops the host bot's own prior replies identically.
             self_reply_prefixes=self._self_reply_prefixes,
+            **model_options,
         )
 
     def _build_openhands(self, open_cfg: Any) -> AgentProvider:

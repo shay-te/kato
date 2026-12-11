@@ -34,6 +34,7 @@ class AgentBackendCoreLib(CoreLib):
         read_only_tools_on: bool = False,
         workspace_refusal_guidance: str = '',
         self_reply_prefixes: tuple = (),
+        claude_model_resolver=None,
     ) -> None:
         super().__init__()
         factory = AgentClientFactory(
@@ -43,5 +44,6 @@ class AgentBackendCoreLib(CoreLib):
             read_only_tools_on=read_only_tools_on,
             workspace_refusal_guidance=workspace_refusal_guidance,
             self_reply_prefixes=self_reply_prefixes,
+            claude_model_resolver=claude_model_resolver,
         )
         self.agent: AgentProvider = factory.build(platform, cfg)

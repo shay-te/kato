@@ -72,7 +72,7 @@ export function useSessionOption(taskId, {
   // Re-fetch (forced) when a global catalogue refresh is broadcast — e.g. the
   // header Refresh after a CLI upgrade — so stale labels (the model version)
   // update live, no restart.
-  useEffect(() => subscribeCatalogRefresh(() => loadOptions(true)), [loadOptions]);
+  useEffect(() => subscribeCatalogRefresh(loadOptions), [loadOptions]);
 
   // Load the current value for the bound task; reset to '' with no task.
   useEffect(() => {

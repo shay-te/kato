@@ -10542,11 +10542,25 @@ $FILES-PANE-INSET: $SPACE-6;
   background: $C-NEUTRAL-100-A06;
 }
 
+.search-picker-toolbar {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-8;
+  margin: $SPACE-14 $SPACE-20 $SPACE-10;
+}
+
 .search-picker-search {
   position: relative;
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
-  margin: $SPACE-14 $SPACE-20 $SPACE-10;
+}
+
+.search-picker-reload {
+  display: inline-flex;
+  align-items: center;
+  gap: $SPACE-6;
 }
 
 .search-picker-search-icon {

@@ -5,6 +5,7 @@ import {
   loadAllSettings,
 } from '../stores/allSettingsStore.js';
 import { useRestartingSave } from './useRestartingSave.js';
+import { refreshCatalogs } from './useCatalogRefresh.js';
 import { useSettingsResource } from './useSettingsResource.js';
 import { countNoun } from '../utils/pluralize.js';
 
@@ -60,6 +61,9 @@ export function useSchemaSectionDraft(sectionId, { onSaved, successMessage } = {
   const saveOpts = {
     onSaved: (result) => {
       setRestartRequired(result?.body?.restart_required !== false);
+      if (result?.body?.updated_keys?.includes('KATO_CLAUDE_MODEL')) {
+        refreshCatalogs(false);
+      }
       // Drop the shared payload BEFORE re-reading, or refresh() would replay
       // the cached pre-save answer. This is also what un-stales the drawer's
       // search index, which never remounts and would otherwise keep serving

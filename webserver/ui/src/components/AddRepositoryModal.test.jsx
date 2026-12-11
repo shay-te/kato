@@ -123,6 +123,24 @@ describe('AddRepositoryModal — render + load', () => {
     });
   });
 
+  test('reloads the inventory without losing the search or checked repositories', async () => {
+    fetchInventoryRepositories
+      .mockResolvedValueOnce({ ok: true, body: { repositories: [_repo('alpha')] } })
+      .mockResolvedValueOnce({ ok: true, body: { repositories: [
+        _repo('alpha'), _repo('new-lib', { local_path: 'C:/Codes/dev-una/new_lib' }),
+      ] } });
+    renderModal();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /alpha/i }));
+    const search = screen.getByRole('textbox', { name: /search by/i });
+    fireEvent.change(search, { target: { value: 'new_lib' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reload repositories' }));
+    expect(await screen.findByRole('checkbox', { name: /new-lib/i })).toBeInTheDocument();
+    expect(search).toHaveValue('new_lib');
+    expect(screen.getByRole('list', { name: 'Selected' })).toHaveTextContent('alpha');
+    expect(fetchInventoryRepositories).toHaveBeenCalledTimes(2);
+  });
+
   test('inventory load error renders the error message inside the list', async () => {
     fetchInventoryRepositories.mockResolvedValue({ ok: false, error: 'kaboom' });
 

@@ -52,6 +52,7 @@ export default function SearchPickerModal({
   busyLabel,
   multiple = false,
   extra = null,
+  searchAction = null,
 }) {
   const [selectedId, setSelectedId] = useState('');
   // id -> item, in the order ticked. Keeps the ITEM too, because once a filter
@@ -61,6 +62,7 @@ export default function SearchPickerModal({
   const selectedItem = items.find((item) => getItemId(item) === selectedId);
   const pickedItems = [...picked.values()];
   const hasSelection = multiple ? picked.size > 0 : !!selectedItem;
+  const canConfirm = hasSelection && !loading && !error;
   const allShownPicked = items.length > 0 && items.every((item) => picked.has(getItemId(item)));
 
   function togglePicked(item) {
@@ -81,7 +83,7 @@ export default function SearchPickerModal({
   }
 
   async function confirm() {
-    if (!hasSelection || busy) { return; }
+    if (!canConfirm || busy) { return; }
     setBusy(true);
     try {
       await onConfirm(multiple ? pickedItems : selectedItem);
@@ -98,18 +100,21 @@ export default function SearchPickerModal({
       onClose={onClose}
     >
       <p className="adopt-session-modal-help">{helpText}</p>
-      <label className="search-picker-search">
-        <Icon name="search" className="search-picker-search-icon" />
-        <input
-          type="text"
-          className="adopt-session-search"
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          autoFocus
-        />
-      </label>
+      <div className="search-picker-toolbar">
+        <label className="search-picker-search">
+          <Icon name="search" className="search-picker-search-icon" />
+          <input
+            type="text"
+            className="adopt-session-search"
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            autoFocus
+          />
+        </label>
+        {searchAction}
+      </div>
       {multiple && (
         <div className="adopt-session-picked">
           <div className="adopt-session-bulk">
@@ -195,7 +200,7 @@ export default function SearchPickerModal({
         onCancel={onClose}
         onConfirm={confirm}
         busy={busy}
-        canConfirm={hasSelection}
+        canConfirm={canConfirm}
         confirmLabel={multiple && picked.size > 1 ? `${confirmLabel} (${picked.size})` : confirmLabel}
         busyLabel={busyLabel}
       />
