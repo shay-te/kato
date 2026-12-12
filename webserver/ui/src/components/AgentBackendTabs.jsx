@@ -27,6 +27,7 @@ import { toast } from '../stores/toastStore.js';
 // tab strip collapses to just that backend's history button.
 export default function AgentBackendTabs({
   taskId,
+  taskSummary = '',
   activeBackend = '',
   onBackendChanged,
   onChatChanged,
@@ -90,7 +91,7 @@ export default function AgentBackendTabs({
 
   // Bumped after any chat mutation so the title bar re-reads.
   const [chatNonce, setChatNonce] = useState(0);
-  const activeChat = useActiveChat(taskId, current, chatNonce);
+  const activeChat = useActiveChat(taskId, current, chatNonce, taskSummary);
   const chatName = activeChat.title;
   // The chat bar's own lookup wins when it has an answer; the live stream's
   // id is the fallback for a chat too new for that fetch to have seen one.
@@ -248,6 +249,7 @@ export default function AgentBackendTabs({
         </span>
         <ChatsMenu
           taskId={taskId}
+          taskSummary={taskSummary}
           agentBackend={current}
           onChatChanged={handleChatChanged}
           onChatSwitchPending={onChatSwitchPending}

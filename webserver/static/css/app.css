@@ -3128,6 +3128,18 @@ button#session-task-summary:hover {
   white-space: nowrap;
 }
 
+.chat-task-prompt-source {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #cce0ff;
+  font-size: 11px;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The right column: the prompt's text, then its images under it. */
 .chat-sticky-prompt-body {
   flex: 1;

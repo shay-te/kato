@@ -995,6 +995,7 @@ export default function SessionDetail({
         <AgentBackendTabs
           key={backendProbeNonce}
           taskId={taskId}
+          taskSummary={session?.task_summary || ''}
           activeBackend={String(session?.agent_backend || '')}
           onBackendChanged={onChatChanged}
           onChatChanged={onChatChanged}

@@ -173,6 +173,37 @@ describe('EventLog — local entries', () => {
         .getAttribute('aria-expanded'),
     ).toBe('true');
   });
+
+  test('a replayed launch shows the ticket first and lets the operator inspect the full prompt', () => {
+    const prompt = [
+      'WORKSPACE SCOPE — STRICT BOUNDARY (read this first):',
+      'Instructions for the agent',
+      '',
+      'Implement task UNA-3653.',
+      '',
+      '<UNTRUSTED_WORKSPACE_FILE source="task:UNA-3653">',
+      'Open notification details in a drawer',
+      '',
+      'Reuse the existing notification drawer for the details view.',
+      '</UNTRUSTED_WORKSPACE_FILE>',
+      '',
+      'Files changed:',
+    ].join('\n');
+    const { container } = render(<EventLog entries={[
+      _server({ type: CLAUDE_EVENT.USER, message: { content: [{ type: 'text', text: prompt }] } }),
+      _local(BUBBLE_KIND.USER, 'Please also add a close button.'),
+    ]} />);
+    const ticket = container.querySelector('.chat-sticky-prompt-text');
+    expect(screen.getByText('Task UNA-3653')).toBeInTheDocument();
+    expect(ticket).toHaveTextContent('Open notification details in a drawer');
+    expect(ticket).toHaveTextContent('Reuse the existing notification drawer for the details view.');
+    expect(ticket).not.toHaveTextContent('Instructions for the agent');
+    expect(screen.getByText('You asked')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show full prompt' }));
+    expect(ticket).toHaveTextContent('Instructions for the agent');
+    fireEvent.click(screen.getByRole('button', { name: 'Show task details' }));
+    expect(ticket).not.toHaveTextContent('Instructions for the agent');
+  });
 });
 
 

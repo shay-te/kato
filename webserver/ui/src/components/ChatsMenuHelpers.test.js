@@ -17,6 +17,12 @@ test('chatTitle falls back to a short session id label', () => {
   );
 });
 
+test('chatTitle uses the task summary for a workspace-prefixed preview and keeps saved names', () => {
+  const chat = { first_user_message: 'WORKSPACE SCOPE — STRICT BOUNDARY (read this first): YOU...' };
+  assert.equal(chatTitle(chat, 'Fix payment tests'), 'Fix payment tests');
+  assert.equal(chatTitle({ ...chat, name: 'Investigation' }, 'Fix payment tests'), 'Investigation');
+});
+
 test('chatMeta marks the active chat as current', () => {
   assert.equal(chatMeta({ active: true, turn_count: 8 }), 'current');
 });

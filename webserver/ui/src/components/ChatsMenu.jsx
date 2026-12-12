@@ -26,6 +26,7 @@ export default function ChatsMenu({
   // chats holds.
   agentBackend = '',
   taskId,
+  taskSummary = '',
   onChatChanged,
   onChatSwitchPending = null,
   onSessionAdopted = null,
@@ -225,7 +226,7 @@ export default function ChatsMenu({
   } else if (state.status === 'ready') {
     listContent = state.chats.map((chat) => {
       const sid = String(chat[AGENT_SESSION_ID] || '');
-      const title = chatTitle(chat);
+      const title = chatTitle(chat, taskSummary);
       const meta = chatMeta(chat);
       if (renaming && renaming.sid === sid) {
         return (

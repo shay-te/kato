@@ -23,27 +23,27 @@ import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
 // silently implied it belonged to whichever tab you were looking at.
 const EMPTY = { title: '', agentSessionId: '' };
 
-export function useActiveChat(taskId, agentBackend = '', refreshKey = 0) {
-  const [active, setActive] = useState(EMPTY);
+export function useActiveChat(taskId, agentBackend = '', refreshKey = 0, taskSummary = '') {
+  const [active, setActive] = useState(null);
 
   useEffect(() => {
-    if (!taskId) { setActive(EMPTY); return undefined; }
+    if (!taskId) { setActive(null); return undefined; }
     let cancelled = false;
     fetchTaskChats(taskId, agentBackend)
       .then((body) => {
         if (cancelled) { return; }
         const chats = Array.isArray(body?.chats) ? body.chats : [];
         const current = chats.find((chat) => chat?.active);
-        setActive(current ? {
-          title: chatTitle(current),
-          agentSessionId: String(current[AGENT_SESSION_ID] || ''),
-        } : EMPTY);
+        setActive(current || null);
       })
-      .catch(() => { if (!cancelled) { setActive(EMPTY); } });
+      .catch(() => { if (!cancelled) { setActive(null); } });
     return () => { cancelled = true; };
   }, [taskId, agentBackend, refreshKey]);
 
-  return active;
+  return active ? {
+    title: chatTitle(active, taskSummary),
+    agentSessionId: String(active[AGENT_SESSION_ID] || ''),
+  } : EMPTY;
 }
 
 // Back-compat for callers that only want the label.

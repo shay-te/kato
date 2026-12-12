@@ -30,6 +30,7 @@ import { drawablePromptImages, localImageRefs, promptImageRefs } from '../utils/
 import PromptImages from './PromptImages.jsx';
 import { messageContentText } from '../utils/messageContent.js';
 import { isLocalCommandScaffolding } from '../utils/localCommandEnvelope.js';
+import { parseTaskLaunchPrompt } from './taskLaunchPrompt.js';
 import {
   TOOL_DETAILS_COLLAPSE_THRESHOLD,
   TOOL_DETAILS_HARD_CAP,
@@ -973,27 +974,44 @@ function formatPromptTime(epoch) {
 // as it always did. ``imageCount`` is every image the prompt carried.
 export function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, epoch = 0, scrollport = '#event-log' }) {
   const [expanded, toggle] = useExpandable();
+  const [showFullPrompt, setShowFullPrompt] = useState(false);
   const promptTime = formatPromptTime(epoch);
   const commentStatusMap = useContext(CommentStatusContext);
   const taskId = useContext(ChatTaskContext);
   const drawable = drawablePromptImages(images, { hasTask: !!taskId });
-  const promptText = drawable.length ? String(text || '') : withImageCountSuffix(String(text || ''), imageCount);
+  const originalText = String(text || '');
+  const taskLaunch = useMemo(() => parseTaskLaunchPrompt(originalText), [originalText]);
+  const displayText = taskLaunch && !showFullPrompt ? taskLaunch.text : originalText;
+  const promptText = drawable.length ? displayText : withImageCountSuffix(displayText, imageCount);
+  const messagePurpose = taskLaunch ? '' : promptText;
   // A comment-run prompt (kato addressing an operator diff comment) gets
   // a jump-to-comment icon top-right: clicking opens that file's diff and
   // scrolls to the comment thread, and the icon is tinted by that
   // comment's live kato_status (waiting / queued / in_progress /
   // addressed / failed) so the chat and the diff badge agree at a glance.
-  const commentRef = parseCommentRunPrompt(promptText);
+  const commentRef = parseCommentRunPrompt(messagePurpose);
   // The review loop's findings arrive as a user turn too — labelled as
   // kato's, never as "You asked", with a way into the loop view.
-  const loopRef = parseReviewLoopPrompt(promptText);
+  const loopRef = parseReviewLoopPrompt(messagePurpose);
   // So does the plan queue's request to split the plan — kato's, in its own colour.
-  const splitPrompt = isPlanSplitPrompt(promptText);
+  const splitPrompt = isPlanSplitPrompt(messagePurpose);
   // And a plan sub-task's question the operator put to this chat.
-  const questionFrom = planQuestionFrom(promptText);
-  const promptLabel = splitPrompt ? PLAN_SPLIT_PROMPT_LABEL
+  const questionFrom = planQuestionFrom(messagePurpose);
+  const otherPromptLabel = splitPrompt ? PLAN_SPLIT_PROMPT_LABEL
     : questionFrom ? `Kato · question from ${questionFrom}`
-      : stickyPromptLabel(promptText);
+      : stickyPromptLabel(messagePurpose);
+  const promptLabel = taskLaunch ? `Task ${taskLaunch.taskId}` : otherPromptLabel;
+  const promptSourceLabel = showFullPrompt ? 'Show task details' : 'Show full prompt';
+  const promptSourceToggle = taskLaunch ? (
+    <button
+      type="button"
+      className="chat-task-prompt-source"
+      aria-pressed={showFullPrompt}
+      onClick={() => setShowFullPrompt((current) => !current)}
+    >
+      {promptSourceLabel}
+    </button>
+  ) : null;
   const commentStatus = commentRef && commentStatusMap
     ? String(commentStatusMap.get(commentStatusKey(commentRef.file, commentRef.line)) || '')
     : '';
@@ -1125,6 +1143,7 @@ export function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, ep
           {promptTime && (
             <span className="chat-sticky-prompt-time">{promptTime}</span>
           )}
+          {promptSourceToggle}
         </span>
         <span className="chat-sticky-prompt-body">
           {promptText && (
