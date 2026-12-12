@@ -1,14 +1,7 @@
 """Tests for ``changed_paths`` — the helper that powers the green
 "modified on this branch" colouring + ``M`` badge in the Files tree.
 
-It resolves a diff base, then unions two git calls (in this order):
-  0. ``git merge-base <base_ref> HEAD``  — the anchor (see ``_diff_base``)
-  1. ``git diff --name-only <merge-base>``  — tracked committed/uncommitted
-  2. ``git ls-files --others --exclude-standard`` — untracked, non-ignored
-
-We stub ``run_git`` with a side-effect sequence rather than spinning
-up a real repo with a base ref per test (slow / brittle on CI). The
-FIRST side-effect value is the merge-base SHA.
+The untracked paths are supplied by the same index read that builds the tree.
 """
 
 from __future__ import annotations
@@ -21,58 +14,60 @@ from kato_webserver import git_diff_utils
 
 class ChangedPathsTests(unittest.TestCase):
     def test_empty_args_short_circuit(self) -> None:
-        self.assertEqual(git_diff_utils.changed_paths('', 'origin/main'), [])
-        self.assertEqual(git_diff_utils.changed_paths('/repo', ''), [])
+        self.assertEqual(git_diff_utils.changed_paths('', 'origin/main', untracked_paths=[]), [])
+        self.assertEqual(git_diff_utils.changed_paths('/repo', '', untracked_paths=[]), [])
 
     def test_unions_tracked_and_untracked_sorted_deduped(self) -> None:
-        tracked = 'src/app.py\nREADME.md\nsrc/app.py\n'   # dup on purpose
-        untracked = 'src/new_file.py\nREADME.md\n'        # README also tracked
+        tracked = 'src/app.py\0README.md\0src/app.py\0'
+        untracked = ['src/new_file.py', 'README.md']
         with patch.object(
-            git_diff_utils, 'run_git', side_effect=['basesha\n', tracked, untracked],
-        ):
+            git_diff_utils, 'run_git', side_effect=['basesha\n', tracked],
+        ) as git:
             self.assertEqual(
-                git_diff_utils.changed_paths('/repo', 'origin/main'),
+                git_diff_utils.changed_paths('/repo', 'origin/main', untracked_paths=untracked),
                 ['README.md', 'src/app.py', 'src/new_file.py'],
             )
+        self.assertEqual(git.call_count, 2)
 
     def test_only_tracked_when_no_untracked(self) -> None:
         with patch.object(
-            git_diff_utils, 'run_git', side_effect=['basesha\n', 'a.py\nb.py\n', ''],
+            git_diff_utils, 'run_git', side_effect=['basesha\n', 'a.py\0b.py\0'],
         ):
             self.assertEqual(
-                git_diff_utils.changed_paths('/repo', 'origin/main'),
+                git_diff_utils.changed_paths('/repo', 'origin/main', untracked_paths=[]),
                 ['a.py', 'b.py'],
             )
 
     def test_only_untracked_when_no_tracked_diff(self) -> None:
         with patch.object(
-            git_diff_utils, 'run_git', side_effect=['basesha\n', '', 'fresh.py\n'],
+            git_diff_utils, 'run_git', side_effect=['basesha\n', ''],
         ):
             self.assertEqual(
-                git_diff_utils.changed_paths('/repo', 'origin/main'),
+                git_diff_utils.changed_paths('/repo', 'origin/main', untracked_paths=['fresh.py']),
                 ['fresh.py'],
             )
 
     def test_run_git_failure_degrades_to_empty(self) -> None:
         # run_git → None on every call (git missing / not a repo /
         # bad base ref): merge-base fails (falls back to base_ref), then
-        # the diff and ls-files calls fail too. Must degrade quietly.
+        # the diff fails too. Must degrade quietly.
         with patch.object(
-            git_diff_utils, 'run_git', side_effect=[None, None, None],
+            git_diff_utils, 'run_git', side_effect=[None, None],
         ):
             self.assertEqual(
-                git_diff_utils.changed_paths('/repo', 'origin/bogus'), [],
+                git_diff_utils.changed_paths('/repo', 'origin/bogus', untracked_paths=[]), [],
             )
 
-    def test_strips_whitespace_and_skips_blank_lines(self) -> None:
+    def test_head_needs_only_one_call_and_preserves_filename_whitespace(self) -> None:
         with patch.object(
             git_diff_utils, 'run_git',
-            side_effect=['basesha\n', '  src/x.py  \n\n', '\n  y.py \n'],
-        ):
+            return_value='src/ x.py \0',
+        ) as git:
             self.assertEqual(
-                git_diff_utils.changed_paths('/repo', 'origin/main'),
-                ['src/x.py', 'y.py'],
+                git_diff_utils.changed_paths('/repo', 'HEAD', untracked_paths=['y.py']),
+                ['src/ x.py ', 'y.py'],
             )
+        git.assert_called_once_with('/repo', ['diff', '--no-ext-diff', '--name-only', '-z', 'HEAD'], timeout=20)
 
 
 class DiffBaseTests(unittest.TestCase):
@@ -115,15 +110,15 @@ class DiffBaseTests(unittest.TestCase):
         # up as deletions.
         with patch.object(
             git_diff_utils, 'run_git',
-            side_effect=['f0rkp0int\n', 'changed.py\n', ''],
+            side_effect=['f0rkp0int\n', 'changed.py\0'],
         ) as mock_rg:
-            git_diff_utils.changed_paths('/repo', 'origin/master')
+            git_diff_utils.changed_paths('/repo', 'origin/master', untracked_paths=[])
         diff_call = mock_rg.call_args_list[1].args[1]
         # ``--no-ext-diff`` is part of the contract: without it a
         # ``diff.external`` line in the agent-writable .git/config runs a
         # host command whenever a diff is generated.
         self.assertEqual(
-            diff_call, ['diff', '--no-ext-diff', '--name-only', 'f0rkp0int'],
+            diff_call, ['diff', '--no-ext-diff', '--name-only', '-z', 'f0rkp0int'],
         )
 
 

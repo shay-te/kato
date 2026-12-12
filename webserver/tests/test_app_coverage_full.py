@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 
 from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 from kato_webserver import app as app_module
+from kato_webserver.git_diff_utils import WorkspaceFileIndex
 from kato_webserver.task_agent_stop import fire_webserver_hook
 from kato_webserver.app import (
     _build_fallback_manager,
@@ -31,7 +32,6 @@ from kato_webserver.app import (
     _enumerate_repo_ids_from_disk,
     _event_stream_generator,
     _follow_live_session,
-    _live_session_ids,
     _replay_history_from_disk,
     _replay_preflight_log,
     _run_pre_tool_use_hook,
@@ -154,13 +154,15 @@ class ComputeRepoDiffTests(unittest.TestCase):
         self.assertEqual(result['base'], 'main')
 
     def test_the_task_branch_is_checked_out(self):
-        with patch.object(app_module, 'ensure_branch_checked_out') as checkout, \
+        with patch.object(app_module, 'ensure_branch_checked_out', return_value=True) as checkout, \
                 patch.object(app_module, '_resolve_diff_base', return_value='main'), \
-                patch.object(app_module, 'current_branch', return_value='task-br'), \
+                patch.object(app_module, 'current_branch', return_value='task-br') as current, \
                 patch.object(app_module, 'diff_against_base', return_value='DIFF'), \
                 patch.object(app_module, 'conflicted_paths', return_value=[]):
-            _compute_repo_diff('client', '/cwd', branch='T-1', agent_service=None)
+            result = _compute_repo_diff('client', '/cwd', branch='T-1', agent_service=None)
+        self.assertEqual(result['head'], 'T-1')
         checkout.assert_called_once_with('/cwd', 'T-1')
+        current.assert_not_called()
 
 
 # --------------------------------------------------------------------------
@@ -340,7 +342,7 @@ class FilesAndDiffMultiRepoTests(unittest.TestCase):
         client_dir.mkdir()
         (client_dir / '.git').mkdir()
         workspace = _WorkspaceManager(
-            records={'T-1': SimpleNamespace(repository_ids=['client', 'ghost'])},
+            records={'T-1': SimpleNamespace(repository_ids=['client', 'ghost'], status='active')},
             repo_paths={
                 ('T-1', 'client'): str(client_dir),
                 # ``ghost`` resolves to a non-existent path -> cwd is None,
@@ -356,8 +358,7 @@ class FilesAndDiffMultiRepoTests(unittest.TestCase):
     def test_files_route_skips_missing_repo_and_returns_present_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             app, _client_dir = self._multi_repo_app(tmp)
-            with patch.object(app_module, 'tracked_file_tree', return_value=[{'n': 1}]), \
-                    patch.object(app_module, 'conflicted_paths', return_value=[]), \
+            with patch.object(app_module, 'read_workspace_file_index', return_value=WorkspaceFileIndex([{'n': 1}], [], [])), \
                     patch.object(app_module, '_changed_files_for_repo', return_value=[]):
                 body = app.test_client().get('/api/sessions/T-1/files').get_json()
         # Only ``client`` survived (``ghost``'s missing clone was skipped).
@@ -372,9 +373,11 @@ class FilesAndDiffMultiRepoTests(unittest.TestCase):
                 'repo_id': 'client', 'cwd': '/c', 'base': 'main',
                 'head': 'task', 'diff': 'D', 'conflicted_files': [], 'error': '',
             }
+            workspace = app.config['WORKSPACE_MANAGER']
             with patch.object(app_module, '_compute_repo_diff', return_value=fake_diff), \
-                    patch.object(app_module, '_workspace_status', return_value='active'):
+                    patch.object(workspace, 'get', wraps=workspace.get) as lookup:
                 body = app.test_client().get('/api/sessions/T-1/diff').get_json()
+            lookup.assert_called_once_with('T-1')
         # ``ghost``'s missing clone was skipped; ``client``'s diff returned.
         self.assertEqual(body['repository_ids'], ['client'])
         self.assertEqual(body['diffs'][0]['repo_id'], 'client')
@@ -996,7 +999,7 @@ class MigrateTranscriptTests(unittest.TestCase):
         with patch.object(
             app_module, '_chat_resume_context', return_value=('/cwd', 's', ''),
         ), patch(
-            'claude_core_lib.claude_core_lib.session.index.list_sessions',
+            'claude_core_lib.claude_core_lib.session.index.list_sessions_by_id',
             return_value=[entry],
         ), patch(
             'claude_core_lib.claude_core_lib.session.index.migrate_session_to_workspace',
@@ -1016,7 +1019,7 @@ class MigrateTranscriptTests(unittest.TestCase):
         with patch.object(
             app_module, '_chat_resume_context', return_value=('/cwd', 's', ''),
         ), patch(
-            'claude_core_lib.claude_core_lib.session.index.list_sessions',
+            'claude_core_lib.claude_core_lib.session.index.list_sessions_by_id',
             return_value=[entry],
         ):
             result = _migrate_adopted_session_transcript(app, 'T-1', 'sid-1')
@@ -1268,14 +1271,14 @@ class ChangedFilesForRepoTests(unittest.TestCase):
                 patch.object(
                     app_module, 'changed_paths', return_value=['a.py', 'b.py'],
                 ) as changed:
-            result = _changed_files_for_repo('client', '/cwd', agent_service=None)
+            result = _changed_files_for_repo('client', '/cwd', None, ['b.py'])
         self.assertEqual(result, ['a.py', 'b.py'])
-        changed.assert_called_once_with('/cwd', 'origin/main')
+        changed.assert_called_once_with('/cwd', 'origin/main', untracked_paths=['b.py'])
 
     def test_returns_empty_when_no_base(self):
         with patch.object(app_module, '_resolve_diff_base', return_value=''):
             self.assertEqual(
-                _changed_files_for_repo('client', '/cwd', agent_service=None), [],
+                _changed_files_for_repo('client', '/cwd', None, []), [],
             )
 
 
@@ -1326,8 +1329,7 @@ class MultiRepoAllMissingFallbackTests(unittest.TestCase):
             legacy = Path(tmp) / 'legacy'
             legacy.mkdir()
             app = self._app_all_missing(tmp, str(legacy))
-            with patch.object(app_module, 'tracked_file_tree', return_value=[{'x': 1}]), \
-                    patch.object(app_module, 'conflicted_paths', return_value=[]), \
+            with patch.object(app_module, 'read_workspace_file_index', return_value=WorkspaceFileIndex([{'x': 1}], [], [])), \
                     patch.object(app_module, '_changed_files_for_repo', return_value=[]):
                 body = app.test_client().get('/api/sessions/T-1/files').get_json()
         # Legacy single-tree shape (repository_ids empty).
@@ -1344,8 +1346,7 @@ class MultiRepoAllMissingFallbackTests(unittest.TestCase):
                 'repo_id': '', 'cwd': str(legacy), 'base': 'main',
                 'head': 'task', 'diff': 'D', 'conflicted_files': [], 'error': '',
             }
-            with patch.object(app_module, '_compute_repo_diff', return_value=fake), \
-                    patch.object(app_module, '_workspace_status', return_value=''):
+            with patch.object(app_module, '_compute_repo_diff', return_value=fake):
                 body = app.test_client().get('/api/sessions/T-1/diff').get_json()
         self.assertEqual(body['repository_ids'], [])
         self.assertEqual(body['diffs'][0]['diff'], 'D')
@@ -1740,25 +1741,6 @@ class PendingPermissionLiveProbeTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# _live_session_ids: alive vs dead sessions (3177->3176)
-# --------------------------------------------------------------------------
-
-
-class LiveSessionIdsTests(unittest.TestCase):
-    def test_only_alive_sessions_are_collected(self):
-        alive_record = _Record(task_id='ALIVE')
-        dead_record = _Record(task_id='DEAD')
-        manager = _Manager(
-            records=[alive_record, dead_record],
-            sessions={
-                'ALIVE': SimpleNamespace(is_alive=True),
-                'DEAD': SimpleNamespace(is_alive=False),
-            },
-        )
-        self.assertEqual(_live_session_ids(manager), {'ALIVE'})
-
-
-# --------------------------------------------------------------------------
 # _workspace_record_to_dict: backfill map present but value empty (3207->3209)
 # --------------------------------------------------------------------------
 
@@ -1843,19 +1825,17 @@ class PendingPermissionByTaskTests(unittest.TestCase):
     def test_empty_tool_name_is_not_recorded(self):
         from kato_webserver.app import _pending_permission_tool_by_task
 
-        record = _Record(task_id='T-1')
         # Live probe returns '' -> _session_pending_permission_tool '' ->
         # the ``if tool_name`` guard skips the assignment (3115->3113).
         session = SimpleNamespace(pending_control_request_tool=lambda: '')
-        manager = _Manager(records=[record], sessions={'T-1': session})
+        manager = _Manager(records=[_Record(task_id='T-1')], sessions={'T-1': session})
         self.assertEqual(_pending_permission_tool_by_task(manager), {})
 
     def test_non_empty_tool_name_is_recorded(self):
         from kato_webserver.app import _pending_permission_tool_by_task
 
-        record = _Record(task_id='T-1')
         session = SimpleNamespace(pending_control_request_tool=lambda: 'Bash')
-        manager = _Manager(records=[record], sessions={'T-1': session})
+        manager = _Manager(records=[_Record(task_id='T-1')], sessions={'T-1': session})
         self.assertEqual(_pending_permission_tool_by_task(manager), {'T-1': 'Bash'})
 
 

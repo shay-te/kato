@@ -135,7 +135,7 @@ const HANDOVER_STEP_WORDS = {
   },
   note: {
     ok: () => 'Posted who has it now.',
-    failed: (name, why) => `⚠ The hand-over note was not posted: ${why}`,
+    failed: (name, why) => `⚠ The hand-over note was not posted: ${why}. Retry handover to release the ticket to ${name}.`,
   },
   open: {
     ok: () => 'Moved to Open — their kato picks it up on its next scan.',
@@ -177,6 +177,7 @@ export function formatHandoverResult(result, { removeHere = false } = {}) {
   const done = steps.filter((step) => step.ok).map(lines).filter(Boolean);
   let title = `Handed over to ${name}`;
   if (body.status === 'failed') { title = 'Not handed over'; }
+  else if (body.landed === false) { title = 'Handover incomplete'; }
   else if (problems.length) { title = `Handed over to ${name}, with problems`; }
   return {
     title,

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import unittest
 import unittest.mock
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import patch
 
 from kato_core_lib.helpers import agent_backend_readiness as readiness
@@ -105,6 +107,65 @@ class ProbeTests(unittest.TestCase):
             readiness.reset_probe_cache()
             readiness.probe_backend('codex')
             self.assertEqual(build.call_count, 2)
+
+    def test_concurrent_reads_share_one_probe_and_receive_independent_results(self) -> None:
+        started, waiting, release = Event(), Event(), Event()
+        probe_calls = []
+        original_result = readiness.Future.result
+
+        class Client(object):
+            def validate_connection(self):
+                probe_calls.append('probe')
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError('test did not release the probe')
+
+        def observed_result(future):
+            waiting.set()
+            return original_result(future, timeout=5)
+
+        with patch.object(readiness, '_build_probe_client', return_value=Client()), \
+                patch.object(readiness.Future, 'result', observed_result), \
+                ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(readiness.probe_backend, 'bedrock')
+            try:
+                self.assertTrue(started.wait(5))
+                second = pool.submit(readiness.probe_backend, 'bedrock')
+                self.assertTrue(waiting.wait(5))
+            finally:
+                release.set()
+        result = first.result()
+        self.assertEqual(result, second.result())
+        self.assertTrue(result['ready'])
+        self.assertIsNot(result, second.result())
+        self.assertEqual(probe_calls, ['probe'])
+
+    def test_reset_during_probe_keeps_the_fresh_result(self) -> None:
+        started, release = Event(), Event()
+
+        class StaleClient(object):
+            def validate_connection(self):
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError('test did not release the probe')
+                raise RuntimeError('old credentials')
+
+        class ReadyClient(object):
+            def validate_connection(self):
+                return None
+
+        with patch.object(readiness, '_build_probe_client', side_effect=[StaleClient(), ReadyClient()]), \
+                ThreadPoolExecutor(max_workers=1) as pool:
+            stale = pool.submit(readiness.probe_backend, 'bedrock')
+            try:
+                self.assertTrue(started.wait(5))
+                readiness.reset_probe_cache()
+                fresh = readiness.probe_backend('bedrock')
+            finally:
+                release.set()
+            self.assertEqual(stale.result(timeout=5)['error'], 'old credentials')
+            self.assertTrue(fresh['ready'])
+            self.assertEqual(readiness.probe_backend('bedrock'), fresh)
 
     def test_both_chat_backends_are_always_listed(self) -> None:
         with patch.object(readiness, '_build_probe_client') as build:

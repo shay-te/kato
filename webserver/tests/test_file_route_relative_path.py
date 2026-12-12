@@ -58,6 +58,7 @@ class _FakeWorkspaceManager:
         self._records = records
         self._repo_paths = repo_paths
         self._workspace_path_for = workspace_path_for
+        self.repository_lookups = 0
 
     def get(self, task_id):
         for record in self._records:
@@ -66,6 +67,7 @@ class _FakeWorkspaceManager:
         return None
 
     def repository_path(self, task_id, repo_id):
+        self.repository_lookups += 1
         return Path(self._repo_paths.get((task_id, repo_id), '/missing'))
 
     def workspace_path(self, task_id):
@@ -124,14 +126,19 @@ class FileRouteRelativePathTests(unittest.TestCase):
         body = response.get_json()
         self.assertIn('print("hi")', body.get('content', ''))
 
-    def test_absolute_path_inside_workspace_still_works(self) -> None:
-        # Back-compat: any caller that sends a fully-resolved
-        # absolute path keeps working as before.
-        response = self.app.test_client().get(
-            f'/api/sessions/TASK-1/file?path={self.file_path}',
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('print("hi")', response.get_json().get('content', ''))
+    def test_absolute_paths_inside_workspace_skip_the_repository_walk(self) -> None:
+        for suffix in ('file', 'file/raw'):
+            with self.subTest(suffix=suffix):
+                response = self.app.test_client().get(
+                    f'/api/sessions/TASK-1/{suffix}', query_string={'path': str(self.file_path)},
+                )
+                self.assertEqual(response.status_code, 200)
+                if suffix == 'file':
+                    self.assertEqual(response.get_json()['content'], 'print("hi")\n')
+                else:
+                    self.assertEqual(response.get_data(), b'print("hi")\n')
+                response.close()
+        self.assertEqual(self.app.config['WORKSPACE_MANAGER'].repository_lookups, 0)
 
     def test_traversal_with_relative_path_is_refused(self) -> None:
         # Even repo-relative resolution must not let ``..`` escape

@@ -16,6 +16,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 // Monaco never mounts in jsdom; render a stub so the body is inert.
+vi.mock('../utils/monacoSetup.js', () => ({}));
 vi.mock('@monaco-editor/react', () => ({ default: () => null }));
 
 // No network: the pane fetches file content + comments on mount.

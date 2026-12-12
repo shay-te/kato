@@ -136,7 +136,7 @@ from kato_webserver.git_diff_utils import (
     list_branch_commits,
     resolve_base_ref,
     task_folder_file_tree,
-    tracked_file_tree,
+    read_workspace_file_index,
 )
 from kato_webserver.prompt_attachment_store import save_attachment
 from kato_webserver.prompt_draft_store import read_draft, write_draft
@@ -199,7 +199,7 @@ def _record_cwd_or_none(manager, task_id: str) -> str | None:
     return cwd
 
 
-def _task_repository_ids(workspace_manager, task_id: str) -> list[str]:
+def _task_repository_ids(workspace_manager, task_id: str, *, record=...) -> list[str]:
     """Repository ids for the task, merging metadata with what is on disk.
 
     Any repo directory found on disk that is not in the metadata list (e.g.
@@ -220,10 +220,8 @@ def _task_repository_ids(workspace_manager, task_id: str) -> list[str]:
     """
     if workspace_manager is None:
         return []
-    try:
-        record = workspace_manager.get(task_id)
-    except Exception:
-        record = None
+    if record is ...:
+        record = _read_workspace_record(workspace_manager, task_id)
     meta_ids = []
     if record is not None:
         meta_ids = [
@@ -758,31 +756,12 @@ def _is_inside(candidate, root) -> bool:
         return False
 
 
-def _workspace_status(workspace_manager, task_id: str) -> str:
-    """Return the workspace's current status (provisioning|active|review|done|...).
-
-    Empty string when the workspace manager isn't wired or the task has
-    no record. Used by the diff endpoint so the UI can label diffs that
-    are *already pushed* differently from in-flight changes.
-    """
-    if workspace_manager is None:
-        return ''
+def _read_workspace_record(workspace_manager, task_id: str):
+    """Best-effort workspace metadata, including older on-disk tasks."""
     try:
-        record = workspace_manager.get(task_id)
+        return workspace_manager.get(task_id) if workspace_manager is not None else None
     except Exception:
-        return ''
-    if record is None:
-        return ''
-    return str(getattr(record, 'status', '') or '')
-
-
-def _task_branch(workspace_manager, task_id: str) -> str:
-    """The branch ``task_id`` works on (the answer is ``task_branch``'s)."""
-    try:
-        record = workspace_manager.get(task_id) if workspace_manager is not None else None
-    except Exception:
-        record = None
-    return task_branch(task_id, getattr(record, 'tags', None))
+        return None
 
 
 def _compute_repo_diff(
@@ -796,7 +775,7 @@ def _compute_repo_diff(
     """Build the per-repo diff payload the Changes-tab accordion expects.
 
     A per-task workspace clone is supposed to live on the task ``branch``
-    (``_task_branch``, which is not always the task id). If
+    (which is not always the task id). If
     the clone has drifted to ``master`` for any reason, opening the
     Changes tab self-heals it by checking out the task branch first
     — otherwise the operator would see "No changes between master
@@ -818,10 +797,10 @@ def _compute_repo_diff(
     surface as an ``error`` field so the UI can render that single
     accordion section in an error state without breaking the rest.
     """
-    if branch:
-        ensure_branch_checked_out(cwd, branch)
+    checked_out = bool(branch) and ensure_branch_checked_out(cwd, branch)
     return _read_repo_diff(
         repo_id, cwd, agent_service=agent_service, full_paths=full_paths,
+        checked_out_branch=branch if checked_out else '',
     )
 
 
@@ -831,6 +810,7 @@ def _read_repo_diff(
     *,
     agent_service=None,
     full_paths=(),
+    checked_out_branch: str = '',
 ) -> dict[str, Any]:
     """``_compute_repo_diff`` without the branch self-heal: READ-ONLY.
 
@@ -864,7 +844,7 @@ def _read_repo_diff(
         'repo_id': repo_id,
         'cwd': cwd,
         'base': '' if is_local else base,
-        'head': current_branch(cwd),
+        'head': checked_out_branch or current_branch(cwd),
         'diff': diff_against_base(cwd, ref, full_paths=full_paths),
         'conflicted_files': conflicted_paths(cwd),
         'error': '',
@@ -889,7 +869,7 @@ def _resolve_diff_base(repo_id: str, cwd: str, agent_service) -> str:
     return detect_default_branch(cwd)
 
 
-def _changed_files_for_repo(repo_id: str, cwd: str, agent_service) -> list[str]:
+def _changed_files_for_repo(repo_id: str, cwd: str, agent_service, untracked_paths: list[str]) -> list[str]:
     """Changed-vs-base file list for the Files tree, base-resolved
     the same way the Changes tab does so the two never disagree.
 
@@ -903,7 +883,7 @@ def _changed_files_for_repo(repo_id: str, cwd: str, agent_service) -> list[str]:
     ref, is_local = resolve_base_ref(cwd, base)
     if is_local and has_origin_remote(cwd):
         return []
-    return changed_paths(cwd, ref)
+    return changed_paths(cwd, ref, untracked_paths=untracked_paths)
 
 
 def _finalize_resolved_merges(agent_service, task_id: str) -> None:
@@ -942,21 +922,12 @@ def _build_files_payload(session_manager, workspace_manager, agent_service, task
     # session record cwd so the response shape is unchanged.
     if repository_ids:
         trees = []
-        # PARALLEL across repos. Each one costs four git/disk passes
-        # (branch, tracked tree, conflicts, changed set), so a 25-repo
-        # workspace ran ~100 subprocesses strictly in series and the Files
-        # pane sat empty for seconds — "it loaded now but took lots of
-        # time". Git spends that time in subprocesses, which release the
-        # GIL, so threads convert the sum into roughly the max.
-        #
-        # Bounded, and ORDER-PRESERVING: the pane renders repos in the
-        # order the task lists them, so results are placed by index rather
-        # than appended as they finish. Same shape as the clone fan-out in
-        # workspace_provisioning_service.
+        # Keep expensive Git reads parallel across repos and preserve display order.
         def _tree_for(repo_id: str):
             cwd = _repository_cwd(workspace_manager, task_id, repo_id)
             if cwd is None:
                 return None
+            index = read_workspace_file_index(cwd)
             return {
                 'repo_id': repo_id,
                 'cwd': cwd,
@@ -967,16 +938,16 @@ def _build_files_payload(session_manager, workspace_manager, agent_service, task
                 # default branch (a failed branch prep) looks exactly like
                 # a healthy one until its work fails to push.
                 'branch': current_branch(cwd) or '',
-                'tree': tracked_file_tree(cwd),
+                'tree': index.tree,
                 # Conflict markers — same source as the Changes
                 # tab. UI marks each path with a warning icon so
                 # the operator spots merge conflicts at a glance.
-                'conflicted_files': conflicted_paths(cwd),
+                'conflicted_files': index.conflicts,
                 # Files that differ from the destination branch —
                 # same base + coverage as the Changes-tab diff so
                 # the tree can colour what kato has touched.
                 'changed_files': _changed_files_for_repo(
-                    repo_id, cwd, agent_service,
+                    repo_id, cwd, agent_service, index.untracked,
                 ),
             }
 
@@ -1030,14 +1001,13 @@ def _build_files_payload(session_manager, workspace_manager, agent_service, task
             'repository_ids': [],
             'trees': [],
         }
-    legacy_tree = tracked_file_tree(cwd)
-    legacy_conflicts = conflicted_paths(cwd)
-    legacy_changed = _changed_files_for_repo('', cwd, agent_service)
+    index = read_workspace_file_index(cwd)
+    legacy_changed = _changed_files_for_repo('', cwd, agent_service, index.untracked)
     return {
         'repository_ids': [],
         'trees': [{
-            'repo_id': '', 'cwd': cwd, 'tree': legacy_tree,
-            'conflicted_files': legacy_conflicts,
+            'repo_id': '', 'cwd': cwd, 'tree': index.tree,
+            'conflicted_files': index.conflicts,
             'changed_files': legacy_changed,
         }],
     }
@@ -1598,6 +1568,13 @@ def create_app(
     def _stamp_ui_build(response):  # noqa: WPS430
         if request.path.startswith('/api/'):
             response.headers[UI_BUILD_HEADER] = ui_build_id(static_root)
+        elif request.endpoint == 'static' and response.status_code in (200, 206, 304):
+            filename = (request.view_args or {}).get('filename', '')
+            if _UI_HASHED_ASSET.fullmatch(filename):
+                response.cache_control.no_cache = None
+                response.cache_control.public = True
+                response.cache_control.max_age = 365 * 24 * 60 * 60
+                response.cache_control.immutable = True
         return response
 
     _register_http_routes(app)
@@ -1651,6 +1628,7 @@ def create_app(
 #: The files a page load pulls in. Their mtimes, together, identify the build
 #: a window is running — the same files ``asset_url`` cache-busts.
 _UI_BUILD_FILES = ('build/app.js', 'build/app.css', 'css/app.css')
+_UI_HASHED_ASSET = re.compile(r'build/assets/[^/]+-[A-Za-z0-9_-]{8}\.[^./]+')
 
 #: Response header naming the build currently on disk.
 UI_BUILD_HEADER = 'X-Kato-UI-Build'
@@ -1714,8 +1692,11 @@ def build_in_parallel(items, build_one, max_workers: int = _FILES_TREE_MAX_WORKE
     if not entries:
         return []
     workers = max(1, min(len(entries), max_workers))
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        built = list(executor.map(build_one, entries))
+    if workers == 1:
+        built = [build_one(entry) for entry in entries]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            built = list(executor.map(build_one, entries))
     return [entry for entry in built if entry is not None]
 
 
@@ -1728,6 +1709,16 @@ def _resolve_task_workspace_file(app, task_id: str, path_arg: str):
     containment check is how a path-traversal hole gets introduced.
     """
     workspace_manager = app.config.get('WORKSPACE_MANAGER')
+    task_root = task_workspace_root(workspace_manager, task_id)
+    raw_path = Path(path_arg)
+    absolute_path = None
+    if task_root and raw_path.is_absolute():
+        try:
+            absolute_path = raw_path.resolve()
+            if _is_inside(absolute_path, Path(task_root).resolve()) and absolute_path.is_file():
+                return absolute_path, None
+        except (OSError, ValueError):
+            pass
     # Build the set of legitimate workspace roots for this task
     # so we can refuse anything that escapes them.
     roots: list[str] = []
@@ -1744,7 +1735,6 @@ def _resolve_task_workspace_file(app, task_id: str, path_arg: str):
     # definition; ``task_workspace_root`` never derives it by walking
     # up from a repo path, so this cannot widen to the operator's whole
     # source root.
-    task_root = task_workspace_root(workspace_manager, task_id)
     if task_root:
         roots.append(task_root)
     if not roots:
@@ -1754,7 +1744,6 @@ def _resolve_task_workspace_file(app, task_id: str, path_arg: str):
             roots.append(legacy_cwd)
     if not roots:
         return None, (jsonify({'error': 'no workspace for this task'}), 404)
-    from pathlib import Path
     # The file tree returns repo-relative paths (e.g.
     # ``dev_scripts/export_users.py``) — the UI forwards those
     # verbatim. An absolute path is also accepted so legacy
@@ -1762,10 +1751,9 @@ def _resolve_task_workspace_file(app, task_id: str, path_arg: str):
     # input we try joining with each workspace root and pick the
     # first one that lands on a real file inside that root.
     candidates: list[Path] = []
-    raw_path = Path(path_arg)
     if raw_path.is_absolute():
         try:
-            candidates.append(raw_path.resolve())
+            candidates.append(absolute_path if absolute_path is not None else raw_path.resolve())
         except (OSError, ValueError):
             return None, (jsonify({'error': 'invalid path'}), 400)
     else:
@@ -1819,12 +1807,13 @@ def _register_http_routes(app: Flask) -> None:
 
     @app.get('/api/sessions')
     def list_sessions():
-        return jsonify(_records_as_dicts(
+        records = _records_as_dicts(
             app.config['SESSION_MANAGER'],
             app.config.get('WORKSPACE_MANAGER'),
             app.config.get('AGENT_SERVICE'),
             app=app,
-        ))
+        )
+        return conditional_json_response(app, request, TaggedPayload.from_payload(records))
 
     @app.post('/api/refresh')
     def refresh_discovery_cache():
@@ -3330,8 +3319,9 @@ def _register_http_routes(app: Flask) -> None:
         # every repo: silently widening a scoped request is how a filter
         # becomes a no-op nobody notices.
         wanted_repo = str(request.args.get('repo', '') or '').strip()
-        workspace_status = _workspace_status(workspace_manager, task_id)
-        repository_ids = _task_repository_ids(workspace_manager, task_id)
+        record = _read_workspace_record(workspace_manager, task_id)
+        workspace_status = str(getattr(record, 'status', '') or '')
+        repository_ids = _task_repository_ids(workspace_manager, task_id, record=record)
         # Whether this task has ENUMERATED repos at all, recorded before the
         # filter empties the list — the legacy single-repo path below keys off
         # it, and a scoped miss must not be confused with "no repos".
@@ -3341,7 +3331,7 @@ def _register_http_routes(app: Flask) -> None:
                 repo_id for repo_id in repository_ids
                 if str(repo_id) == wanted_repo
             ]
-        branch = _task_branch(workspace_manager, task_id)
+        branch = task_branch(task_id, getattr(record, 'tags', None))
         # Multi-repo task: compute one diff per clone so the UI can
         # render accordions side by side. Single-repo / legacy path:
         # fall back to the session record cwd, same shape as before.
@@ -5780,7 +5770,7 @@ def _register_get_pending_permissions_route(app: Flask) -> None:
         """
         manager = app.config['SESSION_MANAGER']
         pending: list[dict] = []
-        for record, session in _iter_live_sessions(manager):
+        for record, session in _iter_live_sessions(manager, _session_records(manager)):
             # A stopped/dead subprocess can't act on a permission, so never
             # surface its (now-stale) asks — otherwise the operator keeps
             # seeing approval popups for a session they already stopped.
@@ -6529,10 +6519,10 @@ def _claude_session_metadata_by_id(wanted_ids):
     """
     if not wanted_ids:
         return {}
-    from claude_core_lib.claude_core_lib.session.index import list_sessions
+    from claude_core_lib.claude_core_lib.session.index import list_sessions_by_id
 
     try:
-        rows = list_sessions(max_results=10000)
+        rows = list_sessions_by_id(wanted_ids, max_results=10000)
     except Exception:
         return {}
     best: dict = {}
@@ -6560,7 +6550,7 @@ def _migrate_adopted_session_transcript(
     ``--resume``. Returns the destination path or ``None``.
     """
     from claude_core_lib.claude_core_lib.session.index import (
-        list_sessions,
+        list_sessions_by_id,
         migrate_session_to_workspace,
     )
 
@@ -6572,7 +6562,7 @@ def _migrate_adopted_session_transcript(
     if not target_cwd:
         return None
     transcript_path = ''
-    for entry in list_sessions(max_results=10000):
+    for entry in list_sessions_by_id({agent_session_id}, max_results=1):
         if same_session_id(entry.agent_session_id, agent_session_id):
             transcript_path = entry.transcript_path
             break
@@ -7330,9 +7320,11 @@ def _records_as_dicts(
     from kato_core_lib.helpers.lessons_path_utils import (
         is_reserved_workspace_dirname,
     )
-    live_session_ids = _live_session_ids(session_manager)
-    working_session_ids = _working_session_ids(session_manager)
-    pending_permission_tool_by_task = _pending_permission_tool_by_task(session_manager, app=app)
+    records = _session_records(session_manager)
+    sessions = tuple(_iter_live_sessions(session_manager, records))
+    live_session_ids = {record.task_id for record, session in sessions if getattr(session, 'is_alive', False)}
+    working_session_ids = {record.task_id for record, session in sessions if getattr(session, 'is_working', False)}
+    pending_permission_tool_by_task = _pending_permission_tool_by_task(session_manager, app=app, sessions=sessions)
     pending_permission_session_ids = set(pending_permission_tool_by_task.keys())
     if workspace_manager is None:
         return [
@@ -7343,7 +7335,7 @@ def _records_as_dicts(
                 pending_permission_session_ids,
                 pending_permission_tool_by_task,
             )
-            for record in _in_start_order(session_manager.list_records())
+            for record in _in_start_order(records)
         ]
     # Skip kato's own lessons-state dirs (``lessons/`` / ``lesson-candidates/``)
     # — they live inside KATO_WORKSPACES_ROOT next to the task clones, so the
@@ -7354,7 +7346,11 @@ def _records_as_dicts(
         record for record in workspace_manager.list_workspaces()
         if not is_reserved_workspace_dirname(getattr(record, 'task_id', ''))
     )
-    session_ids_by_task = _session_ids_by_task(session_manager)
+    session_ids_by_task = {
+        str(record.task_id): session_id
+        for record in records
+        if (session_id := read_session_id_from(record))
+    }
     backend_by_task = _backend_by_task(session_manager, workspace_records)
     awaiting_push = getattr(getattr(agent_service, 'publish', agent_service), 'is_awaiting_push_approval', None)
     review_loop_by_task = _review_loop_summaries(agent_service)
@@ -7535,37 +7531,23 @@ def _session_record_to_dict(
     return _without_unread_tab_fields(payload)
 
 
-def _iter_live_sessions(session_manager):
-    """Yield ``(record, session)`` for every record whose session resolves.
-
-    Shared best-effort walk behind the per-task session accumulators
-    (``_live_session_ids`` / ``_working_session_ids`` /
-    ``_pending_permission_tool_by_task``): a ``None`` manager or a
-    ``list_records`` failure yields nothing, a per-record
-    ``get_session`` failure is skipped, and ``None`` sessions are
-    dropped. ``_session_ids_by_task`` is intentionally NOT built on
-    this — it never calls ``get_session`` (it keys off the record's
-    own stored agent_session_id), so it has no session to yield.
-
-    ``list_records`` failing is logged, not just swallowed: this walk
-    backs ``/api/permissions/pending`` — the operator's ONLY visibility
-    into a pending tool-approval request for a backgrounded task. A
-    silent failure here returns an empty list indistinguishable from
-    "nothing needs approval," which can leave an agent sitting blocked
-    on an approval the operator is never shown, with zero signal
-    anything went wrong.
-    """
+def _session_records(session_manager):
+    """Read the records for the task list or permission feed once."""
     if session_manager is None:
-        return
+        return []
     try:
-        records = session_manager.list_records()
+        return list(session_manager.list_records())
     except Exception:
         logging.getLogger(__name__).exception(
             'session_manager.list_records() failed — pending-permission '
             'poll and live-session visibility will see NO sessions this '
             'cycle, not just none needing approval',
         )
-        return
+        return []
+
+
+def _iter_live_sessions(session_manager, records):
+    """Yield each record and its resolved session, skipping failed lookups."""
     for record in records:
         try:
             session = session_manager.get_session(record.task_id)
@@ -7580,38 +7562,7 @@ def _iter_live_sessions(session_manager):
         yield record, session
 
 
-def _session_ids_by_task(session_manager) -> dict[str, str]:
-    if session_manager is None:
-        return {}
-    try:
-        records = session_manager.list_records()
-    except Exception:
-        logging.getLogger(__name__).exception(
-            'session_manager.list_records() failed in _session_ids_by_task',
-        )
-        return {}
-    return {
-        str(record.task_id): read_session_id_from(record)
-        for record in records
-        if read_session_id_from(record)
-    }
-
-
-def _working_session_ids(session_manager) -> set[str]:
-    """Subset of ``_live_session_ids`` whose Claude turn is in flight.
-
-    The sidebar tab dot uses this to dim a tab whose subprocess is alive
-    but not actively producing — operator can tell at a glance whether
-    Claude is still chewing on a turn or just waiting for input.
-    """
-    working: set[str] = set()
-    for record, session in _iter_live_sessions(session_manager):
-        if getattr(session, 'is_working', False):
-            working.add(record.task_id)
-    return working
-
-
-def _pending_permission_tool_by_task(session_manager, app=None) -> dict[str, str]:
+def _pending_permission_tool_by_task(session_manager, app=None, *, sessions=None) -> dict[str, str]:
     """Per-task ``{task_id: pending_tool_name}`` for the tab-attention path.
 
     Returns the tool name on the most recent unanswered permission
@@ -7624,8 +7575,10 @@ def _pending_permission_tool_by_task(session_manager, app=None) -> dict[str, str
     then simply skipped (a request just stays "pending" until the
     other paths resolve it, same as before this feature existed).
     """
+    if sessions is None:
+        sessions = _iter_live_sessions(session_manager, _session_records(session_manager))
     pending: dict[str, str] = {}
-    for record, session in _iter_live_sessions(session_manager):
+    for record, session in sessions:
         tool_name = _session_pending_permission_tool(session)
         if not tool_name:
             continue
@@ -7717,15 +7670,6 @@ def _session_pending_permission_tool(session) -> str:
         if event_type in (CLAUDE_EVENT_PERMISSION_RESPONSE, CLAUDE_EVENT_RESULT):
             return ''
     return ''
-
-
-def _live_session_ids(session_manager) -> set[str]:
-    """Task ids that currently have an alive subprocess (best-effort)."""
-    live: set[str] = set()
-    for record, session in _iter_live_sessions(session_manager):
-        if getattr(session, 'is_alive', False):
-            live.add(record.task_id)
-    return live
 
 
 def _backend_by_task(session_manager, records) -> dict[str, str]:

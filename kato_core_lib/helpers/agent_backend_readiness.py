@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from concurrent.futures import Future
 
 from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
 
@@ -47,7 +48,8 @@ CHAT_BACKENDS = (
     AgentBackend.BEDROCK.value,
 )
 
-_cache: dict[str, tuple[float, dict]] = {}
+_cache: dict[tuple[str, str], tuple[float, dict]] = {}
+_probes: dict[tuple[str, str], Future] = {}
 _lock = threading.Lock()
 
 
@@ -84,30 +86,52 @@ def probe_backend(backend: str, *, binary: str = '', now=None) -> dict:
     not-ready with the exception text, because the alternative is a 500 on
     the endpoint that draws the chat tabs.
     """
-    key = str(backend or '').strip().lower()
+    backend = str(backend or '').strip().lower()
+    cache_key = (backend, binary)
     clock = now or time.monotonic
     stamp = clock()
     with _lock:
-        cached = _cache.get(key)
+        cached = _cache.get(cache_key)
         if cached and (stamp - cached[0]) < PROBE_CACHE_SECONDS:
             return dict(cached[1])
+        pending = _probes.get(cache_key)
+        if pending is None:
+            owned = Future()
+            _probes[cache_key] = owned
+    if pending is not None:
+        return dict(pending.result())
 
+    try:
+        result = _read_probe(backend, binary)
+    except BaseException as exc:
+        owned.set_exception(exc)
+        raise
+    else:
+        with _lock:
+            if _probes.get(cache_key) is owned:
+                _cache[cache_key] = (stamp, dict(result))
+        owned.set_result(result)
+        return dict(result)
+    finally:
+        with _lock:
+            if _probes.get(cache_key) is owned:
+                del _probes[cache_key]
+
+
+def _read_probe(backend: str, binary: str) -> dict:
     # ``logged_in``: None when it cannot be told (or does not apply) — never
     # read as signed out.
-    result = {'id': key, 'label': backend_label(key), 'ready': False, 'error': '', 'logged_in': None}
+    result = {'id': backend, 'label': backend_label(backend), 'ready': False, 'error': '', 'logged_in': None}
     try:
-        client = _build_probe_client(key, binary)
+        client = _build_probe_client(backend, binary)
         if client is None:
-            result['error'] = f'unknown agent backend {key!r}'
+            result['error'] = f'unknown agent backend {backend!r}'
         else:
             client.validate_connection()
             result['ready'] = True
-            result['logged_in'] = _logged_in(key, binary)
+            result['logged_in'] = _logged_in(backend, binary)
     except Exception as exc:  # noqa: BLE001 - reported, never raised
         result['error'] = str(exc).strip() or exc.__class__.__name__
-
-    with _lock:
-        _cache[key] = (stamp, dict(result))
     return result
 
 
@@ -183,3 +207,5 @@ def reset_probe_cache() -> None:
     """Drop memoised results — used by tests and after a settings save."""
     with _lock:
         _cache.clear()
+        # Let existing callers finish, but require the next caller to probe afresh.
+        _probes.clear()

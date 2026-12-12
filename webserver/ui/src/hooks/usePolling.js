@@ -29,16 +29,12 @@ export function usePolling(fn, intervalMs, deps = [], { enabled = true } = {}) {
 
   useEffect(() => {
     if (!enabled) { return undefined; }
-    let cancelled = false;
-    const run = () => { if (!cancelled) { fnRef.current(); } };
-
-    const poller = createPoller(run, intervalMs);
+    const poller = createPoller(() => fnRef.current(), intervalMs);
     // First read is immediate — the loop's first tick is one interval away.
-    run();
+    poller.run();
     poller.start();
 
     return () => {
-      cancelled = true;
       poller.stop();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps

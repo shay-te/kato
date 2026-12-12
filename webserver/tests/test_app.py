@@ -115,14 +115,38 @@ class WebserverAppTests(unittest.TestCase):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<div id="root"></div>', response.data)
-        self.assertIn(b'/static/build/app.js', response.data)
+        self.assertIn(b'/static/build/app-entry.js', response.data)
+
+    def test_styles_and_module_preload_precede_the_app_script(self):
+        body = self.client.get('/').get_data(as_text=True)
+        preload = re.search(r'<link rel="modulepreload" href="([^"]+)"', body)
+        script = re.search(r'<script type="module" src="([^"]+)">', body)
+        self.assertEqual(script.group(1), '/static/build/app-entry.js')
+        self.assertEqual(preload.group(1), script.group(1))
+        self.assertLess(body.index('<link rel="stylesheet"'), script.start())
+        self.assertLess(preload.start(), script.start())
+
+    def test_versioned_assets_can_be_cached_between_page_loads(self):
+        assets = Path(self.app.static_folder) / 'build' / 'assets'
+        name = next(assets.glob('*.js')).name
+        with self.client.get(f'/static/build/assets/{name}') as chunk:
+            self.assertEqual(chunk.status_code, 200)
+            self.assertTrue(chunk.cache_control.immutable)
+            self.assertEqual(chunk.cache_control.max_age, 31536000)
+        with self.client.get('/static/build/app-entry.js') as entry:
+            self.assertTrue(entry.cache_control.no_cache)
+            self.assertFalse(entry.cache_control.immutable)
+
+    def test_old_page_template_can_still_load_the_module(self):
+        with self.client.get('/static/build/app.js') as script:
+            self.assertEqual(script.get_data(as_text=True), "import('./app-entry.js');\n")
+        with self.client.get('/static/build/app-entry.js') as entry:
+            self.assertEqual(entry.status_code, 200)
 
     def test_static_bundles_are_cache_busted_with_mtime(self):
-        # The unhashed app.js / app.css must carry a ``?v=<mtime>``
-        # query so a rebuilt bundle isn't masked by the browser cache
-        # (the recurring "my change isn't showing" trap).
+        # The fixed-name stylesheets carry their mtime in the URL.
         body = self.client.get('/').data.decode('utf-8')
-        for asset in ('build/app.js', 'build/app.css', 'css/app.css'):
+        for asset in ('build/app.css', 'css/app.css'):
             match = re.search(
                 rf'/static/{re.escape(asset)}\?v=(\d+)', body,
             )
@@ -187,7 +211,7 @@ class WebserverAppTests(unittest.TestCase):
         response = client.get('/')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<div id="root"></div>', response.data)
-        self.assertIn(b'/static/build/app.js', response.data)
+        self.assertIn(b'/static/build/app-entry.js', response.data)
 
     def test_session_list_endpoint_returns_serialized_records(self):
         response = self.client.get('/api/sessions')
@@ -420,6 +444,32 @@ class WebserverAppTests(unittest.TestCase):
         response = self.client.get('/api/sessions/NOPE/chats')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()['chats'], [])
+
+    def test_list_task_chats_opens_only_the_tasks_transcripts(self):
+        manager = _FakeManager(records=[_FakeRecord(task_id='PROJ-1', agent_session_id='current')])
+        client = create_app(session_manager=manager).test_client()
+        opened = []
+        real_open = Path.open
+
+        def track_open(path, *args, **kwargs):
+            if path.suffix == '.jsonl':
+                opened.append(path.name)
+            return real_open(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / 'project'
+            project.mkdir()
+            (project / 'current.jsonl').write_text(
+                '{"type":"user","message":{"content":"continue this task"}}\n',
+                encoding='utf-8',
+            )
+            (project / 'unrelated.jsonl').touch()
+            with patch.dict(os.environ, {'CLAUDE_SESSIONS_ROOT': directory}), \
+                    patch.object(Path, 'open', track_open):
+                response = client.get('/api/sessions/PROJ-1/chats')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opened, ['current.jsonl'])
+        self.assertEqual(response.get_json()['chats'][0]['first_user_message'], 'continue this task')
 
     def test_start_task_chat_fresh_calls_manager_with_blank_id(self):
         calls = []

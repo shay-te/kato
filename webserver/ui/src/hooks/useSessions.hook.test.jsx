@@ -30,9 +30,9 @@ describe('useSessions', () => {
   });
 
   test('populates sessions when fetch resolves with an array', async () => {
-    fetchSessionList.mockResolvedValue([
+    fetchSessionList.mockResolvedValue({ payload: [
       { task_id: 'T1' }, { task_id: 'T2' },
-    ]);
+    ] });
 
     const { result } = renderHook(() => useSessions());
     await waitFor(() => expect(result.current.sessions.length).toBe(2));
@@ -43,7 +43,7 @@ describe('useSessions', () => {
     vi.useFakeTimers();
     try {
       fetchSessionList
-        .mockResolvedValueOnce([{ task_id: 'T1' }])
+        .mockResolvedValueOnce({ payload: [{ task_id: 'T1' }] })
         .mockResolvedValueOnce({ error: 'oops' });
 
       const { result } = renderHook(() => useSessions());
@@ -69,8 +69,8 @@ describe('useSessions', () => {
     vi.useFakeTimers();
     try {
       fetchSessionList
-        .mockResolvedValueOnce([{ task_id: 'T1' }])
-        .mockResolvedValueOnce([{ task_id: 'T1' }, { task_id: 'T2' }]);
+        .mockResolvedValueOnce({ payload: [{ task_id: 'T1' }] })
+        .mockResolvedValueOnce({ payload: [{ task_id: 'T1' }, { task_id: 'T2' }] });
 
       const { result } = renderHook(() => useSessions());
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -84,13 +84,24 @@ describe('useSessions', () => {
   });
 
   test('refresh() is exposed for imperative re-fetch', async () => {
-    fetchSessionList.mockResolvedValue([{ task_id: 'T1' }]);
+    fetchSessionList.mockResolvedValue({ payload: [{ task_id: 'T1' }] });
     const { result } = renderHook(() => useSessions());
     await waitFor(() => expect(result.current.sessions.length).toBe(1));
 
-    fetchSessionList.mockResolvedValue([{ task_id: 'T1' }, { task_id: 'T2' }]);
+    fetchSessionList.mockResolvedValue({ payload: [{ task_id: 'T1' }, { task_id: 'T2' }] });
     await act(async () => { await result.current.refresh(); });
 
     expect(result.current.sessions.length).toBe(2);
+  });
+
+  test('keeps the current list on a 304 and sends its ETag on the next read', async () => {
+    fetchSessionList.mockResolvedValueOnce({ payload: [{ task_id: 'T1' }], etag: '"sessions"' });
+    const { result } = renderHook(() => useSessions());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const previous = result.current.sessions;
+    fetchSessionList.mockResolvedValueOnce({ unchanged: true });
+    await act(() => result.current.refresh());
+    expect(fetchSessionList).toHaveBeenLastCalledWith('"sessions"');
+    expect(result.current.sessions).toBe(previous);
   });
 });

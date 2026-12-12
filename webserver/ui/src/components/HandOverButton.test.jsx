@@ -153,6 +153,22 @@ describe('HandOverButton', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  test('a pending recipient request shows a loader in the same list as the results', async () => {
+    let resolveUsers;
+    fetchHandoverUsers.mockImplementation(() => new Promise((resolve) => { resolveUsers = resolve; }));
+    const { container } = await shown();
+    fireEvent.click(headerButton(container));
+    const dialog = screen.getByRole('dialog');
+    const loader = within(dialog).getByRole('status');
+    expect(loader).toHaveTextContent('Asking the tracker who it can go to…');
+    const list = loader.parentElement;
+    expect(dialog).toContainElement(list.closest('.handover-picker'));
+    await waitFor(() => expect(resolveUsers).toBeTypeOf('function'));
+    resolveUsers({ ok: true, body: { users: USERS } });
+    expect(list).toContainElement(await within(dialog).findByText('Jane Doe'));
+    expect(within(dialog).queryByRole('status')).toBeNull();
+  });
+
   test('a refusal comes back red', async () => {
     handOverTask.mockResolvedValue({ ok: false, status: 409, body: { error: "UNA-1's agent is working" } });
     const { container } = await shown();

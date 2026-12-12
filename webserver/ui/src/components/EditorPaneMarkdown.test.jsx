@@ -10,6 +10,8 @@
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 
+const initializeEditor = vi.hoisted(() => vi.fn());
+vi.mock('../utils/monacoSetup.js', () => { initializeEditor(); return {}; });
 vi.mock('@monaco-editor/react', () => ({
   default: ({ value }) => <div data-testid="monaco">{value}</div>,
 }));
@@ -60,11 +62,13 @@ describe('EditorPane markdown preview', () => {
     expect(container.querySelector('table')).toBeTruthy();
     // ...and Monaco is not mounted at all.
     expect(screen.queryByTestId('monaco')).toBeNull();
+    expect(initializeEditor).not.toHaveBeenCalled();
   });
 
   test('a repo .md opens as source', async () => {
     const { container } = render(<EditorPane openFile={REPO_FILE} />);
     await screen.findByTestId('monaco');
+    expect(initializeEditor).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.editor-pane-markdown')).toBeNull();
   });
 

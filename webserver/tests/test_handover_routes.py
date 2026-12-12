@@ -121,7 +121,11 @@ class HandoverRouteTests(unittest.TestCase):
         body = response.get_json()
         self.assertEqual(body['status'], 'handed_over')
         self.assertTrue(body['landed'])
-        self.assertEqual(body['steps'][-1], {'step': 'stop', 'ok': True, 'detail': STOPPED})
+        self.assertEqual(body['steps'][-3:], [
+            {'step': 'stop', 'ok': True, 'detail': STOPPED},
+            {'step': 'note', 'ok': True, 'detail': ''},
+            {'step': 'open', 'ok': True, 'detail': ''},
+        ])
         self.assertEqual(self.manager.terminated, ['UNA-1'])
         self.assertEqual(self.loops.stopped, [('UNA-1', 'the task was handed over')])
         self.assertEqual((self.board.assignee['UNA-1'], self.board.state['UNA-1']), ('jane', OPEN))
@@ -129,7 +133,8 @@ class HandoverRouteTests(unittest.TestCase):
 
     def test_no_agent_running_is_said_not_failed(self) -> None:
         body = self.client.post('/api/sessions/UNA-1/handover', json={'handle': 'jane'}).get_json()
-        self.assertEqual(body['steps'][-1], {'step': 'stop', 'ok': True, 'detail': NO_AGENT})
+        stop = next(step for step in body['steps'] if step['step'] == 'stop')
+        self.assertEqual(stop, {'step': 'stop', 'ok': True, 'detail': NO_AGENT})
 
     def test_an_agent_that_will_not_stop_is_reported(self) -> None:
         self.manager.records.add('UNA-1')

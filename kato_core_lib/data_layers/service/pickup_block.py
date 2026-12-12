@@ -4,7 +4,8 @@ A run leaves kato's comments on the ticket ("started working on this task",
 "stopped working on this task: …"), and every kato's pickup reads them as "this
 task was already taken" (``active_execution_blocking_comment``). A ticket handed
 to someone else, or released again by the plan queue, must not be blocked by
-them. THE one place both do it:
+them. Handover posts a fresh override and keeps the thread. The plan queue
+uses this service to clear blockers when re-releasing a step:
 
 * ``delete_own`` — delete the blocking comments THIS tracker account wrote
   (never a person's comment: the author must be the account kato works as, and

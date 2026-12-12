@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Editor from '@monaco-editor/react';
 import { fetchFileContent, fileRawUrl } from '../api.js';
@@ -29,6 +29,25 @@ import { useMonacoViewZone } from '../hooks/useMonacoViewZone.js';
 import { isImagePath, markdownViewFor } from '../utils/markdownView.js';
 import { importTargetAt, reposFromTrees } from '../utils/importNavigation.js';
 import MarkdownContent from './MarkdownContent.jsx';
+
+function PlainSourcePreview({ value }) {
+  return (
+    <div className="editor-pane-markdown">
+      <p role="status">The code editor is unavailable. Showing plain text.</p>
+      <pre>{value}</pre>
+    </div>
+  );
+}
+
+const SourceEditor = lazy(async () => {
+  try {
+    await import('../utils/monacoSetup.js');
+    return { default: Editor };
+  } catch (error) {
+    console.error('Could not load the local code editor', error);
+    return { default: PlainSourcePreview };
+  }
+});
 
 /**
  * Read-only Monaco editor that lives in the middle column.
@@ -741,28 +760,31 @@ export default function EditorPane({
       </div>
     );
   } else {
+    const loadingEditor = <div className="editor-pane-message">Loading editor…</div>;
     body = (
-      <Editor
-        theme="vs-dark"
-        language={language}
-        value={state.content}
-        path={openFile.absolutePath}
-        onMount={handleEditorMount}
-        options={{
-          readOnly: true,
-          domReadOnly: true,
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          fontSize: 12,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          renderLineHighlight: 'none',
-          smoothScrolling: true,
-          automaticLayout: true,
-          padding: { top: 8, bottom: 8 },
-          guides: { indentation: true, bracketPairs: true },
-          glyphMargin: true,
-        }}
-      />
+      <Suspense fallback={loadingEditor}>
+        <SourceEditor
+          theme="vs-dark"
+          language={language}
+          value={state.content}
+          path={openFile.absolutePath}
+          onMount={handleEditorMount}
+          options={{
+            readOnly: true,
+            domReadOnly: true,
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            fontSize: 12,
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            renderLineHighlight: 'none',
+            smoothScrolling: true,
+            automaticLayout: true,
+            padding: { top: 8, bottom: 8 },
+            guides: { indentation: true, bracketPairs: true },
+            glyphMargin: true,
+          }}
+        />
+      </Suspense>
     );
   }
 

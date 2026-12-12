@@ -64,6 +64,12 @@ export default function SearchPickerModal({
   const hasSelection = multiple ? picked.size > 0 : !!selectedItem;
   const canConfirm = hasSelection && !loading && !error;
   const allShownPicked = items.length > 0 && items.every((item) => picked.has(getItemId(item)));
+  const loader = loading ? (
+    <div className="adopt-session-empty search-picker-loading" role="status">
+      <Icon name="spinner" spin />
+      <span>{loadingText}</span>
+    </div>
+  ) : null;
 
   function togglePicked(item) {
     const id = getItemId(item);
@@ -162,9 +168,7 @@ export default function SearchPickerModal({
         </div>
       )}
       <div className="adopt-session-list">
-        {loading && (
-          <div className="adopt-session-empty">{loadingText}</div>
-        )}
+        {loader}
         {!loading && error && (
           <div className="adopt-session-empty adopt-session-error">{error}</div>
         )}

@@ -10,7 +10,7 @@ import {
   discardWorkspaceFileChanges,
   syncTaskRepositories,
 } from './api.js';
-import { useTaskDiff, useTaskComments, useTaskTree, revalidate } from './stores/taskCache/index.js';
+import { useTaskDiff, useTaskComments, useTaskTree, refreshWorkspace, revalidate } from './stores/taskCache/index.js';
 import { useDelayedFlag } from './hooks/useDelayedFlag.js';
 import AddRepositoryModal from './components/AddRepositoryModal.jsx';
 import CommitDiffModal from './components/CommitDiffModal.jsx';
@@ -111,7 +111,6 @@ export default function FilesTab({
   // always the task id: see branchWorthShowing.
   taskBranch = '',
   taskSummary = '',
-  workspaceVersion = 0,
   focusFilterSignal = 0,
   searchSeed = '',
   focusFileTarget = null,
@@ -187,10 +186,6 @@ export default function FilesTab({
   // filter previously walked every tree node on each keystroke and
   // janked the input.
   const deferredQuery = useDeferredValue(query);
-  // Bumped after a successful repo-sync OR the auto-poll. Both
-  // funnel into the fetch effect's dep array so the tree re-renders
-  // when either fires.
-  const [syncTick, setSyncTick] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [showAllFiles, setShowAllFiles] = useState(false);
@@ -311,18 +306,6 @@ export default function FilesTab({
     scrollTopRef.current = 0;
   }, [taskId]);
 
-  // A Claude turn / repo sync (workspaceVersion or syncTick bump) can change
-  // the tree, diff, and comments outside a UI mutation — reconcile the shared
-  // cache so the tree + badges reflect it without waiting for the 5s poll.
-  // Coalesced by each child's single-flight guard; a no-op payload emits
-  // nothing. (The 5s auto-poll itself is now owned by the cache's one poller,
-  // so this component no longer runs its own interval.)
-  useEffect(() => {
-    if (taskId) {
-      revalidate(taskId, ['comments', 'diff', 'tree']);
-    }
-  }, [taskId, workspaceVersion, syncTick]);
-
   // Re-apply the saved scroll offset after a data refresh re-renders
   // the tree. Runs before paint so a clamped-to-0 scrollTop never
   // becomes visible. No-op when the browser already preserved the
@@ -370,7 +353,7 @@ export default function FilesTab({
     try {
       await recheckRepositoryPush(taskId, id);
     } finally {
-      setSyncTick((n) => n + 1);
+      revalidate(taskId, ['tree']);
     }
   }
   function openPathMenu(event, relativePath, repoId = '') {
@@ -434,7 +417,7 @@ export default function FilesTab({
       setDiscardNotice(
         (result.discarded || []).length ? '' : `${path} had no changes to discard`,
       );
-      revalidate(taskId, ['comments', 'diff', 'tree']);
+      refreshWorkspace(taskId);
     } finally {
       setDiscarding(false);
     }
@@ -473,10 +456,7 @@ export default function FilesTab({
       taskId,
       taskSummary,
     });
-    // Bump the local sync-tick so the file tree refetches and any
-    // newly-cloned repos render. Even on a no-op sync the refetch
-    // is harmless and keeps the tree in sync with disk.
-    if (result.ok) { setSyncTick((n) => n + 1); }
+    if (result.ok) { refreshWorkspace(taskId); }
   }
 
   // Tracks repos already in the workspace so the "+ Add repository"
@@ -862,10 +842,7 @@ export default function FilesTab({
           alreadyAttachedIds={attachedRepoIds}
           onClose={() => setAddModalOpen(false)}
           onAdded={() => {
-            // Bump the sync tick so the file tree refetches and the
-            // newly-cloned repo appears as a top-level entry without
-            // waiting for the auto-poll.
-            setSyncTick((n) => n + 1);
+            refreshWorkspace(taskId);
           }}
         />
       )}

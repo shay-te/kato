@@ -167,6 +167,24 @@ class WorkspaceDataAccessTests(unittest.TestCase):
         (self.root / 'stray.txt').write_text('ignore me')
         self.assertEqual(self.data_access.list_all(), [])
 
+    def test_list_all_checks_each_metadata_file_once(self) -> None:
+        from unittest.mock import patch
+
+        self.data_access.save(WorkspaceRecord(task_id='ACTIVE-1'))
+        self.data_access.ensure_workspace_dir('ORPHAN-1')
+        checks = []
+        is_file = Path.is_file
+
+        def count_metadata(path):
+            if path.name == DEFAULT_METADATA_FILENAME:
+                checks.append(path.parent.name)
+            return is_file(path)
+
+        with patch.object(Path, 'is_file', count_metadata):
+            records = self.data_access.list_all()
+        self.assertEqual([record.task_id for record in records], ['ACTIVE-1', 'ORPHAN-1'])
+        self.assertEqual(checks, ['ACTIVE-1', 'ORPHAN-1'])
+
     def test_list_all_returns_records_sorted_by_folder_name(self) -> None:
         # Determinism: UIs expect a stable ordering.
         for tid in ('PROJ-3', 'PROJ-1', 'PROJ-2'):

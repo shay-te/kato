@@ -66,7 +66,7 @@ import PlanQueueButton from './PlanQueueButton.jsx';
 import PlanQueueView from './PlanQueueView.jsx';
 import { _resetSplitInstructions } from './planSplitInstructionsPref.js';
 import PlanQueueTabBadge from './PlanQueueTabBadge.jsx';
-import { planQueueChanges, planQueueView } from './planQueueViewStore.js';
+import { invalidatePlanSummary, planQueueView } from './planQueueViewStore.js';
 
 function step(id, overrides = {}) {
   return {
@@ -1124,10 +1124,44 @@ describe('the plan tab', () => {
   test('a change to the plan refreshes the toolbar button at once, for that task only', async () => {
     render(<PlanQueueButton session={{ task_id: 'UNA-1' }} />);
     await waitFor(() => expect(fetchPlanQueues).toHaveBeenCalledTimes(1));
-    act(() => planQueueChanges.notify('UNA-9'));
+    act(() => invalidatePlanSummary('UNA-9'));
     expect(fetchPlanQueues).toHaveBeenCalledTimes(1);
-    act(() => planQueueChanges.notify('UNA-1'));
+    act(() => invalidatePlanSummary('UNA-1'));
     await waitFor(() => expect(fetchPlanQueues).toHaveBeenCalledTimes(2));
+  });
+
+  test('the button and board share one summary fetch per poll and stop after unmount', async () => {
+    vi.useFakeTimers();
+    serve(BOARD);
+    const { unmount } = render(<>
+      <PlanQueueButton session={{ task_id: 'UNA-1' }} />
+      <PlanQueueView taskId="UNA-1" />
+    </>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(fetchPlanQueues).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Plan board' })).toBeInTheDocument();
+    expect(fetchPlanQueue).toHaveBeenCalledWith('p1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(fetchPlanQueues).toHaveBeenCalledTimes(2);
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(fetchPlanQueues).toHaveBeenCalledTimes(2);
+  });
+
+  test('a plan change during a summary request starts one fresh read after it', async () => {
+    let resolveFirst;
+    fetchPlanQueues.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+    render(<PlanQueueButton session={{ task_id: 'UNA-1' }} />);
+    await waitFor(() => expect(fetchPlanQueues).toHaveBeenCalledTimes(1));
+    fetchPlanQueues.mockResolvedValue({ plans: [summary({ status: 'running' })] });
+    act(() => {
+      invalidatePlanSummary('UNA-1');
+      invalidatePlanSummary('UNA-1');
+    });
+    expect(fetchPlanQueues).toHaveBeenCalledTimes(1);
+    resolveFirst({ plans: [] });
+    expect(await screen.findByRole('button', { name: 'Plan board' })).toBeInTheDocument();
+    expect(fetchPlanQueues).toHaveBeenCalledTimes(2);
   });
 });
 

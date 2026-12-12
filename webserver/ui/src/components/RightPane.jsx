@@ -12,7 +12,6 @@ export default function RightPane({
   activeTaskId,
   activeTaskSummary = '',
   activeTaskBranch = '',
-  workspaceVersion = 0,
   focusFileTarget = null,
   openFile = null,
   width,
@@ -74,7 +73,6 @@ export default function RightPane({
           taskId={activeTaskId}
           taskBranch={activeTaskBranch}
           taskSummary={activeTaskSummary}
-          workspaceVersion={workspaceVersion}
           focusFilterSignal={focusFilterSignal}
       searchSeed={searchSeed}
           focusFileTarget={focusFileTarget}

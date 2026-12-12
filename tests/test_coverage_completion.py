@@ -794,65 +794,6 @@ class SessionHelpersWithConcreteStandInsTests(unittest.TestCase):
                     return r
             return None
 
-    # ----- _session_ids_by_task -----
-
-    def test_session_ids_by_task_returns_empty_for_none_manager(self) -> None:
-        from kato_webserver.app import _session_ids_by_task
-        self.assertEqual(_session_ids_by_task(None), {})
-
-    def test_session_ids_by_task_swallows_list_records_exception(self) -> None:
-        from kato_webserver.app import _session_ids_by_task
-
-        class _Boom:
-            def list_records(self):
-                raise RuntimeError('disk fire')
-
-        self.assertEqual(_session_ids_by_task(_Boom()), {})
-
-    def test_session_ids_by_task_filters_out_blank_agent_session_ids(self) -> None:
-        from kato_webserver.app import _session_ids_by_task
-        mgr = self._Manager([
-            self._Record('T1', agent_session_id='abc'),
-            self._Record('T2', agent_session_id=''),  # filtered
-            self._Record('T3', agent_session_id='def'),
-        ])
-        result = _session_ids_by_task(mgr)
-        self.assertEqual(result, {'T1': 'abc', 'T3': 'def'})
-
-    # ----- _working_session_ids -----
-
-    def test_working_session_ids_returns_only_is_working_sessions(self) -> None:
-        from kato_webserver.app import _working_session_ids
-        mgr = self._Manager(
-            records=[
-                self._Record('T1'),
-                self._Record('T2'),
-                self._Record('T3'),
-            ],
-            sessions={
-                'T1': self._Session(is_alive=True, is_working=True),
-                'T2': self._Session(is_alive=True, is_working=False),
-                'T3': self._Session(is_alive=False, is_working=False),
-            },
-        )
-        self.assertEqual(_working_session_ids(mgr), {'T1'})
-
-    def test_working_session_ids_returns_empty_for_none_manager(self) -> None:
-        from kato_webserver.app import _working_session_ids
-        self.assertEqual(_working_session_ids(None), set())
-
-    def test_working_session_ids_swallows_get_session_exception(self) -> None:
-        from kato_webserver.app import _working_session_ids
-
-        class _Mgr:
-            def list_records(self):
-                return [SimpleNamespace(task_id='T1')]
-            def get_session(self, task_id):
-                raise RuntimeError('boom')
-
-        # Must not raise; the exception is caught + the task skipped.
-        self.assertEqual(_working_session_ids(_Mgr()), set())
-
     # ----- _pending_permission_tool_by_task -----
 
     def test_pending_permission_tool_by_task_surfaces_each_task_tool(self) -> None:
@@ -879,19 +820,6 @@ class SessionHelpersWithConcreteStandInsTests(unittest.TestCase):
     ) -> None:
         from kato_webserver.app import _pending_permission_tool_by_task
         self.assertEqual(_pending_permission_tool_by_task(None), {})
-
-    # ----- _live_session_ids -----
-
-    def test_live_session_ids_returns_only_alive_sessions(self) -> None:
-        from kato_webserver.app import _live_session_ids
-        mgr = self._Manager(
-            records=[self._Record('T1'), self._Record('T2')],
-            sessions={
-                'T1': self._Session(is_alive=True),
-                'T2': self._Session(is_alive=False),
-            },
-        )
-        self.assertEqual(_live_session_ids(mgr), {'T1'})
 
 
 class GitDiffUtilsUntrackedFileBranchesTests(unittest.TestCase):

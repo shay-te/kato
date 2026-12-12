@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { beforeEach, describe, test, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('./api.js', () => ({
   fetchDiff: vi.fn(),
@@ -46,7 +46,7 @@ const mockFileTree = (payload) => fetchFileTree.mockResolvedValue(
 // instead of downloading the whole changeset again. An empty tag means "fall
 // back to comparing the payload", which is what these tests want.
 const mockDiff = (payload) => fetchDiff.mockResolvedValue({ payload, etag: '' });
-import { resetTaskCache } from './stores/taskCache/index.js';
+import { refreshWorkspace, resetTaskCache } from './stores/taskCache/index.js';
 import { collapsedRepos } from './utils/repoCollapseMemory.js';
 
 const FILE_TREE_PAYLOAD = {
@@ -999,9 +999,7 @@ describe('FilesTab — render shell', () => {
     // App keeps the same focus object between clicks — only requestId
     // changes on a NEW click, never on a poll.
     const focus = { repoId: 'client', relativePath: 'src/Changed.js', requestId: 1 };
-    const { rerender } = render(
-      <FilesTab taskId="T1" onOpenFile={vi.fn()} focusFileTarget={focus} workspaceVersion={1} />,
-    );
+    render(<FilesTab taskId="T1" onOpenFile={vi.fn()} focusFileTarget={focus} />);
     const label = await screen.findByText('Changed.js');
     await waitFor(() => {
       expect(label.closest('button').scrollIntoView).toHaveBeenCalledTimes(1);
@@ -1016,9 +1014,7 @@ describe('FilesTab — render shell', () => {
       body: { comments: [{ id: 'c1', file_path: 'src/Changed.js', line: 1, kato_status: 'queued' }] },
     });
     const fetchesBefore = fetchFileTree.mock.calls.length;
-    rerender(
-      <FilesTab taskId="T1" onOpenFile={vi.fn()} focusFileTarget={focus} workspaceVersion={2} />,
-    );
+    await act(() => refreshWorkspace('T1'));
     await waitFor(() => {
       expect(fetchFileTree.mock.calls.length).toBeGreaterThan(fetchesBefore);
     });

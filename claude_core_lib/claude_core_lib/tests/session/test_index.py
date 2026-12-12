@@ -38,6 +38,7 @@ from claude_core_lib.claude_core_lib.session.index import (
     claude_project_dir_for_cwd,
     default_sessions_root,
     list_sessions,
+    list_sessions_by_id,
     migrate_session_to_workspace,
 )
 
@@ -102,6 +103,23 @@ class SessionDiscoveryTests(unittest.TestCase):
         self.assertEqual(
             sessions[0].first_user_message, 'help me with the auth flow',
         )
+
+    def test_session_ids_skip_unrelated_transcript_reads_before_the_cap(self) -> None:
+        older = _write_transcript(self.root, '-one', 'wanted', user_messages=['old'], file_mtime=1)
+        newer = _write_transcript(self.root, '-two', 'wanted', user_messages=['new'], file_mtime=2)
+        _write_transcript(self.root, '-two', 'unrelated', user_messages=['other'], file_mtime=3)
+        opened = []
+        real_open = Path.open
+
+        def track_open(path, *args, **kwargs):
+            opened.append(path)
+            return real_open(path, *args, **kwargs)
+
+        with patch.object(Path, 'open', track_open):
+            result = list_sessions_by_id({' wanted '}, sessions_root=self.root, max_results=1)
+            self.assertEqual(list_sessions_by_id(set(), sessions_root=self.root), [])
+        self.assertCountEqual(opened, [older, newer])
+        self.assertEqual([row.first_user_message for row in result], ['new'])
 
     def test_first_and_last_user_messages_are_distinct(self) -> None:
         _write_transcript(

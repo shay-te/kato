@@ -76,11 +76,7 @@ class OrphanWorkspaceScannerService(Service):
         UIs can render a stable list.
         """
         results: list[OrphanWorkspace] = []
-        for entry, has_metadata in self._data_access._iter_workspace_dirs(
-            self._data_access.root
-        ):
-            if has_metadata:
-                continue
+        for entry in self._data_access.iter_orphan_dirs():
             results.append(
                 OrphanWorkspace(
                     path=entry,

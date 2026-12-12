@@ -20,6 +20,7 @@ import threading
 
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -403,7 +404,7 @@ def task_folder_file_tree(
     breadth-first — so the listing takes a bounded time however much a task
     folder accumulates.
 
-    Same node shape as ``tracked_file_tree``: names only, nested. The client
+    Same node shape as the workspace file index: names only, nested. The client
     resolves a node against the tree's ``cwd`` (the task root) exactly as it
     does for a clone, so a node here needs no absolute path of its own.
     """
@@ -472,29 +473,31 @@ def task_folder_file_tree(
     return _without_empty_dirs(top)
 
 
-def tracked_file_tree(cwd: str) -> list[dict[str, Any]]:
-    """Tracked + untracked-but-not-ignored files as a nested tree.
+@dataclass(frozen=True)
+class WorkspaceFileIndex(object):
+    tree: list[dict[str, Any]]
+    conflicts: list[str]
+    untracked: list[str]
 
-    Uses ``git ls-files --cached --others --exclude-standard`` so the tree
-    matches what a developer sees in their editor.
 
-    Every node is ``{'name': ...}`` plus ``'children'`` for a directory —
-    and nothing else. A node's path is its ancestors' names joined with
-    ``/``, which the client derives while it walks the tree. Each node used
-    to carry that path spelled out (``build/assets/help/default/index.md``
-    on the leaf, ``build/assets/help/default`` on its parent, and so on up):
-    on a 27-repository task those strings were over half of a 1.4 MB
-    payload that the Files pane downloaded on every poll.
-    """
+def read_workspace_file_index(cwd: str) -> WorkspaceFileIndex:
+    """Read the Files tree, conflicts and untracked paths in one pass."""
     out = run_git(
         cwd,
-        ['ls-files', '--cached', '--others', '--exclude-standard'],
+        ['ls-files', '-t', '--cached', '--others', '--exclude-standard', '-z'],
         timeout=15,
     )
-    if out is None:
-        return []
-    paths = sorted({line.strip() for line in out.splitlines() if line.strip()})
-    return _paths_to_tree(paths)
+    paths, conflicts, untracked = set(), set(), set()
+    for entry in (out or '').split('\0'):
+        tag, _, path = entry.partition(' ')
+        if not path:
+            continue
+        if tag == '?':
+            untracked.add(path)
+        elif tag == 'M':
+            conflicts.add(path)
+        paths.add(path)
+    return WorkspaceFileIndex(_paths_to_tree(sorted(paths)), sorted(conflicts), sorted(untracked))
 
 
 def conflicted_paths(cwd: str) -> list[str]:
@@ -559,13 +562,13 @@ def _diff_base(cwd: str, base_ref: str) -> str:
     clones on the operator's machine, and a slow answer must not become a
     wrong one.
     """
-    if not cwd or not base_ref:
+    if not cwd or not base_ref or base_ref == 'HEAD':
         return base_ref
     out = run_git(cwd, ['merge-base', base_ref, 'HEAD'], timeout=60)
     return (out or '').strip() or 'HEAD'
 
 
-def changed_paths(cwd: str, base_ref: str) -> list[str]:
+def changed_paths(cwd: str, base_ref: str, *, untracked_paths: list[str]) -> list[str]:
     """Repo-relative paths that differ from ``base_ref``.
 
     Same coverage as the Changes-tab diff (``diff_against_base``) so
@@ -575,9 +578,7 @@ def changed_paths(cwd: str, base_ref: str) -> list[str]:
         committed OR uncommitted edits since the branch forked
         (merge-base of ``base_ref`` and HEAD — see ``_diff_base`` for
         why the tip of ``base_ref`` is the wrong anchor);
-      * ``git ls-files --others --exclude-standard`` — untracked,
-        non-ignored files Claude just wrote (not yet in the index,
-        so the diff above misses them).
+      * ``untracked_paths`` from the index scan that built the Files tree.
 
     Best-effort: an empty list on any git failure (no upstream,
     bad base ref, git not on PATH) — the tree just renders without
@@ -585,27 +586,16 @@ def changed_paths(cwd: str, base_ref: str) -> list[str]:
     """
     if not cwd or not base_ref:
         return []
-    paths: set[str] = set()
+    paths = set(untracked_paths)
     # ``--no-ext-diff``: the repo is agent-writable, so ``diff.external``
     # in its .git/config would otherwise run an attacker-chosen command
     # on the HOST whenever a diff is generated.
     tracked = run_git(
-        cwd, ['diff', '--no-ext-diff', '--name-only', _diff_base(cwd, base_ref)],
+        cwd, ['diff', '--no-ext-diff', '--name-only', '-z', _diff_base(cwd, base_ref)],
         timeout=20,
     )
     if tracked:
-        for line in tracked.splitlines():
-            path = line.strip()
-            if path:
-                paths.add(path)
-    untracked = run_git(
-        cwd, ['ls-files', '--others', '--exclude-standard'], timeout=15,
-    )
-    if untracked:
-        for line in untracked.splitlines():
-            path = line.strip()
-            if path:
-                paths.add(path)
+        paths.update(path for path in tracked.split('\0') if path)
     return sorted(paths)
 
 
@@ -839,7 +829,7 @@ def _elide_oversized_file_diffs(diff_text: str, *, full_paths=()) -> str:
 def _paths_to_tree(paths: list[str]) -> list[dict[str, Any]]:
     """Nest sorted repo-relative paths into ``{name, children?}`` nodes.
 
-    Names only — see ``tracked_file_tree`` for why no node carries its path.
+    Names only. The client derives each path from its ancestor names.
     """
     root: dict[str, dict[str, Any]] = {}
     for path in paths:

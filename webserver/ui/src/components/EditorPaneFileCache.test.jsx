@@ -9,6 +9,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 
+vi.mock('../utils/monacoSetup.js', () => ({}));
 vi.mock('@monaco-editor/react', async () => {
   const React = await vi.importActual('react');
   return {

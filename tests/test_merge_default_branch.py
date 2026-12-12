@@ -13,9 +13,10 @@ Two layers:
 
 from __future__ import annotations
 
-import os
+import ast
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +25,10 @@ from unittest.mock import MagicMock, patch
 from kato_core_lib.data_layers.service.repository_service import (
     RepositoryService,
 )
+from kato_core_lib.data_layers.service.task_publish_service import TaskPublishService
 from tests.utils import build_test_cfg
+from workspace_core_lib.workspace_core_lib.data_layers.data_access.workspace_data_access import WorkspaceDataAccess
+from workspace_core_lib.workspace_core_lib.data_layers.service.workspace_service import WorkspaceService
 
 
 def _make_service():
@@ -558,10 +562,28 @@ class MergeRealGitTests(unittest.TestCase):
         self.assertEqual(len(parents), 3, 'expected a merge commit (2 parents)')
 
     def test_finalize_merge_is_a_noop_when_no_merge_pending(self) -> None:
-        clone, repo = _build_repo_with_diverged_default(self.tmp)
-        out = self.service.finalize_merge_if_resolved(repo)
+        _, repo = _build_repo_with_diverged_default(self.tmp)
+        with patch.object(self.service, '_run_git_subprocess', wraps=self.service._run_git_subprocess) as git:
+            out = self.service.finalize_merge_if_resolved(repo)
         self.assertFalse(out['finalized'])
         self.assertEqual(out['reason'], 'no_pending_merge')
+        git.assert_not_called()
+
+    def test_finalize_detects_and_completes_a_merge_in_a_linked_worktree(self) -> None:
+        clone, repo = _build_repo_with_diverged_default(self.tmp)
+        linked = self.tmp / 'linked'
+        _git(clone, 'worktree', 'add', '-qb', 'linked-task', str(linked), 'feat/x')
+        _git(clone, 'fetch', '-q', 'origin')
+        (linked / 'shared.txt').write_text('linked edit\n', encoding='utf-8')
+        _git(linked, 'commit', '-qam', 'linked edit')
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(linked, 'merge', 'origin/main')
+
+        repo.local_path = str(linked)
+        self.assertTrue((linked / '.git').is_file())
+        self.assertEqual(self.service.finalize_merge_if_resolved(repo)['reason'], 'conflicts_remain')
+        (linked / 'shared.txt').write_text('resolved\n', encoding='utf-8')
+        self.assertTrue(self.service.finalize_merge_if_resolved(repo)['finalized'])
 
     def test_dirty_tree_wip_commits_then_merges_for_real(self) -> None:
         clone, repo = _build_repo_with_diverged_default(self.tmp)
@@ -743,9 +765,6 @@ class AgentAggregationTests(unittest.TestCase):
     """merge_default_branch_for_task rolls per-repo outcomes up."""
 
     def _service(self):
-        from kato_core_lib.data_layers.service.task_publish_service import (
-    TaskPublishService,
-)
         # Real construction of the publish service — it owns merging now, so
         # the collaborators it needs are named rather than poked into a
         # half-built AgentService.
@@ -1122,6 +1141,91 @@ class WorkspaceHasTaskChangesDefensiveBranchTests(unittest.TestCase):
             self.assertTrue(
                 service.workspace_has_task_changes(repo, 'feat/x'),
             )
+
+
+class ParallelWorkspaceGitTests(unittest.TestCase):
+    def _workspace(self, root, *, pulling, repo_ids):
+        workspace = WorkspaceService(WorkspaceDataAccess(root=root / 'tasks'))
+        workspace.create(task_id='UNA-1', repository_ids=repo_ids)
+        inventory = []
+        for repo_id in dict.fromkeys(repo_ids):
+            repo_root = root / repo_id
+            repo_root.mkdir()
+            clone, repo = _build_repo_with_diverged_default(repo_root)
+            if pulling:
+                _git(clone, 'checkout', '-q', '-b', 'UNA-1', 'origin/main')
+                _git(repo_root / 'seed', 'push', '-q', 'origin', 'main:refs/heads/UNA-1')
+            else:
+                _git(clone, 'checkout', '-q', '-b', 'UNA-1')
+            clone.rename(workspace.repository_path('UNA-1', repo_id))
+            repo.id = repo_id
+            repo.local_path = str(repo_root / 'seed')
+            inventory.append(repo)
+        return workspace, RepositoryService(inventory, 3)
+
+    def _publish(self, service, workspace):
+        return TaskPublishService(
+            repository_service=service, workspace_manager=workspace,
+            task_service=None, task_state_service=None, task_publisher=None,
+        )
+
+    def test_pull_and_merge_fetch_multiple_repositories_at_once(self) -> None:
+        for action, result_key in (('pull_task', 'pulled'), ('merge_default_branch_for_task', 'merged')):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as tmp:
+                repo_ids = ['project-z', 'project-a']
+                workspace, service = self._workspace(Path(tmp), pulling=result_key == 'pulled', repo_ids=repo_ids)
+                fetches = []
+                rendezvous = threading.Barrier(len(repo_ids), timeout=5)
+                run_git = service._run_git_subprocess
+
+                def synchronized_fetch(local_path, args, repository=None):
+                    if args[:2] in (['fetch', 'origin'], ['pull', '--ff-only']):
+                        fetches.append((repository.id, args[0]))
+                        if args[0] == 'fetch':
+                            rendezvous.wait()
+                    return run_git(local_path, args, repository)
+
+                with patch.object(service, '_run_git_subprocess', new=synchronized_fetch):
+                    result = getattr(self._publish(service, workspace), action)('UNA-1')
+                self.assertEqual(result['failed_repositories'], [])
+                self.assertEqual([row['repository_id'] for row in result[f'{result_key}_repositories']], repo_ids)
+                self.assertCountEqual(fetches, [(repo_id, 'fetch') for repo_id in repo_ids])
+                for repo_id in repo_ids:
+                    clone = workspace.repository_path('UNA-1', repo_id)
+                    self.assertEqual((clone / 'shared.txt').read_text(), 'CHANGED ON MAIN\n')
+
+    def test_duplicate_workspace_entry_runs_again_after_the_first_finishes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace, service = self._workspace(Path(tmp), pulling=True, repo_ids=['project-a', 'project-a'])
+            result = self._publish(service, workspace).pull_task('UNA-1')
+        self.assertEqual(result['failed_repositories'], [])
+        self.assertEqual(len(result['pulled_repositories']), 1)
+        self.assertEqual(result['skipped_repositories'][0]['reason'], 'already_in_sync')
+
+
+class WorkspaceGitGateTests(unittest.TestCase):
+    @staticmethod
+    def _direct_operations(path):
+        tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+        methods = {'pull_workspace_clone', 'merge_default_branch_into_clone'}
+        return [f'{path}:{node.lineno} {node.attr}' for node in ast.walk(tree)
+                if isinstance(node, ast.Attribute) and node.attr in methods]
+
+    def test_workspace_git_operations_go_through_task_publish_service(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        owner = root / 'kato_core_lib/data_layers/service/task_publish_service.py'
+        violations = []
+        for module in ('kato_core_lib', 'webserver/kato_webserver'):
+            for path in (root / module).rglob('*.py'):
+                if path != owner:
+                    violations.extend(self._direct_operations(path))
+        self.assertEqual(violations, [], 'Route workspace Git operations through TaskPublishService')
+
+    def test_gate_finds_a_direct_operation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'bypass.py'
+            path.write_text('repository_service.pull_workspace_clone(repo, branch)\n', encoding='utf-8')
+            self.assertEqual(self._direct_operations(path), [f'{path}:1 pull_workspace_clone'])
 
 
 class DivergedPullMergeTests(unittest.TestCase):

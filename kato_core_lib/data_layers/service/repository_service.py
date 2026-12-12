@@ -1609,7 +1609,7 @@ class RepositoryService(GitClientMixin, RepositoryInventoryService):
         try:
             self._run_git(
                 local_path,
-                ['pull', '--ff-only', 'origin', normalized_branch],
+                ['merge', '--ff-only', f'refs/remotes/{remote_reference}'],
                 f'failed to fast-forward {repository.id} workspace from origin',
                 repository,
             )
@@ -2031,6 +2031,13 @@ class RepositoryService(GitClientMixin, RepositoryInventoryService):
         finalising commit — it's the marker that ``merge_default_branch_into_clone``
         left the tree mid-merge for the agent to resolve.
         """
+        git_dir = Path(local_path) / '.git'
+        if not os.environ.get('GIT_DIR'):
+            try:
+                if git_dir.is_dir() and not (git_dir / 'MERGE_HEAD').exists():
+                    return False
+            except OSError:
+                pass
         result = self._run_git_subprocess(
             local_path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'],
         )

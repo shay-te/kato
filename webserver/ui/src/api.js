@@ -93,8 +93,8 @@ async function requestEnvelopeStrict(url, init) {
   }
 }
 
-export function fetchSessionList() {
-  return fetchJson('/api/sessions');
+export function fetchSessionList(signature = '') {
+  return fetchConditionalJson('/api/sessions', signature);
 }
 
 // Tokens each task has consumed, read from the agent's own transcripts on the
@@ -1158,6 +1158,7 @@ async function fetchConditionalJson(url, signature = '') {
     cache: 'no-store',
     ...(signature ? { headers: { 'If-None-Match': signature } } : {}),
   });
+  uiBuildStore.observe(response.headers?.get?.(UI_BUILD_HEADER));
   if (response.status === 304) {
     return { unchanged: true, etag: signature };
   }

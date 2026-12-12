@@ -31,7 +31,6 @@ Design notes:
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import shutil
@@ -111,18 +110,38 @@ def list_sessions(
     ``query`` is a case-insensitive substring matched against ``cwd``
     and against either user-message preview. Empty query returns
     everything (capped by ``max_results``).
-
     The result is intentionally bounded — even on a developer machine
     with thousands of historical sessions, the operator picks from
     the recent few. ``max_results=100`` is generous; the UI search
     box narrows further.
     """
+    return _list_sessions(sessions_root, max_results, query=query)
+
+
+def list_sessions_by_id(
+    session_ids: set[str],
+    *,
+    sessions_root: Path | None = None,
+    max_results: int = 100,
+) -> list[ClaudeSessionMetadata]:
+    """Read metadata only for these transcript IDs, most recent copy first."""
+    ids = {fix_session_id(session_id) for session_id in session_ids} - {''}
+    return _list_sessions(sessions_root, max_results, session_ids=ids) if ids else []
+
+
+def _list_sessions(
+    sessions_root: Path | None,
+    max_results: int,
+    *,
+    query: str = '',
+    session_ids: set[str] | None = None,
+) -> list[ClaudeSessionMetadata]:
     root = sessions_root or default_sessions_root()
     if not root.is_dir():
         return []
     needle = query.strip().lower()
     candidates: list[ClaudeSessionMetadata] = []
-    for transcript_path in _iter_transcript_paths(root):
+    for transcript_path in _iter_transcript_paths(root, session_ids):
         metadata = _parse_metadata(transcript_path)
         if metadata is None:
             continue
@@ -133,7 +152,7 @@ def list_sessions(
     return cap_results(candidates, max_results)
 
 
-def _iter_transcript_paths(root: Path):
+def _iter_transcript_paths(root: Path, session_ids: set[str] | None = None):
     """Walk ``<root>/<encoded-cwd>/<session-id>.jsonl`` shallowly.
 
     Claude's layout is exactly two levels deep; we don't recurse
@@ -150,6 +169,8 @@ def _iter_transcript_paths(root: Path):
             continue
         try:
             for transcript_path in project_dir.glob('*.jsonl'):
+                if session_ids is not None and fix_session_id(transcript_path.stem) not in session_ids:
+                    continue
                 if transcript_path.is_file():
                     yield transcript_path
         except OSError:

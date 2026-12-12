@@ -16,7 +16,7 @@ const IDLE_TOOLTIP = 'Split this task\'s plan into small tasks that run as a que
 // a task is picked, so the bar does not jump when one is.
 export default function PlanQueueButton({ session = null, disabled = false }) {
   const taskId = disabled ? '' : (session?.task_id || '');
-  const { summary } = usePlanQueueSummary(taskId);
+  const summary = usePlanQueueSummary(taskId);
   const label = buttonLabel(summary);
   const dot = buttonDot(summary);
   const tooltip = summary ? `${label} — ${planStatusLine(summary)}` : IDLE_TOOLTIP;

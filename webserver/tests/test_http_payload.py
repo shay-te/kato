@@ -18,6 +18,7 @@ import unittest
 from pathlib import Path
 
 from flask import Flask
+from werkzeug.wsgi import FileWrapper
 
 from unittest.mock import patch
 
@@ -33,6 +34,10 @@ PAYLOAD = {'diffs': [{'repo_id': 'client', 'diff': 'a' * 500}], 'repository_ids'
 
 
 class SerializePayloadTests(unittest.TestCase):
+    def test_metadata_with_a_lone_surrogate_remains_valid_json(self) -> None:
+        payload = [{'task_summary': 'work\ud800'}]
+        self.assertEqual(json.loads(serialize_payload(payload)), payload)
+
     def test_it_is_compact(self) -> None:
         self.assertNotIn(b', ', serialize_payload({'a': 1, 'b': 2}))
 
@@ -94,7 +99,10 @@ class ConditionalResponseTests(unittest.TestCase):
         self.assertEqual(json.loads(response.get_data()), PAYLOAD)
 
     def test_a_matching_tag_is_an_empty_304(self) -> None:
-        response = self._respond({'If-None-Match': f'"{self.tagged.etag}"'})
+        with patch.object(http_payload.gzip, 'compress', wraps=http_payload.gzip.compress) as compress:
+            self.tagged = TaggedPayload.from_payload(PAYLOAD)
+            response = self._respond({'If-None-Match': f'"{self.tagged.etag}"', 'Accept-Encoding': 'gzip'})
+        compress.assert_not_called()
         self.assertEqual(response.status_code, 304)
         self.assertEqual(response.get_data(), b'')
 
@@ -112,6 +120,11 @@ class ConditionalResponseTests(unittest.TestCase):
 
     def test_plain_json_when_gzip_is_not_accepted(self) -> None:
         response = self._respond({'Accept-Encoding': 'identity'})
+        self.assertIsNone(response.headers.get('Content-Encoding'))
+        self.assertEqual(json.loads(response.get_data()), PAYLOAD)
+
+    def test_a_zero_gzip_quality_gets_plain_json(self) -> None:
+        response = self._respond({'Accept-Encoding': 'gzip;q=0, identity'})
         self.assertIsNone(response.headers.get('Content-Encoding'))
         self.assertEqual(json.loads(response.get_data()), PAYLOAD)
 
@@ -150,7 +163,7 @@ class ResponseCompressionTests(unittest.TestCase):
     BODY = (b'console.log("kato");' * 200)
 
     def _client(self, *, body=None, mimetype='application/javascript',
-                etag='"v1"', encoding='', streamed=False):
+                etag='"v1"', encoding='', streamed=False, no_transform=False):
         app = Flask(__name__)
         register_response_compression(app)
         payload = self.BODY if body is None else body
@@ -167,6 +180,8 @@ class ResponseCompressionTests(unittest.TestCase):
                 response.headers['ETag'] = etag
             if encoding:
                 response.headers['Content-Encoding'] = encoding
+            if no_transform:
+                response.cache_control.no_transform = True
             return response
 
         return app.test_client()
@@ -199,6 +214,17 @@ class ResponseCompressionTests(unittest.TestCase):
     def test_a_client_that_does_not_ask_gets_the_plain_bytes(self) -> None:
         response = self._get(self._client(), accept='identity')
 
+        self.assertIsNone(response.headers.get('Content-Encoding'))
+        self.assertEqual(response.get_data(), self.BODY)
+
+    def test_a_zero_gzip_quality_gets_the_plain_asset(self) -> None:
+        response = self._get(self._client(), accept='gzip;q=0, identity')
+        self.assertIsNone(response.headers.get('Content-Encoding'))
+        self.assertIn('Accept-Encoding', response.vary)
+        self.assertEqual(response.get_data(), self.BODY)
+
+    def test_no_transform_leaves_the_body_unchanged(self) -> None:
+        response = self._get(self._client(no_transform=True))
         self.assertIsNone(response.headers.get('Content-Encoding'))
         self.assertEqual(response.get_data(), self.BODY)
 
@@ -309,6 +335,35 @@ class StaticFileCompressionTests(unittest.TestCase):
         response = self._get(**{'Accept-Encoding': 'gzip'})
 
         self.assertEqual(gzip.decompress(response.get_data()), self.body)
+
+    def test_warm_gzip_response_closes_the_static_file_without_reading_it(self) -> None:
+        wrappers = []
+
+        class ObservedFileWrapper(FileWrapper):
+            bytes_read = 0
+            closed = False
+
+            def __init__(self, *args):
+                super().__init__(*args)
+                wrappers.append(self)
+
+            def __next__(self):
+                chunk = super().__next__()
+                self.bytes_read += len(chunk)
+                return chunk
+
+            def close(self):
+                self.closed = True
+                super().close()
+
+        for _ in range(2):
+            with self.client.get(
+                '/static/app.js', headers={'Accept-Encoding': 'gzip'},
+                environ_overrides={'wsgi.file_wrapper': ObservedFileWrapper},
+            ) as response:
+                self.assertEqual(gzip.decompress(response.get_data()), self.body)
+        self.assertEqual([file.bytes_read for file in wrappers], [len(self.body), 0])
+        self.assertTrue(all(file.closed for file in wrappers))
 
     def test_a_client_that_does_not_ask_gets_the_file_unchanged(self) -> None:
         response = self._get(**{'Accept-Encoding': 'identity'})

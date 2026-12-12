@@ -5,7 +5,7 @@ import {
   isFileConflicted,
 } from '../diffModel.js';
 import { useChatComposer } from '../contexts/ChatComposerContext.jsx';
-import { useTaskDiff, useTaskComments, revalidate } from '../stores/taskCache/index.js';
+import { useTaskDiff, useTaskComments } from '../stores/taskCache/index.js';
 import DiffFileWithComments from './DiffFileWithComments.jsx';
 import { revealInView } from '../utils/scrollUtils.js';
 
@@ -29,7 +29,6 @@ export function diffAnchorKey(repoId, path) {
  */
 export default function DiffPane({
   openFile,
-  workspaceVersion = 0,
   onCommentSpawned,
   onFocusFileInTree,
   onCommentsChanged,
@@ -79,13 +78,6 @@ export default function DiffPane({
     onViewStateChangeRef.current = onViewStateChange;
   }, [onViewStateChange]);
 
-  // A Claude turn / git op (workspaceVersion bump) changed the tree outside
-  // the poll cadence — reconcile the shared store now. Coalesced by its
-  // single-flight guard; an unchanged payload emits nothing.
-  useEffect(() => {
-    if (taskId) { revalidate(taskId, ['diff']); }
-  }, [taskId, workspaceVersion]);
-
   const totalFiles = useMemo(
     () => repoDiffs.reduce((n, r) => n + (r.files?.length || 0), 0),
     [repoDiffs],
@@ -133,19 +125,9 @@ export default function DiffPane({
     return map;
   }, [allComments, selectedRepoId]);
 
-  // A Claude turn / repo sync (workspaceVersion bump) can add or
-  // re-status comments outside a UI mutation — reconcile the shared
-  // store so the threads reflect it. Coalesced by the store's
-  // single-flight guard; a no-op payload emits nothing.
-  useEffect(() => {
-    if (taskId) { revalidate(taskId, ['comments']); }
-  }, [taskId, workspaceVersion]);
-
   const bumpComments = useCallback(() => {
     // The store already reconciles comment data on every mutation; this
-    // only forwards the "comments changed" signal to the parent (App
-    // bumps workspaceVersion so the diff itself refetches — kato may have
-    // re-touched the file while addressing the thread).
+    // forwards the signal so the parent can refresh the workspace diff.
     if (typeof onCommentsChanged === 'function') {
       onCommentsChanged();
     }

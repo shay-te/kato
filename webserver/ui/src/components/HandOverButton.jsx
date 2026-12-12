@@ -166,6 +166,7 @@ function HandOverPicker({ taskId, offerRemoveHere, onClose, onPick }) {
   return (
     <SearchPickerModal
       ariaLabel="Hand over this task"
+      extraClass="handover-picker"
       title={`Hand over ${taskId}`}
       onClose={onClose}
       helpText="Their kato picks it up: the ticket is assigned to them and moved to Open."

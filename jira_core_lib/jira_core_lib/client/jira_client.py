@@ -303,17 +303,17 @@ class JiraClient(IssueClientBase):
         return response
 
     def list_comments(self, issue_id: str) -> list[IssueComment]:
+        parsed = [self._to_issue_comment(c) for c in self._fetch_issue_comments(issue_id)]
+        return sorted(parsed, key=lambda comment: comment.created_at, reverse=True)
+
+    def _fetch_issue_comments(self, issue_id: str) -> list[dict[str, Any]]:
         comments = self._paginate_items(
             f'/rest/api/3/issue/{issue_id}/comment',
             params={'orderBy': '-created', 'startAt': 0, 'maxResults': self._PAGE_SIZE},
             items_key='comments',
             next_ref=self._next_page,
         )
-        parsed = [self._to_issue_comment(c) for c in comments if isinstance(c, dict)]
-        # Asked for newest first; sorted again (stably) so the order holds even
-        # where ``orderBy`` is ignored. ``created_at`` is UTC ISO, so the
-        # strings sort as times.
-        return sorted(parsed, key=lambda comment: comment.created_at, reverse=True)
+        return [comment for comment in comments if isinstance(comment, dict)]
 
     def _to_issue_comment(self, comment: dict[str, Any]) -> IssueComment:
         author = self._safe_dict(comment, JiraCommentFields.AUTHOR)
@@ -718,7 +718,7 @@ class JiraClient(IssueClientBase):
         fields = payload.get('fields', {})
         if not isinstance(fields, dict):
             fields = {}
-        comment_entries = self._task_comment_entries(self._issue_comments(fields))
+        comment_entries = self._task_comment_entries(self._issue_comments(issue_id, fields))
         attachments = self._issue_attachments(fields)
         return self._build_record(
             issue_id=issue_id,
@@ -732,12 +732,23 @@ class JiraClient(IssueClientBase):
             tags=self._task_tags(fields.get(JiraIssueFields.LABELS)),
         )
 
-    def _issue_comments(self, fields: dict[str, Any]) -> list[dict[str, Any]]:
+    def _issue_comments(self, issue_id: str, fields: dict[str, Any]) -> list[dict[str, Any]]:
         comments = fields.get(JiraIssueFields.COMMENT, {})
         if not isinstance(comments, dict):
             return []
         values = comments.get('comments', [])
-        return list(values) if isinstance(values, list) else []
+        if not isinstance(values, list):
+            return []
+        total = comments.get('total')
+        if isinstance(total, int) and total > len(values):
+            try:
+                values = self._fetch_issue_comments(issue_id)
+            except Exception:
+                self.logger.exception('failed to fetch the complete comment thread for issue %s', issue_id)
+        return sorted(
+            (value for value in values if isinstance(value, dict)),
+            key=lambda comment: iso_utc(comment.get(JiraCommentFields.CREATED)),
+        )
 
     def _issue_attachments(self, fields: dict[str, Any]) -> list[dict[str, Any]]:
         attachments = fields.get(JiraIssueFields.ATTACHMENT, [])

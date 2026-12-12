@@ -19,7 +19,10 @@ to a workspace manager nobody else uses.
 
 from __future__ import annotations
 
+import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from weakref import WeakValueDictionary
 
 from agent_core_lib.agent_core_lib.helpers.project_conventions_utils import (
@@ -54,6 +57,7 @@ from kato_core_lib.data_layers.service.repository_service import (
 )
 
 _ON_DEMAND_PUSH_EXPECTED_ERRORS = (RepositoryHasNoChangesError,)
+_MAX_WORKSPACE_GIT_WORKERS = 4
 
 # How long the pre-push tag reconcile may take before publishing proceeds
 # without it. It reads the ticket platform; a provider backoff must not hold
@@ -226,8 +230,8 @@ class TaskPublishService(object):
         # so both objects must see the same dict and the same lock.
         self._pending_publish = pending_publish if pending_publish is not None else {}
         self._pending_publish_lock = pending_publish_lock or threading.RLock()
-        self._push_locks = WeakValueDictionary()
-        self._push_locks_guard = threading.Lock()
+        self._workspace_git_locks = WeakValueDictionary()
+        self._workspace_git_locks_guard = threading.Lock()
         self._source_updates: dict[str, threading.Event] = {}
         self._source_updates_lock = threading.Lock()
         self._update_workspace_status_after_publish = update_workspace_status_after_publish
@@ -818,11 +822,12 @@ class TaskPublishService(object):
                 flag='pushed',
                 task_id=task_id,
             )
-        # Push, Update source and Done can all reach the same workspace.
-        with self._push_locks_guard:
-            task_lock = self._push_locks.setdefault(normalized.casefold(), threading.Lock())
-        with task_lock:
+        with self._workspace_git_lock(normalized):
             return self._push_workspace(normalized, repository_ids, stop_requested)
+
+    def _workspace_git_lock(self, task_id: str):
+        with self._workspace_git_locks_guard:
+            return self._workspace_git_locks.setdefault(task_id.casefold(), threading.Lock())
 
     def _push_workspace(self, normalized: str, repository_ids, stop_requested) -> dict[str, object]:
         # A repo tagged onto the task after the workspace was built is
@@ -961,6 +966,28 @@ class TaskPublishService(object):
             ],
         }
 
+    def _run_workspace_git(self, task, repos, operation, action):
+        def run(repository):
+            branch = self._repository_service.build_branch_name(task, repository)
+            try:
+                return branch, operation(repository, branch), None
+            except Exception as exc:
+                self.logger.exception(
+                    '%s for task %s failed in repository %s', action, task.id, repository.id,
+                )
+                return branch, None, {'repository_id': repository.id, 'error': str(exc)}
+
+        with self._workspace_git_lock(task.id):
+            if len(repos) == 1:
+                return [run(repos[0])]
+            # Older workspace records can list the same clone twice.
+            clone_paths = {os.path.realpath(repo.local_path).casefold() for repo in repos
+                           if getattr(repo, 'local_path', None)}
+            if len(clone_paths) != len(repos):
+                return [run(repo) for repo in repos]
+            with ThreadPoolExecutor(max_workers=min(_MAX_WORKSPACE_GIT_WORKERS, len(repos))) as pool:
+                return list(pool.map(run, repos))
+
     def pull_task(self, task_id: str, *, keep_conflicts: bool = True) -> dict[str, object]:
         """Bring every workspace clone of the task up to its remote branch.
 
@@ -999,7 +1026,7 @@ class TaskPublishService(object):
                 flag='pulled',
                 task_id=task_id,
             )
-        repos, branch_name, _task = self._resolve_publish_context(normalized)
+        repos, _branch_name, task = self._resolve_publish_context(normalized)
         if not repos:
             return failure(
                 'no workspace context for this task',
@@ -1010,23 +1037,15 @@ class TaskPublishService(object):
         conflicted_repositories: list[dict[str, object]] = []
         skipped_repositories: list[dict[str, str]] = []
         failed_repositories: list[dict[str, str]] = []
-        merge_when_diverged = self._plan_was_split_from(normalized)
-        for repository in repos:
-            repo_branch = self._repository_service.build_branch_name(_task, repository)
-            try:
-                outcome = self._repository_service.pull_workspace_clone(
-                    repository, repo_branch,
-                    merge_when_diverged=merge_when_diverged,
-                    keep_conflicts=keep_conflicts,
-                )
-            except Exception as exc:
-                self.logger.exception(
-                    'on-demand pull for task %s failed in repository %s',
-                    normalized, repository.id,
-                )
-                failed_repositories.append(
-                    {'repository_id': repository.id, 'error': str(exc)},
-                )
+        operation = partial(
+            self._repository_service.pull_workspace_clone,
+            merge_when_diverged=self._plan_was_split_from(normalized),
+            keep_conflicts=keep_conflicts,
+        )
+        results = self._run_workspace_git(task, repos, operation, 'on-demand pull')
+        for repository, (repo_branch, outcome, error) in zip(repos, results):
+            if error is not None:
+                failed_repositories.append(error)
                 continue
             if outcome.get('pulled') and outcome.get('updated'):
                 merged = bool(outcome.get('merged'))
@@ -1127,22 +1146,12 @@ class TaskPublishService(object):
         conflicted_repositories: list[dict[str, object]] = []
         skipped_repositories: list[dict[str, str]] = []
         failed_repositories: list[dict[str, str]] = []
-        for repository in repos:
-            repo_branch = self._repository_service.build_branch_name(
-                task, repository,
-            )
-            try:
-                outcome = self._repository_service.merge_default_branch_into_clone(
-                    repository, repo_branch,
-                )
-            except Exception as exc:
-                self.logger.exception(
-                    'merge-default for task %s failed in repository %s',
-                    normalized, repository.id,
-                )
-                failed_repositories.append(
-                    {'repository_id': repository.id, 'error': str(exc)},
-                )
+        results = self._run_workspace_git(
+            task, repos, self._repository_service.merge_default_branch_into_clone, 'merge-default',
+        )
+        for repository, (_repo_branch, outcome, error) in zip(repos, results):
+            if error is not None:
+                failed_repositories.append(error)
                 continue
             if outcome.get('conflicts'):
                 conflicted_repositories.append({

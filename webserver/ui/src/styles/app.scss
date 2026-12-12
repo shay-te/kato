@@ -10608,6 +10608,23 @@ $FILES-PANE-INSET: $SPACE-6;
   font-size: $TEXT-12;
 }
 
+.handover-picker .adopt-session-list {
+  flex: 0 1 auto;
+  block-size: min(calc($SPACE-160 + $SPACE-72), 38vh);
+  min-block-size: 0;
+}
+
+.handover-picker .adopt-session-empty {
+  margin-block: auto;
+}
+
+.search-picker-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $SPACE-8;
+}
+
 .adopt-session-error {
   color: $C-RED-71;
 }

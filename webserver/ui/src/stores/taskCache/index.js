@@ -78,6 +78,11 @@ export const {
   registerOnEvict,
 } = cache;
 
+export function refreshWorkspace(taskId, { onlyActive = false } = {}) {
+  if (onlyActive && cache.getActiveTaskId() !== taskId) { return Promise.resolve(); }
+  return revalidate(taskId, POLLED_TYPES);
+}
+
 // Test-only: reset the retained singleton between cases so data / in-flight
 // promises don't bleed across tests (the old ref-counted stores tore down on
 // unmount; these don't). We SELF-REGISTER the reset on a global set that

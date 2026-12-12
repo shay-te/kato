@@ -136,6 +136,47 @@ def _agent(**methods):
 # ---------------------------------------------------------------------------
 
 
+class SessionListPerformanceTests(unittest.TestCase):
+    def test_a_poll_reads_each_session_once_and_keeps_statuses_current(self):
+        class Manager(_FakeManager):
+            reads = 0
+
+            def list_records(self):
+                self.reads += 1
+                return super().list_records()
+
+            def get_session(self, task_id):
+                looked_up.append(task_id)
+                return sessions[task_id]
+
+        looked_up = []
+        sessions = {
+            'T-1': SimpleNamespace(is_alive=True, is_working=True, pending_control_request_tool=lambda: 'Edit'),
+            'T-2': SimpleNamespace(is_alive=False, is_working=False, pending_control_request_tool=lambda: ''),
+        }
+        manager = Manager([_FakeRecord(task_id='T-1', agent_session_id='abc'), _FakeRecord(task_id='T-2')])
+        workspace = _FakeWorkspaceManager([_FakeWorkspaceRecord(task_id=task_id) for task_id in sessions])
+        app = create_app(session_manager=manager, workspace_manager=workspace)
+        client = app.test_client()
+        first = client.get('/api/sessions')
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(manager.reads, 1)
+        self.assertEqual(looked_up, ['T-1', 'T-2'])
+        first_rows = {row['task_id']: row for row in first.get_json()}
+        self.assertEqual(first_rows['T-1']['pending_permission_tool_name'], 'Edit')
+        self.assertEqual(first_rows['T-1']['agent_session_id'], 'abc')
+        self.assertTrue(first_rows['T-1']['live'])
+        self.assertTrue(first_rows['T-1']['working'])
+        self.assertFalse(first_rows['T-2']['live'])
+        self.assertFalse(first_rows['T-2']['working'])
+        headers = {'If-None-Match': first.headers['ETag']}
+        self.assertEqual(client.get('/api/sessions', headers=headers).status_code, 304)
+        sessions['T-1'].pending_control_request_tool = lambda: ''
+        latest = client.get('/api/sessions', headers=headers)
+        self.assertEqual(latest.status_code, 200)
+        self.assertEqual(latest.get_json()[0]['pending_permission_tool_name'], '')
+
+
 class SafetyEndpointTests(unittest.TestCase):
     """``/api/safety`` reports the sandbox bypass + root-user state.
 
@@ -207,7 +248,8 @@ class FilesEndpointTests(unittest.TestCase):
     def test_legacy_single_repo_uses_record_cwd(self):
         # Single-repo task: no workspace metadata, but the session
         # record points at a real on-disk cwd. The endpoint falls back
-        # to ``tracked_file_tree`` on that cwd.
+        # to the Git index on that cwd.
+        from kato_webserver.git_diff_utils import WorkspaceFileIndex
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / '.git').mkdir()
             manager = _FakeManager(records=[
@@ -215,11 +257,8 @@ class FilesEndpointTests(unittest.TestCase):
             ])
             app = create_app(session_manager=manager)
             with patch(
-                'kato_webserver.app.tracked_file_tree',
-                return_value=[{'name': 'README.md', 'kind': 'file'}],
-            ), patch(
-                'kato_webserver.app.conflicted_paths',
-                return_value=[],
+                'kato_webserver.app.read_workspace_file_index',
+                return_value=WorkspaceFileIndex([{'name': 'README.md', 'kind': 'file'}], [], []),
             ), patch(
                 'kato_webserver.app._changed_files_for_repo',
                 return_value=['README.md'],

@@ -10498,6 +10498,23 @@ body.kato-resizing {
   font-size: 12px;
 }
 
+.handover-picker .adopt-session-list {
+  flex: 0 1 auto;
+  block-size: min(232px, 38vh);
+  min-block-size: 0;
+}
+
+.handover-picker .adopt-session-empty {
+  margin-block: auto;
+}
+
+.search-picker-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .adopt-session-error {
   color: #f87171;
 }

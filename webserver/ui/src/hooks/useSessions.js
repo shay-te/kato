@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchSessionList } from '../api.js';
 import { reuseUnchanged } from '../utils/reuseUnchanged.js';
 import {
@@ -33,17 +33,22 @@ export function useSessions() {
   const [sessions, setSessions] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [reachable, setReachable] = useState(true);
+  const signature = useRef('');
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
     try {
-      const data = await fetchSessionList();
-      if (Array.isArray(data)) {
-        setSessions((previous) => reuseUnchanged(previous, data, taskIdOf));
+      const { payload, etag } = await fetchSessionList(signature.current);
+      if (current !== generation.current) { return; }
+      if (Array.isArray(payload)) {
+        signature.current = etag || '';
+        setSessions((previous) => reuseUnchanged(previous, payload, taskIdOf));
         setLoaded(true);
       }
       setReachable(true);
     } catch (_) {
-      setReachable(false);
+      if (current === generation.current) { setReachable(false); }
     }
   }, []);
 

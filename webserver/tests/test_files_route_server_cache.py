@@ -18,6 +18,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+
+from kato_webserver.git_diff_utils import WorkspaceFileIndex
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -91,8 +93,7 @@ class _FilesRouteHarness(unittest.TestCase):
         self.files = ['README.md']
         self.builds = 0
         for target, kwargs in (
-            ('kato_webserver.app.tracked_file_tree', {'side_effect': self._tree}),
-            ('kato_webserver.app.conflicted_paths', {'return_value': []}),
+            ('kato_webserver.app.read_workspace_file_index', {'side_effect': self._tree}),
             ('kato_webserver.app._changed_files_for_repo', {'return_value': []}),
         ):
             patcher = patch(target, **kwargs)
@@ -101,7 +102,7 @@ class _FilesRouteHarness(unittest.TestCase):
 
     def _tree(self, cwd):  # noqa: ARG002
         self.builds += 1
-        return [{'name': name, 'kind': 'file'} for name in self.files]
+        return WorkspaceFileIndex([{'name': name, 'kind': 'file'} for name in self.files], [], [])
 
     def _app(self, *, cache_dir=None, agent_service=None):
         return create_app(

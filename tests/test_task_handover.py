@@ -39,7 +39,6 @@ from kato_core_lib.data_layers.service.task_handover import (
     LOCAL_TASK_REASON,
     NO_TRACKER_REASON,
     STEP_ASSIGN,
-    STEP_COMMENTS,
     STEP_NOTE,
     STEP_OPEN,
     STEP_STOP,
@@ -278,22 +277,21 @@ class HandOverTests(_Setup):
         self.assertIn(TaskTags.WAIT_EDITING, self.board.tags['UNA-1'])
         self.assertEqual(self.board.state['UNA-1'], OPEN)
         bodies = [comment.body for comment in self.board.comments['UNA-1']]
-        self.assertNotIn(STARTED, bodies)
-        self.assertNotIn(STOPPED, bodies)
+        self.assertIn(STARTED, bodies)
+        self.assertIn(STOPPED, bodies)
         self.assertIn('please look at the date picker too', bodies)  # a person's comment stays
         self.assertEqual(bodies[0], HANDED_OVER_COMMENT.format(name='Jane Doe', by="Shay's kato"))
         self.assertTrue(_gate_clear(self.board))
         self.assertEqual(self.stopper.stopped, ['UNA-1'])
         self.assertEqual(self.steps(result), {
             STEP_ASSIGN: (True, ''), STEP_TAG: (True, ''),
-            STEP_COMMENTS: (True, "deleted 2 of kato's comments"),
             STEP_NOTE: (True, ''), STEP_OPEN: (True, ''), STEP_STOP: (True, 'stopped'),
         })
 
     def test_open_is_the_last_ticket_write_so_their_kato_only_sees_it_finished(self) -> None:
         self.hand()
         writes = [call[0] for call in self.board.calls if call[0] in ('assign', 'tag', 'delete', 'comment', 'move')]
-        self.assertEqual(writes, ['assign', 'tag', 'delete', 'delete', 'comment', 'move'])
+        self.assertEqual(writes, ['assign', 'tag', 'comment', 'move'])
 
     def test_a_comment_worded_like_kato_but_written_by_a_person_is_kept_and_the_note_clears_it(self) -> None:
         self.board.say('UNA-1', STARTED, author='jane')  # shared wording, someone else's account
@@ -301,15 +299,14 @@ class HandOverTests(_Setup):
         self.assertIn(STARTED, [comment.body for comment in self.board.comments['UNA-1']])
         self.assertTrue(_gate_clear(self.board))  # the override note after it clears it
 
-    def test_one_deleted_comment_reads_singular(self) -> None:
-        self.board.comments['UNA-1'] = [c for c in self.board.comments['UNA-1'] if c.body != STOPPED]
-        self.assertEqual(self.steps(self.hand())[STEP_COMMENTS], (True, "deleted 1 of kato's comment"))
+    def test_override_clears_a_stop_comment_posted_by_the_outgoing_agent(self) -> None:
+        def stop(task_id):
+            self.board.say(task_id, STOPPED)
+            return self.stopper(task_id)
 
-    def test_nothing_of_kato_s_blocking_asks_the_tracker_nothing_more(self) -> None:
-        self.board.comments['UNA-1'] = []
-        result = self.hand()
-        self.assertEqual(self.steps(result)[STEP_COMMENTS], (True, "nothing of kato's blocked it"))
-        self.assertNotIn(('current_user',), self.board.calls)
+        result = self.handover.hand_over('UNA-1', 'jane', stop_agent=stop)
+        self.assertTrue(result['landed'])
+        self.assertTrue(_gate_clear(self.board))
 
     def test_a_refused_assignment_does_nothing_else(self) -> None:
         self.board.refuse['assign'] = 'Unknown user: jane'
@@ -337,23 +334,21 @@ class HandOverTests(_Setup):
         self.assertEqual(self.board.state['UNA-1'], PROGRESS)  # never released to their queue
         self.assertEqual(self.stopper.stopped, [])
 
-    def test_a_refused_delete_is_reported_and_the_note_still_clears_the_block(self) -> None:
+    def test_pickup_does_not_depend_on_comment_delete_permissions(self) -> None:
         self.board.refuse['delete'] = 'not allowed'
         result = self.hand()
-        ok, detail = self.steps(result)[STEP_COMMENTS]
-        self.assertFalse(ok)
-        self.assertIn("could not delete kato's comment c3: not allowed", detail)
-        self.assertEqual(result['status'], 'handed_over_with_problems')
-        self.assertTrue(result['landed'])  # the note clears the block: it is theirs
+        self.assertEqual(result['status'], 'handed_over')
+        self.assertTrue(result['landed'])
         self.assertEqual(self.board.state['UNA-1'], OPEN)
         self.assertTrue(_gate_clear(self.board))
 
-    def test_an_account_kato_cannot_name_deletes_nothing(self) -> None:
-        self.board.refuse['current_user'] = 'token revoked'
+    def test_a_refused_pickup_override_keeps_the_ticket_out_of_open(self) -> None:
+        self.board.refuse['comment'] = 'comment refused'
         result = self.hand()
-        self.assertEqual(self.steps(result)[STEP_COMMENTS],
-                         (False, "could not tell which comments are kato's own: token revoked"))
-        self.assertTrue(_gate_clear(self.board))
+        self.assertEqual(self.steps(result)[STEP_NOTE], (False, 'comment refused'))
+        self.assertFalse(result['landed'])
+        self.assertEqual(self.board.state['UNA-1'], PROGRESS)
+        self.assertEqual(self.stopper.stopped, ['UNA-1'])
 
     def test_a_refused_move_to_open_still_stops_the_agent(self) -> None:
         self.board.refuse['move'] = 'workflow forbids'
@@ -366,7 +361,9 @@ class HandOverTests(_Setup):
         self.stopper.fails = 'process would not die'
         result = self.hand()
         self.assertEqual(self.steps(result)[STEP_STOP], (False, 'process would not die'))
-        self.assertTrue(result['landed'])  # this kato's own Stop does not decide whose it is
+        self.assertFalse(result['landed'])
+        self.assertEqual(self.board.state['UNA-1'], PROGRESS)
+        self.assertNotIn(STEP_NOTE, self.steps(result))
 
     def test_refused_while_the_agent_is_working(self) -> None:
         self.chats._chats['UNA-1'] = _Chat(working=True)
@@ -407,9 +404,9 @@ class HandOverWithoutWaitingTests(_Setup):
         self.assertIn('kato:repo:api', self.board.tags['UNA-1'])  # nothing else is touched
         self.assertTrue(_gate_clear(self.board))
         self.assertEqual(list(self.steps(result)),
-                         [STEP_ASSIGN, STEP_UNTAG, STEP_COMMENTS, STEP_NOTE, STEP_OPEN, STEP_STOP])
+                         [STEP_ASSIGN, STEP_UNTAG, STEP_STOP, STEP_NOTE, STEP_OPEN])
         writes = [call[0] for call in self.board.calls if call[0] in ('assign', 'tag', 'untag', 'delete', 'comment', 'move')]
-        self.assertEqual(writes, ['assign', 'untag', 'delete', 'comment', 'move'])  # Open still last
+        self.assertEqual(writes, ['assign', 'untag', 'comment', 'move'])
 
     def test_a_ticket_handed_on_wearing_the_tag_has_it_taken_off(self) -> None:
         self.board.tags['UNA-1'].append(TaskTags.WAIT_EDITING)  # it came here that way

@@ -1,0 +1,2 @@
+import{W as e,a,b as s,c as o,d as c,m as n}from"./monaco-CCaKQwoG.js";import{l as p}from"../app-entry.js";self.MonacoEnvironment={getWorker(t,r){switch(r){case"json":return new c;case"css":case"scss":case"less":return new o;case"html":case"handlebars":case"razor":return new s;case"typescript":case"javascript":return new a;default:return new e}}};p.config({monaco:n});
+//# sourceMappingURL=monacoSetup-BcbTkNlh.js.map

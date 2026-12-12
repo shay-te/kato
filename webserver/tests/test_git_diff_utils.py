@@ -11,8 +11,10 @@ Companion file: ``test_git_diff_utils_conflicts.py`` covers
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -218,21 +220,37 @@ class DetectDefaultBranchTests(unittest.TestCase):
             self.assertEqual(git_diff_utils.detect_default_branch('/repo'), '')
 
 
-class TrackedFileTreeTests(unittest.TestCase):
+class WorkspaceFileIndexTests(unittest.TestCase):
     def test_empty_when_run_git_fails(self) -> None:
         with patch.object(git_diff_utils, 'run_git', return_value=None):
-            self.assertEqual(git_diff_utils.tracked_file_tree('/repo'), [])
+            self.assertEqual(git_diff_utils.read_workspace_file_index('/repo').tree, [])
 
     def test_builds_nested_tree_from_paths(self) -> None:
         with patch.object(
             git_diff_utils, 'run_git',
-            return_value='src/a.py\nsrc/b.py\nREADME.md\n',
-        ):
-            tree = git_diff_utils.tracked_file_tree('/repo')
-        # Tree should contain both top-level file (README.md) and a src/ folder.
-        names = [node['name'] for node in tree]
-        self.assertIn('README.md', names)
-        self.assertIn('src', names)
+            return_value='? fresh file\0M src/a.py\0M src/a.py\0H README.md\0',
+        ) as git:
+            index = git_diff_utils.read_workspace_file_index('/repo')
+        git.assert_called_once()
+        self.assertEqual([node['name'] for node in index.tree], ['src', 'README.md', 'fresh file'])
+        self.assertEqual(index.conflicts, ['src/a.py'])
+        self.assertEqual(index.untracked, ['fresh file'])
+
+    def test_only_the_file_index_reads_the_full_git_index(self) -> None:
+        root = Path(__file__).resolve().parents[1] / 'kato_webserver'
+        violations = []
+        for path in root.glob('*.py'):
+            tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+            for fn in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):
+                if path.name == 'git_diff_utils.py' and fn.name == 'read_workspace_file_index':
+                    continue
+                for node in ast.walk(fn):
+                    if not isinstance(node, ast.List):
+                        continue
+                    values = {item.value for item in node.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)}
+                    if {'ls-files', '--cached'} <= values:
+                        violations.append(f'{path.name}:{node.lineno}')
+        self.assertEqual(violations, [], 'Read the full Git index through read_workspace_file_index')
 
 
 class ListBranchCommitsTests(unittest.TestCase):

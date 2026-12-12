@@ -1190,7 +1190,7 @@ test('formatHandoverResult: problems are red and listed first', () => {
   const lines = toast.message.split('\n');
   assert.deepEqual(lines.slice(0, 4), [
     "⚠ Kato's old comments: not allowed. The hand-over note still clears them for every kato.",
-    '⚠ The hand-over note was not posted: refused',
+    '⚠ The hand-over note was not posted: refused. Retry handover to release the ticket to Jane Doe.',
     '⚠ Not moved to Open: workflow. Move it to Open so their kato picks it up.',
     '⚠ The agent here did not stop: stuck',
   ]);
@@ -1203,6 +1203,17 @@ test('formatHandoverResult: a failed tag says the ticket was left where it was',
     { step: 'tag', ok: false, detail: 'tag store down' },
   ]));
   assert.match(toast.message, /^⚠ Not tagged kato:wait-editing: tag store down\. The ticket was left where it was/);
+});
+
+test('formatHandoverResult: an unpublished pickup note leaves handover incomplete', () => {
+  const result = handover('handed_over_with_problems', [
+    { step: 'assign', ok: true, detail: '' },
+    { step: 'note', ok: false, detail: 'refused' },
+  ]);
+  result.body.landed = false;
+  const toast = formatHandoverResult(result);
+  assert.equal(toast.title, 'Handover incomplete');
+  assert.match(toast.message, /Retry handover/);
 });
 
 test('formatHandoverResult: left for their kato to start on by itself', () => {

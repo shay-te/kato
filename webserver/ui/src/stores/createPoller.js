@@ -12,12 +12,24 @@
 // (typically: start on the first subscriber, stop on the last).
 export function createPoller(tick, intervalMs) {
   let timer = null;
+  let inFlight = false;
+
+  function run() {
+    if (inFlight) { return; }
+    const result = tick();
+    if (typeof result?.then === 'function') {
+      inFlight = true;
+      const finish = () => { inFlight = false; };
+      result.then(finish, finish);
+    }
+  }
+
   function loop() {
     timer = setTimeout(() => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        tick();
-      }
       loop();
+      if (typeof document === 'undefined' || !document.hidden) {
+        run();
+      }
     }, intervalMs);
   }
 
@@ -29,7 +41,7 @@ export function createPoller(tick, intervalMs) {
   function onVisibilityChange() {
     if (timer === null) { return; }
     if (typeof document !== 'undefined' && document.hidden) { return; }
-    tick();
+    run();
   }
 
   // Resolved per call, never cached: tests swap ``document`` for a bare
@@ -44,6 +56,7 @@ export function createPoller(tick, intervalMs) {
   }
 
   return {
+    run,
     start() {
       if (timer !== null) { return; }
       loop();

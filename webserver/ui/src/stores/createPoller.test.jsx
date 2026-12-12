@@ -36,6 +36,22 @@ describe('createPoller', () => {
     poller.stop();
   });
 
+  test('skips overlapping ticks and resumes after a rejected request', async () => {
+    let reject;
+    const first = new Promise((resolve, fail) => { reject = fail; });
+    const tick = vi.fn().mockReturnValueOnce(first);
+    const poller = createPoller(tick, 1000);
+    poller.run();
+    poller.start();
+    vi.advanceTimersByTime(2000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(tick).toHaveBeenCalledTimes(1);
+    reject(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tick).toHaveBeenCalledTimes(2);
+    poller.stop();
+  });
+
   test('skips the tick while the document is hidden, resumes when visible', () => {
     const tick = vi.fn();
     const poller = createPoller(tick, 1000);

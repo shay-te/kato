@@ -30,7 +30,7 @@ from kato_webserver.app import (
     _repo_relative_path,
     _repository_cwd,
     _task_repository_ids,
-    _workspace_status,
+    _read_workspace_record,
     create_app,
 )
 
@@ -241,25 +241,25 @@ class ModuleLevelHelperTests(unittest.TestCase):
             outside.write_text('x', encoding='utf-8')
             self.assertIsNone(_repo_relative_path(str(outside), root))
 
-    def test_workspace_status_returns_empty_when_no_manager(self):
-        self.assertEqual(_workspace_status(None, 'T-1'), '')
+    def test_workspace_record_returns_none_when_no_manager(self):
+        self.assertIsNone(_read_workspace_record(None, 'T-1'))
 
-    def test_workspace_status_returns_empty_when_get_raises(self):
+    def test_workspace_record_returns_none_when_get_raises(self):
         workspace = _FakeWorkspaceManager()
         def boom(_):
             raise RuntimeError('lookup failed')
         workspace.get = boom
-        self.assertEqual(_workspace_status(workspace, 'T-1'), '')
+        self.assertIsNone(_read_workspace_record(workspace, 'T-1'))
 
-    def test_workspace_status_returns_empty_when_no_record(self):
+    def test_workspace_record_returns_none_when_no_record(self):
         workspace = _FakeWorkspaceManager()
-        self.assertEqual(_workspace_status(workspace, 'NO-SUCH'), '')
+        self.assertIsNone(_read_workspace_record(workspace, 'NO-SUCH'))
 
-    def test_workspace_status_returns_status_string(self):
+    def test_workspace_record_returns_existing_record(self):
         workspace = _FakeWorkspaceManager(records=[
             _FakeWorkspaceRecord(task_id='T-1', status='review'),
         ])
-        self.assertEqual(_workspace_status(workspace, 'T-1'), 'review')
+        self.assertEqual(_read_workspace_record(workspace, 'T-1').status, 'review')
 
     def test_no_base_error_message_uses_repo_id_when_provided(self):
         msg = _no_base_error_message('client')
@@ -276,7 +276,7 @@ class ModuleLevelHelperTests(unittest.TestCase):
         # ``_resolve_diff_base`` returns '' if detect_default_branch '' AND
         # no agent_service.publish.configured_destination_branch.
         with patch('kato_webserver.app.detect_default_branch', return_value=''):
-            self.assertEqual(_changed_files_for_repo('', '/tmp', None), [])
+            self.assertEqual(_changed_files_for_repo('', '/tmp', None, []), [])
 
 
 # ---------------------------------------------------------------------------
@@ -1405,131 +1405,22 @@ class PendingPermissionProbeTests(unittest.TestCase):
         self.assertEqual(_session_pending_permission_tool(session), '')
 
 
-# ---------------------------------------------------------------------------
-# _live_session_ids / _working_session_ids — error path
-# ---------------------------------------------------------------------------
-
-
-class SessionIdsHelperTests(unittest.TestCase):
-    def test_live_session_ids_returns_empty_for_none(self):
-        from kato_webserver.app import _live_session_ids
-        self.assertEqual(_live_session_ids(None), set())
-
-    def test_live_session_ids_handles_list_records_raising(self):
-        from kato_webserver.app import _live_session_ids
+class SessionSnapshotErrorsTests(unittest.TestCase):
+    def test_a_failed_record_read_is_logged(self):
+        from kato_webserver.app import _session_records
 
         manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('boom')
-        self.assertEqual(_live_session_ids(manager), set())
+        manager.list_records.side_effect = RuntimeError('unreadable')
+        with self.assertLogs('kato_webserver.app', level='ERROR'):
+            self.assertEqual(_session_records(manager), [])
 
-    def test_live_session_ids_handles_get_session_raising_per_record(self):
-        from kato_webserver.app import _live_session_ids
-
-        manager = MagicMock()
-        manager.list_records.return_value = [_FakeRecord(task_id='T-1')]
-        manager.get_session.side_effect = RuntimeError('fail')
-        self.assertEqual(_live_session_ids(manager), set())
-
-    def test_working_session_ids_returns_empty_for_none(self):
-        from kato_webserver.app import _working_session_ids
-        self.assertEqual(_working_session_ids(None), set())
-
-    def test_working_session_ids_handles_list_records_raising(self):
-        from kato_webserver.app import _working_session_ids
-
-        manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('boom')
-        self.assertEqual(_working_session_ids(manager), set())
-
-    def test_working_session_ids_handles_get_session_raising(self):
-        from kato_webserver.app import _working_session_ids
-
-        manager = MagicMock()
-        manager.list_records.return_value = [_FakeRecord(task_id='T-1')]
-        manager.get_session.side_effect = RuntimeError('boom')
-        self.assertEqual(_working_session_ids(manager), set())
-
-    def test_working_session_ids_marks_only_working(self):
-        from kato_webserver.app import _working_session_ids
-
-        working_session = SimpleNamespace(is_working=True)
-        idle_session = SimpleNamespace(is_working=False)
-        manager = MagicMock()
-        manager.list_records.return_value = [
-            _FakeRecord(task_id='T-1'),
-            _FakeRecord(task_id='T-2'),
-        ]
-        def get_session(task_id):
-            if task_id == 'T-1':
-                return working_session
-            return idle_session
-        manager.get_session.side_effect = get_session
-        self.assertEqual(_working_session_ids(manager), {'T-1'})
-
-    def test_pending_permission_tool_handles_raises(self):
-        from kato_webserver.app import _pending_permission_tool_by_task
-
-        manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('list failed')
-        self.assertEqual(_pending_permission_tool_by_task(manager), {})
-
-    def test_pending_permission_tool_skips_session_lookup_errors(self):
-        from kato_webserver.app import _pending_permission_tool_by_task
-
-        manager = MagicMock()
-        manager.list_records.return_value = [_FakeRecord(task_id='T-1')]
-        manager.get_session.side_effect = RuntimeError('boom')
-        self.assertEqual(_pending_permission_tool_by_task(manager), {})
-
-    def test_session_ids_by_task_returns_empty_for_none(self):
-        from kato_webserver.app import _session_ids_by_task
-        self.assertEqual(_session_ids_by_task(None), {})
-
-    def test_session_ids_by_task_handles_raises(self):
-        from kato_webserver.app import _session_ids_by_task
-
-        manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('boom')
-        self.assertEqual(_session_ids_by_task(manager), {})
-
-    def test_iter_live_sessions_logs_when_list_records_raises(self):
-        # Regression: this walk backs /api/permissions/pending — the
-        # operator's ONLY visibility into a pending tool-approval
-        # request for a backgrounded task. A silent failure here used
-        # to return an empty result indistinguishable from "nothing
-        # needs approval." Must now at least be logged.
+    def test_a_failed_session_lookup_is_logged_and_skipped(self):
         from kato_webserver.app import _iter_live_sessions
 
         manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('boom')
-        with patch('kato_webserver.app.logging.getLogger') as mock_get_logger:
-            mock_logger = MagicMock()
-            mock_get_logger.return_value = mock_logger
-            self.assertEqual(list(_iter_live_sessions(manager)), [])
-        mock_logger.exception.assert_called_once()
-
-    def test_iter_live_sessions_logs_when_get_session_raises_per_record(self):
-        from kato_webserver.app import _iter_live_sessions
-
-        manager = MagicMock()
-        manager.list_records.return_value = [_FakeRecord(task_id='T-1')]
-        manager.get_session.side_effect = RuntimeError('fail')
-        with patch('kato_webserver.app.logging.getLogger') as mock_get_logger:
-            mock_logger = MagicMock()
-            mock_get_logger.return_value = mock_logger
-            self.assertEqual(list(_iter_live_sessions(manager)), [])
-        mock_logger.exception.assert_called_once()
-
-    def test_session_ids_by_task_logs_when_list_records_raises(self):
-        from kato_webserver.app import _session_ids_by_task
-
-        manager = MagicMock()
-        manager.list_records.side_effect = RuntimeError('boom')
-        with patch('kato_webserver.app.logging.getLogger') as mock_get_logger:
-            mock_logger = MagicMock()
-            mock_get_logger.return_value = mock_logger
-            self.assertEqual(_session_ids_by_task(manager), {})
-        mock_logger.exception.assert_called_once()
+        manager.get_session.side_effect = RuntimeError('unreadable')
+        with self.assertLogs('kato_webserver.app', level='ERROR'):
+            self.assertEqual(list(_iter_live_sessions(manager, [_FakeRecord(task_id='T-1')])), [])
 
 
 # ---------------------------------------------------------------------------

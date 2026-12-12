@@ -1094,18 +1094,38 @@ class JiraClientIssueCommentParsing(unittest.TestCase):
         fields = {
             JiraIssueFields.COMMENT: {'comments': [_comment_payload('Hello')]}
         }
-        result = client._issue_comments(fields)
+        result = client._issue_comments('PROJ-1', fields)
         self.assertEqual(len(result), 1)
 
     def test_returns_empty_for_missing_comment_key(self) -> None:
         client = _make_client()
-        result = client._issue_comments({})
+        result = client._issue_comments('PROJ-1', {})
         self.assertEqual(result, [])
 
     def test_returns_empty_for_non_dict_comment_value(self) -> None:
         client = _make_client()
-        result = client._issue_comments({JiraIssueFields.COMMENT: 'bad'})
+        result = client._issue_comments('PROJ-1', {JiraIssueFields.COMMENT: 'bad'})
         self.assertEqual(result, [])
+
+    def test_reads_past_truncated_embedded_comments_in_chronological_order(self) -> None:
+        client = _make_client()
+        old = {**_comment_payload('older'), 'created': '2026-12-10T12:00:00.000+0000'}
+        new = {**_comment_payload('newer'), 'created': '2026-12-10T12:01:00.000+0000'}
+        fields = {JiraIssueFields.COMMENT: {'comments': [old], 'total': 2}}
+        first = mock_response(json_data={'comments': [new], 'total': 2})
+        second = mock_response(json_data={'comments': [old], 'total': 2})
+        with patch.object(client, '_get', side_effect=[first, second]) as get:
+            result = client._issue_comments('PROJ-1', fields)
+        self.assertEqual(result, [old, new])
+        self.assertEqual(get.call_args_list[1].kwargs['params']['startAt'], 1)
+
+    def test_keeps_embedded_comments_if_the_complete_thread_is_forbidden(self) -> None:
+        client = _make_client()
+        old = _comment_payload('older')
+        fields = {JiraIssueFields.COMMENT: {'comments': [old], 'total': 2}}
+        with patch.object(client, '_get', return_value=_http_error_response(403)):
+            with self.assertLogs(client.logger, level='ERROR'):
+                self.assertEqual(client._issue_comments('PROJ-1', fields), [old])
 
     def test_extracts_attachments_from_fields(self) -> None:
         client = _make_client()

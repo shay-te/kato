@@ -129,19 +129,11 @@ class WorkspaceDataAccess(DataAccess):
             status=WORKSPACE_STATUS_ERRORED,
         )
 
-    def _iter_workspace_dirs(self, root: Path):
-        """Yield ``(dir, has_metadata)`` for every immediate
-        subdirectory of ``root``, sorted by name.
-
-        Non-directories are skipped. ``has_metadata`` is ``True`` when
-        the workspace's metadata file is present in the folder. The
-        generator does NOT filter on the flag — callers want opposite
-        subsets (``list_all`` takes all, the orphan scanner takes only
-        those without metadata), so the predicate stays on the caller.
-        """
-        if not root.exists():
+    def _iter_workspace_dirs(self):
+        """Yield the immediate workspace directories in name order."""
+        if not self._root.exists():
             return
-        for entry in sorted(root.iterdir()):
+        for entry in sorted(self._root.iterdir()):
             # A dot-prefixed folder belongs to the host, never a task. The trash
             # area (``.trash``) lives INSIDE the root on purpose — it has to
             # be on the same filesystem for the rename in ``delete`` to be
@@ -158,19 +150,22 @@ class WorkspaceDataAccess(DataAccess):
                 # Can't even stat the entry (permission denied) — skip it
                 # rather than crash the whole listing.
                 continue
+            yield entry
+
+    def iter_orphan_dirs(self):
+        """Yield workspaces whose metadata file is missing or inaccessible."""
+        for entry in self._iter_workspace_dirs():
             try:
-                has_metadata = (entry / self._metadata_filename).is_file()
+                if (entry / self._metadata_filename).is_file():
+                    continue
             except OSError:
-                # The dir is there but its metadata can't be stat'd (broken /
-                # permission-denied clone). Surface it as metadata-less so
-                # list_all builds an ERRORED record the operator can discard.
-                has_metadata = False
-            yield entry, has_metadata
+                pass
+            yield entry
 
     def list_all(self) -> list[WorkspaceRecord]:
         """Snapshot of every workspace folder under the root."""
         results: list[WorkspaceRecord] = []
-        for entry, _has_metadata in self._iter_workspace_dirs(self._root):
+        for entry in self._iter_workspace_dirs():
             record = self._read_metadata_at(entry)
             if record is None:
                 from workspace_core_lib.workspace_core_lib.data_layers.data.workspace_record import (

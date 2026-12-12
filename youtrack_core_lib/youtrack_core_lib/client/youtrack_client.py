@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from functools import lru_cache
+from time import monotonic
 from typing import Any
 
 from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
@@ -45,20 +47,10 @@ class YouTrackClient(YouTrackClientBase):
         f'{YouTrackCommentFields.ID},{YouTrackCommentFields.TEXT},'
         f'{YouTrackCommentFields.CREATED},'
         f'{YouTrackCommentFields.AUTHOR}'
-        f'({YouTrackCommentFields.LOGIN},{YouTrackCommentFields.FULL_NAME})'
+        f'({YouTrackCommentFields.LOGIN},{YouTrackCommentFields.NAME},{YouTrackCommentFields.FULL_NAME})'
     )
     EVENT_FIELDS = 'id,presentation,$type'
     FIELD_VALUE_FIELDS = 'id,name,$type'
-    COMMENT_FIELDS = ','.join(
-        [
-            YouTrackCommentFields.ID,
-            YouTrackCommentFields.TEXT,
-            (
-                f'{YouTrackCommentFields.AUTHOR}'
-                f'({YouTrackCommentFields.LOGIN},{YouTrackCommentFields.NAME})'
-            ),
-        ]
-    )
     ATTACHMENT_FIELDS = ','.join(
         [
             YouTrackAttachmentFields.ID,
@@ -110,6 +102,9 @@ class YouTrackClient(YouTrackClientBase):
             include_comments=include_comments,
             require_bot_mention=require_bot_mention,
         )
+        self._cached_assignable_users = lru_cache(maxsize=256)(self._assignable_users)
+        self._cached_project_assignees = lru_cache(maxsize=64)(self._project_assignees)
+        self._cached_visible_users = lru_cache(maxsize=2)(self._visible_users)
 
     def validate_connection(self, project: str, assignee: str, states: list[str]) -> None:
         response = self._get_with_retry(
@@ -456,14 +451,7 @@ class YouTrackClient(YouTrackClientBase):
         The text is kept exactly as stored, so a code block's lines read back
         unchanged.
         """
-        comments = [
-            comment
-            for comment in self._paged_items(
-                f'/api/issues/{issue_id}/comments',
-                {'fields': self.LISTED_COMMENT_FIELDS},
-            )
-            if isinstance(comment, dict)
-        ]
+        comments = self._paged_issue_comments(issue_id)
         comments.sort(key=self._created_ms, reverse=True)
         return [self._issue_comment(comment) for comment in comments]
 
@@ -517,6 +505,7 @@ class YouTrackClient(YouTrackClientBase):
     #: The people a project's Assignee field offers, from its user bundle.
     PROJECT_ASSIGNEE_FIELDS = 'field(name),bundle(aggregatedUsers(login,fullName,banned))'
     USER_FIELDS = 'login,fullName,banned'
+    ASSIGNEE_CACHE_SECONDS = 60
 
     def list_assignable_users(self, issue_id: str) -> list[TrackerUser]:
         """Who ``issue_id`` can be assigned to: the people its project's
@@ -525,23 +514,32 @@ class YouTrackClient(YouTrackClientBase):
         offered instead — YouTrack still refuses an assignee the project does
         not allow, and that refusal is what the operator then sees. Banned
         accounts are left out."""
+        # Bound reuse to a short window on this authenticated client.
+        window = int(monotonic() // self.ASSIGNEE_CACHE_SECONDS)
+        return list(self._cached_assignable_users(issue_id, window))
+
+    def _assignable_users(self, issue_id: str, window: int) -> tuple[TrackerUser, ...]:
         try:
-            users = self._project_assignees(issue_id)
+            project_id = self._issue_project_id(issue_id)
+            users = self._cached_project_assignees(project_id, window)
         except Exception:
             self.logger.warning(
                 'could not read the assignees of %s\'s project; listing every user instead', issue_id,
             )
             users = []
         if not users:
-            users = list(self._paged_items('/api/users', {'fields': self.USER_FIELDS}))
-        return self._tracker_users(users)
+            return self._cached_visible_users(window)
+        return tuple(self._tracker_users(users))
+
+    def _visible_users(self, _window: int) -> tuple[TrackerUser, ...]:
+        users = list(self._paged_items('/api/users', {'fields': self.USER_FIELDS}))
+        return tuple(self._tracker_users(users))
 
     def delete_comment(self, issue_id: str, comment_id: str) -> None:
         response = self._delete_with_retry(f'/api/issues/{issue_id}/comments/{comment_id}')
         self.raise_for_status_with_detail(response)
 
-    def _project_assignees(self, issue_id: str) -> list[dict[str, Any]]:
-        project_id = self._issue_project_id(issue_id)
+    def _project_assignees(self, project_id: str, _window: int) -> list[dict[str, Any]]:
         for field in self._paged_items(
             f'/api/admin/projects/{project_id}/customFields',
             {'fields': self.PROJECT_ASSIGNEE_FIELDS},
@@ -841,12 +839,15 @@ class YouTrackClient(YouTrackClientBase):
         return alphanumeric_lower_text(value)
 
     def _get_issue_comments(self, issue_id: str) -> list[dict[str, Any]]:
-        return self._get_issue_items(
-            issue_id,
-            suffix='comments',
-            fields=self.COMMENT_FIELDS,
-            item_label='comments',
+        comments = self._best_effort_issue_items(
+            issue_id, 'comments', lambda: self._paged_issue_comments(issue_id),
         )
+        return sorted(comments, key=self._created_ms)
+
+    def _paged_issue_comments(self, issue_id: str) -> list[dict[str, Any]]:
+        return [comment for comment in self._paged_items(
+            f'/api/issues/{issue_id}/comments', {'fields': self.LISTED_COMMENT_FIELDS},
+        ) if isinstance(comment, dict)]
 
     def _get_issue_attachments(self, issue_id: str) -> list[dict[str, Any]]:
         return self._get_issue_items(
@@ -965,6 +966,7 @@ class YouTrackClient(YouTrackClientBase):
             author = {}
         return str(
             author.get(YouTrackCommentFields.NAME)
+            or author.get(YouTrackCommentFields.FULL_NAME)
             or author.get(YouTrackCommentFields.LOGIN)
             or 'unknown'
         )

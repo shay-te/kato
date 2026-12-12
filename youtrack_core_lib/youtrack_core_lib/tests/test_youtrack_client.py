@@ -187,7 +187,7 @@ class YouTrackGetAssignedTasksTests(unittest.TestCase):
                 ),
                 unittest.mock.call(
                     '/api/issues/PROJ-1/comments',
-                    params={'fields': YouTrackClient.COMMENT_FIELDS, '$top': 100},
+                    params={'fields': YouTrackClient.LISTED_COMMENT_FIELDS, '$top': 100, '$skip': 0},
                 ),
                 unittest.mock.call(
                     '/api/issues/PROJ-1/attachments',
@@ -196,6 +196,17 @@ class YouTrackGetAssignedTasksTests(unittest.TestCase):
                 unittest.mock.call('/api/files/notes.txt'),
             ],
         )
+
+    def test_task_keeps_comments_after_first_page_in_oldest_first_order(self) -> None:
+        client = self._make_client()
+        first_page = [{'text': f'comment {i}', 'created': i} for i in range(client._PAGE_SIZE)]
+        last_page = [{'text': 'newest', 'created': client._PAGE_SIZE}]
+        responses = [mock_response(json_data=page) for page in ([], first_page, last_page, [])]
+        with patch.object(client, '_get', side_effect=responses) as get:
+            task = client._to_task({'idReadable': 'PROJ-1', 'summary': 'test'})
+        self.assertEqual(task.all_comments[0]['body'], 'comment 0')
+        self.assertEqual(task.all_comments[-1]['body'], 'newest')
+        self.assertEqual(get.call_args_list[2].kwargs['params']['$skip'], client._PAGE_SIZE)
 
     def test_reads_absolute_text_attachment_urls_directly(self) -> None:
         client = self._make_client()
@@ -1899,10 +1910,10 @@ class YouTrackListCommentsTests(unittest.TestCase):
 
         self.assertEqual(get.call_args_list, [
             call('/api/issues/PROJ-1/comments', params={
-                'fields': 'id,text,created,author(login,fullName)', '$top': 2, '$skip': 0,
+                'fields': 'id,text,created,author(login,name,fullName)', '$top': 2, '$skip': 0,
             }),
             call('/api/issues/PROJ-1/comments', params={
-                'fields': 'id,text,created,author(login,fullName)', '$top': 2, '$skip': 2,
+                'fields': 'id,text,created,author(login,name,fullName)', '$top': 2, '$skip': 2,
             }),
         ])
         self.assertEqual(comments, [
@@ -2091,12 +2102,40 @@ class YouTrackHandoverTests(unittest.TestCase):
     def test_a_bundle_without_users_falls_back_to_every_user(self) -> None:
         for bundle in ({}, {'aggregatedUsers': 'junk'}):
             with self.subTest(bundle=bundle):
+                client = _subtask_client()
                 fields = mock_response(json_data=[{'field': {'name': 'Assignee'}, 'bundle': bundle}])
                 everyone = mock_response(json_data=[{'login': 'bob', 'fullName': 'Bob B'}])
-                with patch.object(self.client, '_get', side_effect=[self._project(), fields, everyone]) as get:
-                    users = self.client.list_assignable_users('PROJ-1')
+                with patch.object(client, '_get', side_effect=[self._project(), fields, everyone]) as get:
+                    users = client.list_assignable_users('PROJ-1')
                 self.assertEqual(users[0].handle, 'bob')
                 self.assertEqual(get.call_args_list[2].args[0], '/api/users')
+
+    def test_reuses_ticket_and_project_lookups_until_the_cache_window_changes(self) -> None:
+        fields = [{'field': {'name': 'Assignee'}, 'bundle': {'aggregatedUsers': [{'login': 'bob'}]}}]
+        refreshed = [{'field': {'name': 'Assignee'}, 'bundle': {'aggregatedUsers': [{'login': 'amy'}]}}]
+        client_module = 'youtrack_core_lib.youtrack_core_lib.client.youtrack_client'
+        with patch(f'{client_module}.monotonic', side_effect=[1, 2, 3, self.client.ASSIGNEE_CACHE_SECONDS]), \
+                patch.object(self.client, '_get', side_effect=[
+                    self._project(), mock_response(json_data=fields), self._project(),
+                    self._project(), mock_response(json_data=refreshed),
+                ]) as get:
+            original = self.client.list_assignable_users('PROJ-1')
+            original.clear()
+            self.assertEqual(self.client.list_assignable_users('PROJ-1')[0].handle, 'bob')
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(self.client.list_assignable_users('PROJ-2')[0].handle, 'bob')
+            self.assertEqual(get.call_count, 3)
+            self.assertEqual(self.client.list_assignable_users('PROJ-1')[0].handle, 'amy')
+        self.assertEqual(get.call_count, 5)
+
+    def test_fallback_directory_is_reused_for_other_tickets(self) -> None:
+        forbidden = _refused('Forbidden', 403)
+        everyone = mock_response(json_data=[{'login': 'bob'}])
+        with patch('youtrack_core_lib.youtrack_core_lib.client.youtrack_client.monotonic', return_value=1), \
+                patch.object(self.client, '_get', side_effect=[forbidden, everyone, forbidden]) as get:
+            self.assertEqual(self.client.list_assignable_users('PROJ-1')[0].handle, 'bob')
+            self.assertEqual(self.client.list_assignable_users('PROJ-2')[0].handle, 'bob')
+        self.assertEqual(get.call_count, 3)
 
     def test_no_assignee_field_falls_back_to_every_user(self) -> None:
         fields = mock_response(json_data=[{'field': {'name': 'Priority'}}])

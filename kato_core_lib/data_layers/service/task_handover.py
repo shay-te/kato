@@ -14,17 +14,9 @@ over"). Kato then, in this order:
    taken off instead — a ticket handed on usually came here wearing it. A
    failure there is reported and does not stop the hand-over: their kato then
    waits for them, the safe side;
-3. clears what would stop their kato from picking it up: deletes the blocking
-   comments this kato's account wrote (``pickup_block.clear_pickup_block``) —
-   never a person's;
-4. posts one comment saying who has it now, signed with this kato's name. It is
-   also an operator override (``kato: retry approved …``): should a delete in 3
-   have failed, or a tracker refused it, every kato version still reads the
-   earlier blocks as cleared;
-5. moves the ticket to Open (``TaskMoves``) — the queue their kato reads, LAST,
-   so their kato sees the ticket only once all of the above is on it;
-6. stops this task's agent here (the header's Stop). The workspace is left as
-   it is: kato never deletes on its own.
+3. stops this task's agent here;
+4. posts a retry override saying who has the ticket, after the old run has stopped;
+5. moves the ticket to Open (``TaskMoves``) after the override was posted.
 
 The result's ``landed`` says the ticket is theirs AND in their kato's queue
 (assigned, tagged — when the operator asked for the tag — moved to Open). Only then may the operator's "also delete it
@@ -42,7 +34,6 @@ from collections.abc import Callable
 
 from kato_core_lib.data_layers.data.fields import TaskTags
 from kato_core_lib.data_layers.service.connection_health import provider_label
-from kato_core_lib.data_layers.service.pickup_block import clear_pickup_block
 from kato_core_lib.data_layers.service.restart_resume.running_agents import is_mid_turn
 from kato_core_lib.data_layers.service.task_moves import HANDED_OVER, OPEN, TaskMoves
 from kato_core_lib.data_layers.service.tracker_assignment import assign_verified
@@ -56,7 +47,6 @@ HANDED_OVER_COMMENT = (
 STEP_ASSIGN = 'assign'
 STEP_TAG = 'tag'
 STEP_UNTAG = 'untag'
-STEP_COMMENTS = 'comments'
 STEP_NOTE = 'note'
 STEP_OPEN = 'open'
 STEP_STOP = 'stop'
@@ -92,6 +82,8 @@ class TaskBusyError(RuntimeError):
 
 
 class TaskHandover(object):
+    """Release an assigned ticket to another operator's queue."""
+
     def __init__(
         self,
         *,
@@ -149,24 +141,16 @@ class TaskHandover(object):
             self._run(steps, STEP_UNTAG, lambda: self._task_service.remove_tag(task, TaskTags.WAIT_EDITING))
         elif not self._run(steps, STEP_TAG, lambda: self._task_service.add_tag(task, TaskTags.WAIT_EDITING)):
             return _result(task, handle, person, steps, landing)
-        self._run(steps, STEP_COMMENTS, lambda: self._clear_comments(tracker, task))
-        self._run(steps, STEP_NOTE, lambda: self._task_service.add_comment(
+        if not self._run(steps, STEP_STOP, lambda: stop_agent(task)):
+            return _result(task, handle, person, steps, landing)
+        if not self._run(steps, STEP_NOTE, lambda: self._task_service.add_comment(
             task, HANDED_OVER_COMMENT.format(name=person, by=self._signed_by() or 'kato'),
-        ))
+        )):
+            return _result(task, handle, person, steps, landing)
         self._run(steps, STEP_OPEN, lambda: TaskMoves(self._task_state_service, logger=self.logger).move(
             task, OPEN, HANDED_OVER,
         ))
-        self._run(steps, STEP_STOP, lambda: stop_agent(task))
         return _result(task, handle, person, steps, landing)
-
-    def _clear_comments(self, tracker, task: str) -> str:
-        cleared = clear_pickup_block(tracker, self._task_service, task, delete_own=True)
-        if cleared.problems:
-            raise RuntimeError('; '.join(cleared.problems))
-        count = len(cleared.deleted)
-        if not count:
-            return 'nothing of kato\'s blocked it'
-        return f'deleted {count} of kato\'s comment{"s" if count != 1 else ""}'
 
     def _run(self, steps: list[dict], step: str, work: Callable[[], object]) -> bool:
         try:
@@ -192,8 +176,8 @@ class TaskHandover(object):
 # note and this kato's own Stop are reported, but none of them decides it.
 # Untagged on purpose, taking an old tag off is not part of it either: a tag
 # left on only makes their kato wait for them.
-LANDING_STEPS = (STEP_ASSIGN, STEP_TAG, STEP_OPEN)
-LANDING_STEPS_UNTAGGED = (STEP_ASSIGN, STEP_OPEN)
+LANDING_STEPS_UNTAGGED = (STEP_ASSIGN, STEP_STOP, STEP_NOTE, STEP_OPEN)
+LANDING_STEPS = (*LANDING_STEPS_UNTAGGED, STEP_TAG)
 
 
 def _result(task: str, handle: str, name: str, steps: list[dict], landing: tuple[str, ...]) -> dict:

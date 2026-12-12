@@ -31,6 +31,7 @@ import json
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from functools import cached_property
 
 from flask import request as flask_request
 
@@ -40,7 +41,7 @@ from flask import request as flask_request
 _GZIP_LEVEL = 4
 
 
-def serialize_payload(payload: dict) -> bytes:
+def serialize_payload(payload: dict | list) -> bytes:
     """Compact JSON with sorted keys.
 
     Sorted so the same content always serializes to the same bytes, whatever
@@ -49,7 +50,7 @@ def serialize_payload(payload: dict) -> bytes:
     """
     return json.dumps(
         payload, separators=(',', ':'), sort_keys=True, ensure_ascii=False,
-    ).encode('utf-8')
+    ).encode('utf-8', errors='backslashreplace')
 
 
 @dataclass(frozen=True)
@@ -59,18 +60,20 @@ class TaggedPayload:
     body: bytes
     #: Unquoted, as werkzeug's ``If-None-Match`` parsing hands it back.
     etag: str
-    gzipped: bytes
+
+    @cached_property
+    def gzipped(self) -> bytes:
+        return gzip.compress(self.body, compresslevel=_GZIP_LEVEL)
 
     @classmethod
     def from_body(cls, body: bytes) -> TaggedPayload:
         return cls(
             body=body,
             etag=hashlib.sha1(body).hexdigest(),
-            gzipped=gzip.compress(body, compresslevel=_GZIP_LEVEL),
         )
 
     @classmethod
-    def from_payload(cls, payload: dict) -> TaggedPayload:
+    def from_payload(cls, payload: dict | list) -> TaggedPayload:
         return cls.from_body(serialize_payload(payload))
 
 
@@ -112,18 +115,25 @@ def register_response_compression(app) -> None:
       and says ``no-transform`` for exactly that reason;
     * non-200s, so a 304's emptiness is never "compressed".
     """
-    cache: OrderedDict[str, bytes] = OrderedDict()
+    cache: OrderedDict[tuple[str, str], bytes | None] = OrderedDict()
     lock = threading.Lock()
 
-    def _cached_gzip(key: str, data: bytes) -> bytes:
-        if key:
+    def _cached_gzip(response) -> bytes | None:
+        etag = response.headers.get('ETag')
+        key = (flask_request.path, etag)
+        if etag:
             with lock:
-                hit = cache.get(key)
-                if hit is not None:
+                if key in cache:
                     cache.move_to_end(key)
-                    return hit
-        compressed = gzip.compress(data, compresslevel=_GZIP_LEVEL)
-        if key:
+                    return cache[key]
+        response.direct_passthrough = False
+        data = response.get_data()
+        compressed = None
+        if len(data) >= _COMPRESS_MIN_BYTES:
+            candidate = gzip.compress(data, compresslevel=_GZIP_LEVEL)
+            if len(candidate) < len(data):
+                compressed = candidate
+        if etag:
             with lock:
                 cache[key] = compressed
                 while len(cache) > _COMPRESSED_CACHE_LIMIT:
@@ -135,6 +145,7 @@ def register_response_compression(app) -> None:
         if (
             response.status_code != 200
             or response.headers.get('Content-Encoding')
+            or response.cache_control.no_transform
             or response.mimetype not in _COMPRESSIBLE_MIMETYPES
             # Unbounded streams only. A STATIC FILE also reports as "streamed"
             # — its body is a file wrapper, which has no length — so testing
@@ -142,26 +153,22 @@ def register_response_compression(app) -> None:
             # exists for. A real stream has no Content-Length either; the
             # event stream is additionally excluded by the mimetypes above.
             or (response.is_streamed and not response.content_length)
-            or 'gzip' not in flask_request.accept_encodings
         ):
             return response
-        # A static file is handed back as a file wrapper; reading it is what
-        # materialises those bytes so they can be compressed and cached.
+        response.vary.add('Accept-Encoding')
+        if flask_request.accept_encodings.quality('gzip') <= 0:
+            return response
+        compressed = _cached_gzip(response)
+        if compressed is None:
+            return response
+        # A cache hit replaces an unopened response body, so close its file wrapper.
+        close_body = getattr(response.response, 'close', None)
+        if close_body is not None:
+            response.call_on_close(close_body)
         response.direct_passthrough = False
-        data = response.get_data()
-        if len(data) < _COMPRESS_MIN_BYTES:
-            return response
-        compressed = _cached_gzip(response.headers.get('ETag') or '', data)
-        # Already-compressed content can come back BIGGER; sending it would
-        # cost the browser a decode for nothing.
-        if len(compressed) >= len(data):
-            return response
         response.set_data(compressed)
         response.headers['Content-Encoding'] = 'gzip'
-        response.headers['Content-Length'] = str(len(compressed))
-        # The body now depends on the request's Accept-Encoding, so any cache
-        # between here and the browser has to key on it.
-        response.headers['Vary'] = 'Accept-Encoding'
+        response.content_length = len(compressed)
         return response
 
 
@@ -179,7 +186,7 @@ def conditional_json_response(app, request, tagged: TaggedPayload, *, headers=No
         response.set_etag(tagged.etag)
         return response
     body = tagged.body
-    if 'gzip' in request.accept_encodings:
+    if request.accept_encodings.quality('gzip') > 0:
         body = tagged.gzipped
         response_headers['Content-Encoding'] = 'gzip'
         # The body varies with the request's Accept-Encoding, so any cache

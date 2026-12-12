@@ -18,7 +18,7 @@ import PlanBoard from './PlanBoard.jsx';
 import PlanProposal from './PlanProposal.jsx';
 import { PLAN_STATUS_TEXT, isBoardStatus } from './planQueueHelpers.js';
 import { planAction } from './planQueueActions.js';
-import { planQueueChanges } from './planQueueViewStore.js';
+import { invalidatePlanSummary } from './planQueueViewStore.js';
 import {
   MAX_SPLIT_INSTRUCTIONS_CHARS,
   readSplitInstructions,
@@ -40,7 +40,7 @@ const IN_CHAT_NOTE = 'Watch it in the chat, and tell the agent there what to cha
 // and a fresh split of plan.md; while an agent proposes it says so; a proposal
 // is reviewed in PlanProposal; after approval it is the read-only PlanBoard.
 export default function PlanQueueView({ taskId, onOpenTask = null }) {
-  const { summary, refresh: refreshSummary } = usePlanQueueSummary(taskId);
+  const summary = usePlanQueueSummary(taskId);
   const [startedId, setStartedId] = useState('');
   const [discarded, setDiscarded] = useState('');
   const fromSummary = summary && summary.plan_id !== discarded ? summary.plan_id : '';
@@ -58,16 +58,14 @@ export default function PlanQueueView({ taskId, onOpenTask = null }) {
 
   const onPlan = useCallback((next) => {
     setPlan(next);
-    refreshSummary();
-    planQueueChanges.notify(taskId);
-  }, [setPlan, refreshSummary, taskId]);
+    invalidatePlanSummary(taskId);
+  }, [setPlan, taskId]);
 
   const onDiscarded = useCallback(() => {
     setDiscarded(planId);
     setStartedId('');
-    refreshSummary();
-    planQueueChanges.notify(taskId);
-  }, [planId, refreshSummary, taskId]);
+    invalidatePlanSummary(taskId);
+  }, [planId, taskId]);
 
   const [busy, run] = useBusyAction(async (makeCall, failureTitle, then) => {
     const body = await planAction(makeCall, failureTitle);

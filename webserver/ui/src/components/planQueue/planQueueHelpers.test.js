@@ -36,7 +36,7 @@ import {
   unknownStateOf,
   withRepoEverywhere,
 } from './planQueueHelpers.js';
-import { planQueueChanges, planQueueView } from './planQueueViewStore.js';
+import { planQueueView } from './planQueueViewStore.js';
 
 const step = (status, extra = {}) => ({ id: 's', status, reason: '', reason_code: '', released_at: 0, ...extra });
 
@@ -211,16 +211,6 @@ test('the view store tells its subscriber which task to open, and the tab\'s nam
   planQueueView.open();
   unsubscribe();
   assert.deepEqual(seen.slice(-2), [['UNA-7', 'Plan board'], ['', '']]);
-});
-
-test('a plan change is announced with its task', function () {
-  const seen = [];
-  const unsubscribe = planQueueChanges.subscribe((change) => seen.push(change));
-  planQueueChanges.notify('UNA-7');
-  planQueueChanges.notify();
-  unsubscribe();
-  assert.deepEqual(seen.slice(-2).map((change) => change.taskId), ['UNA-7', '']);
-  assert.ok(seen.at(-1).seq > seen.at(-2).seq);
 });
 
 // The single-agent-status rule (CLAUDE.md): the plan queue renders its OWN

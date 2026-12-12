@@ -5,10 +5,11 @@
 // are stubbed.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../api.js', () => ({
   fetchDiff: vi.fn(),
+  fetchFileTree: vi.fn().mockResolvedValue({ payload: { trees: [] } }),
   fetchTaskComments: vi.fn().mockResolvedValue({ ok: true, body: { comments: [] } }),
 }));
 vi.mock('../diffModel.js', () => ({
@@ -59,6 +60,7 @@ vi.mock('../contexts/ChatComposerContext.jsx', () => ({
 
 import DiffPane, { diffAnchorKey } from './DiffPane.jsx';
 import { fetchDiff, fetchTaskComments } from '../api.js';
+import { refreshWorkspace } from '../stores/taskCache/index.js';
 
 // ``fetchDiff`` answers with the changeset plus the ETag the server tagged it
 // with (see api.js), so the store can ask "still this one?" on the next poll
@@ -163,16 +165,16 @@ describe('DiffPane — renders ONLY the selected file', () => {
     expect(file.getAttribute('data-repo')).toBe('backend');
   });
 
-  test('refetches the diff when the workspace version changes', async () => {
+  test('refreshes the shared diff and comments once per workspace change', async () => {
     mockDiff({ diffs: [] });
     parseRepoDiffs.mockReturnValue(_repoDiffs());
-    const { rerender } = render(
-      <DiffPane openFile={_open()} workspaceVersion={1} />,
-    );
+    render(<DiffPane openFile={_open()} />);
     await screen.findByTestId('diff-file');
     expect(fetchDiff).toHaveBeenCalledTimes(1);
+    expect(fetchTaskComments).toHaveBeenCalledTimes(1);
 
-    rerender(<DiffPane openFile={_open()} workspaceVersion={2} />);
+    await act(() => refreshWorkspace('T1'));
+    expect(fetchTaskComments).toHaveBeenCalledTimes(2);
     await waitFor(() => {
       expect(fetchDiff).toHaveBeenCalledTimes(2);
     });
@@ -182,13 +184,11 @@ describe('DiffPane — renders ONLY the selected file', () => {
     const payload = { diffs: [] };
     mockDiff(payload);
     parseRepoDiffs.mockReturnValue(_repoDiffs());
-    const { rerender } = render(
-      <DiffPane openFile={_open()} workspaceVersion={1} />,
-    );
+    render(<DiffPane openFile={_open()} />);
     await screen.findByTestId('diff-file');
     expect(parseRepoDiffs).toHaveBeenCalledTimes(1);
 
-    rerender(<DiffPane openFile={_open()} workspaceVersion={2} />);
+    await act(() => refreshWorkspace('T1'));
     await waitFor(() => {
       expect(fetchDiff).toHaveBeenCalledTimes(2);
     });
@@ -428,7 +428,7 @@ describe('DiffPane — renders ONLY the selected file', () => {
       { id: 'c1', file_path: 'api/auth.py', repo_id: 'backend' },
     ] } });
     const open = _open({ relativePath: 'api/auth.py', repoId: 'backend', focusComment: true });
-    const { container, rerender } = render(<DiffPane openFile={open} workspaceVersion={1} />);
+    const { container } = render(<DiffPane openFile={open} />);
     const fileNode = () => container.querySelector('[data-diff-key="backend::api/auth.py"]');
     // data-comments lives on the inner (mocked) diff-file element.
     const commentCount = () => fileNode()
@@ -449,7 +449,7 @@ describe('DiffPane — renders ONLY the selected file', () => {
       { id: 'c1', file_path: 'api/auth.py', repo_id: 'backend' },
       { id: 'c2', file_path: 'api/auth.py', repo_id: 'backend' },
     ] } });
-    rerender(<DiffPane openFile={open} workspaceVersion={2} />);
+    await act(() => refreshWorkspace('T1'));
     await waitFor(() => expect(commentCount()).toBe('2'));
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(window.HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();

@@ -245,8 +245,9 @@ class LocalTaskBranchNameTests(RealLocalTask, unittest.TestCase):
         task_id, clone = self._prepared()
         _git(clone, 'checkout', '-q', 'master')
 
-        branch = app_module._task_branch(self.workspace, task_id)
-        app_module._compute_repo_diff('api', str(clone), branch=branch, agent_service=None)
+        app = app_module.create_app(session_manager=mock.Mock(), workspace_manager=self.workspace)
+        response = app.test_client().get(f'/api/sessions/{task_id}/diff')
+        self.assertEqual(response.status_code, 200)
 
         self.assertEqual(_git(clone, 'rev-parse', '--abbrev-ref', 'HEAD'), BRANCH)
 

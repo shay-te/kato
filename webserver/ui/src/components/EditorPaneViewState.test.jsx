@@ -7,6 +7,7 @@ const fakeEditorState = vi.hoisted(() => ({
   cursorHandler: null,
 }));
 
+vi.mock('../utils/monacoSetup.js', () => ({}));
 vi.mock('@monaco-editor/react', async () => {
   const React = await vi.importActual('react');
   return {

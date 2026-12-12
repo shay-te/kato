@@ -2,41 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   fetchPlanQueue,
   fetchPlanQueueSplitFolders,
-  fetchPlanQueues,
   fetchSharedPlanQueue,
 } from '../api.js';
 import { planSummaryFor } from '../components/planQueue/planQueueHelpers.js';
-import { planQueueChanges } from '../components/planQueue/planQueueViewStore.js';
+import { subscribePlanSummaries } from '../components/planQueue/planQueueViewStore.js';
 import { usePolling } from './usePolling.js';
 
-// The task's plan, summarised — for the toolbar button's label ("Split plan" /
-// "Plan board"). A light poll: the list is a few short rows.
-const SUMMARY_POLL_MS = 15000;
 // The whole plan, while its popup is open — so the board moves as steps do.
 const DETAIL_POLL_MS = 4000;
 
 export function usePlanQueueSummary(taskId) {
-  const [summary, setSummary] = useState(null);
-  const refresh = useCallback(async () => {
-    if (!taskId) { return; }
-    try {
-      const body = await fetchPlanQueues();
-      setSummary(planSummaryFor(body?.plans, taskId));
-    } catch (_) {
-      // Not configured yet, or the server is restarting: keep what we had.
-    }
-  }, [taskId]);
-  usePolling(refresh, SUMMARY_POLL_MS, [taskId], { enabled: !!taskId });
-  // Read again the moment this task's plan changes (a split started, an
-  // approval), not on the next poll. The subscribe's replay is skipped.
+  const [plans, setPlans] = useState(null);
   useEffect(() => {
-    let replay = true;
-    return planQueueChanges.subscribe((change) => {
-      if (replay) { replay = false; return; }
-      if (taskId && change.taskId === taskId) { refresh(); }
-    });
-  }, [taskId, refresh]);
-  return { summary, refresh };
+    if (!taskId) { return undefined; }
+    return subscribePlanSummaries(taskId, setPlans);
+  }, [taskId]);
+  return planSummaryFor(plans, taskId);
 }
 
 // ``planId`` '' polls nothing. ``setPlan`` lets an action's answer (the plan

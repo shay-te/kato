@@ -21,6 +21,7 @@ from pathlib import Path
 from kato_webserver import git_diff_utils
 from kato_webserver.git_diff_utils import (
     changed_paths,
+    read_workspace_file_index,
     has_origin_remote,
     resolve_base_ref,
 )
@@ -75,12 +76,31 @@ class NoRemoteCloneTests(unittest.TestCase):
         (self.repo / 'file.py').write_text('CHANGED BY CLAUDE\n', encoding='utf-8')
         ref, _ = resolve_base_ref(str(self.repo), '')
         self.assertEqual(ref, 'HEAD')
-        self.assertIn('file.py', changed_paths(str(self.repo), ref))
+        self.assertIn('file.py', changed_paths(str(self.repo), ref, untracked_paths=[]))
 
     def test_new_untracked_file_shows_too(self) -> None:
         (self.repo / 'fresh.py').write_text('new\n', encoding='utf-8')
         ref, _ = resolve_base_ref(str(self.repo), '')
-        self.assertIn('fresh.py', changed_paths(str(self.repo), ref))
+        index = read_workspace_file_index(str(self.repo))
+        self.assertIn('fresh.py', changed_paths(str(self.repo), ref, untracked_paths=index.untracked))
+
+    def test_index_lists_conflicts_and_untracked_paths_in_one_git_call(self) -> None:
+        _git(self.repo, 'checkout', '-q', '-b', 'task')
+        (self.repo / 'file.py').write_text('task edit\n', encoding='utf-8')
+        _git(self.repo, 'commit', '-qam', 'task edit')
+        _git(self.repo, 'checkout', '-q', 'main')
+        (self.repo / 'file.py').write_text('other edit\n', encoding='utf-8')
+        _git(self.repo, 'commit', '-qam', 'other edit')
+        with self.assertRaises(subprocess.CalledProcessError) as merge:
+            _git(self.repo, 'merge', 'task')
+        self.assertIn('CONFLICT', merge.exception.stdout)
+        (self.repo / 'new file.txt').touch()
+        (self.repo / 'ignored.log').touch()
+        (self.repo / '.git' / 'info' / 'exclude').write_text('*.log\n', encoding='utf-8')
+        index = read_workspace_file_index(str(self.repo))
+        self.assertEqual(index.tree, [{'name': 'file.py'}, {'name': 'new file.txt'}])
+        self.assertEqual(index.conflicts, ['file.py'])
+        self.assertEqual(index.untracked, ['new file.txt'])
 
 
 class WithOriginRemoteTests(unittest.TestCase):

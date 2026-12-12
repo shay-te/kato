@@ -77,6 +77,7 @@ import { clearTaskStreamCache } from './hooks/useSessionStream.js';
 import {
   setActiveTask as activateTaskCache,
   forgetTask as forgetTaskCache,
+  refreshWorkspace,
   registerOnEvict,
 } from './stores/taskCache/index.js';
 import { forgetQueuedMessages } from './utils/queuedMessagesStore.js';
@@ -168,7 +169,6 @@ export default function App() {
   // modal sits above the layout (not inside TabList) and can fire
   // a ``refresh()`` of the session list once an adoption succeeds.
   const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
-  const [workspaceVersion, setWorkspaceVersion] = useState(() => ({}));
   // Tracks whether the operator has manually picked a tab. We auto-focus
   // the live task on the *first* event arrival, but only when the operator
   // hasn't expressed a preference — never steal focus mid-investigation.
@@ -191,10 +191,7 @@ export default function App() {
     if (existing) { window.clearTimeout(existing); }
     bumpTimersRef.current[taskId] = window.setTimeout(() => {
       delete bumpTimersRef.current[taskId];
-      setWorkspaceVersion((prev) => ({
-        ...prev,
-        [taskId]: (prev[taskId] || 0) + 1,
-      }));
+      refreshWorkspace(taskId, { onlyActive: true });
     }, 1200);
   }, []);
 
@@ -769,7 +766,6 @@ export default function App() {
     return taskTooltipModelFor(session, agentStatuses[taskId] || null, attentionTaskIds.has(taskId), 'Review loop of');
   }, [sessions, agentStatuses, attentionTaskIds]);
   const activeSessionKey = activeTaskId || '__none__';
-  const activeWorkspaceVersion = workspaceVersion[activeTaskId] || 0;
   useEffect(() => {
     // The task's tabs come back — after a switch, and after a reload
     // (``rememberedFileTabs``).
@@ -1110,7 +1106,6 @@ export default function App() {
   let filePane = activeOpenFile?.view === 'diff' ? (
     <DiffPane
       openFile={activeOpenFile}
-      workspaceVersion={activeWorkspaceVersion}
       onCommentSpawned={handleCommentSpawned}
       onFocusFileInTree={handleFocusFileInTree}
       onCommentsChanged={handleDiffCommentsChanged}
@@ -1256,7 +1251,6 @@ export default function App() {
           activeTaskId={activeTaskId}
           activeTaskSummary={activeSession?.task_summary || ''}
           activeTaskBranch={activeSession?.branch_name || ''}
-          workspaceVersion={activeWorkspaceVersion}
           focusFileTarget={fileTreeFocusTarget}
           // The plan board's tab is no file: nothing to reveal in the tree.
           openFile={isViewTab(activeOpenFile) ? null : activeOpenFile}

@@ -81,43 +81,27 @@ describe('useTaskAgentStatuses', () => {
   });
 });
 
-// Request ordering.
-//
-// The old loop rescheduled in .finally(), so exactly one request was ever in
-// flight. Polling on a fixed cadence can have two, and a slow first response
-// landing after a fast second one would apply the OLDER chips and leave them
-// there until the next tick — showing an agent as working after it stopped, or
-// the reverse. The task-generation guard cannot catch this: both responses
-// belong to the same task.
-describe('useTaskAgentStatuses — a late response never overwrites a newer one', () => {
-  test('an overtaken response is dropped', async () => {
-    // Fake timers so NO further tick can fire between the stale response
-    // landing and the assertion. With a real interval a subsequent poll
-    // repaints the correct value and masks the bug entirely — the first
-    // version of this test passed against the unfixed hook for that reason.
+describe('useTaskAgentStatuses with a slow server', () => {
+  test('waits for the current request before issuing a new one', async () => {
     vi.useFakeTimers();
     try {
       const first = deferred();
       fetchTaskAgentStatus
-        .mockReturnValueOnce(first.promise)                              // tick 1: hangs
-        .mockResolvedValue({ backends: [{ id: 'claude', live: false }] }); // tick 2
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue({ backends: [{ id: 'claude', live: false }] });
 
       const { result } = renderHook(
         () => useTaskAgentStatuses('T1', { intervalMs: 1000 }),
       );
 
-      // Tick 2 lands and paints "not live" — the NEWEST answer.
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      expect(result.current[0]?.live).toBe(false);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(fetchTaskAgentStatus).toHaveBeenCalledTimes(1);
 
-      // The overtaken first response finally resolves. Only microtasks are
-      // flushed, so no tick can repaint over it.
       await act(async () => {
         first.resolve({ backends: [{ id: 'claude', live: true }] });
-        await Promise.resolve();
-        await Promise.resolve();
       });
-
+      expect(result.current[0]?.live).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
       expect(result.current[0]?.live).toBe(false);
     } finally {
       vi.useRealTimers();

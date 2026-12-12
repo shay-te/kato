@@ -17,11 +17,8 @@ vi.mock('react-dom/client', () => ({
 vi.mock('./App.jsx', () => ({
   default: () => null,
 }));
-// The Monaco bootstrap module pulls in monaco-editor + worker
-// imports; in jsdom both are very slow and ?worker imports don't
-// resolve under vitest. We don't care about it here — this file
-// pins the React mount glue, not Monaco bootstrap.
-vi.mock('./utils/monacoSetup.js', () => ({}));
+const initializeEditor = vi.hoisted(() => vi.fn());
+vi.mock('./utils/monacoSetup.js', () => { initializeEditor(); return {}; });
 
 
 beforeEach(() => {
@@ -51,6 +48,7 @@ describe('main.jsx — bootstrap', () => {
 
     expect(createRootMock).toHaveBeenCalledWith(root);
     expect(renderMock).toHaveBeenCalledTimes(1);
+    expect(initializeEditor).not.toHaveBeenCalled();
   });
 
   test('no crash when #root is absent (bootstrap early-returns)', async () => {

@@ -16,9 +16,12 @@
        library defaults (react-diff-view ships a light theme; we want dark). -->
   <link rel="stylesheet" href="{{ asset_url('build/app.css') }}" />
   <link rel="stylesheet" href="{{ asset_url('css/app.css') }}" />
+  <!-- Use the same module URL the editor chunk imports back into. -->
+  {% set app_script = url_for('static', filename='build/app-entry.js') %}
+  <link rel="modulepreload" href="{{ app_script }}" />
 </head>
 <body>
   <div id="root"></div>
-  <script src="{{ asset_url('build/app.js') }}"></script>
+  <script type="module" src="{{ app_script }}"></script>
 </body>
 </html>

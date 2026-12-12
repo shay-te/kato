@@ -35,13 +35,6 @@ export function useTaskAgentStatuses(
   // ``cancelled`` flag gave, which the poller cannot express for us because
   // the request outlives the tick that issued it.
   const liveRef = useRef(0);
-  // Guards against RESPONSES ARRIVING OUT OF ORDER within one task. The old
-  // loop rescheduled in ``.finally()``, so exactly one request was ever in
-  // flight; a fixed-cadence poller can have two, and a slow first response
-  // landing after a fast second one would apply the OLDER chips and leave them
-  // there until the next tick. The generation ref cannot catch this — both
-  // requests belong to the same generation.
-  const seqRef = useRef(0);
 
   useEffect(() => {
     liveRef.current += 1;
@@ -51,12 +44,9 @@ export function useTaskAgentStatuses(
 
   usePolling(async () => {
     const generation = liveRef.current;
-    seqRef.current += 1;
-    const seq = seqRef.current;
     try {
       const body = await fetchTaskAgentStatus(taskId);
-      // Stale by task, or overtaken by a later request for the same task.
-      if (liveRef.current !== generation || seq !== seqRef.current) { return; }
+      if (liveRef.current !== generation) { return; }
       setRows(Array.isArray(body?.backends) ? body.backends : []);
     } catch {
       // A failed poll is not an error state — the chips keep their last value

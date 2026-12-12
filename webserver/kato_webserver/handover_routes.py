@@ -15,8 +15,8 @@
          ``TaskHandover.hand_over``: assign + verify, tag kato:wait-editing
          (``wait_for_them: false`` — only the literal false — takes it off
          instead: their kato starts on it by itself; anything else, or nothing,
-         tags it), clear kato's blocking comments, post who has it, move to Open, stop
-         the agent here (``task_agent_stop`` — the chat's Stop). 409 while the
+         tags it), stop the local agent, post the pickup override and move to Open.
+         409 while the
          agent is mid-turn; 400 for a task that cannot be handed over; 502 when
          the assignment itself failed (nothing else was done).
 """
