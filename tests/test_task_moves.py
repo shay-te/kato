@@ -23,6 +23,7 @@ from pathlib import Path
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.data_access.task_data_access import TaskDataAccess
 from kato_core_lib.data_layers.service.agent_service import AgentService
+from kato_core_lib.data_layers.service.done_announcements import DoneAnnouncements
 from kato_core_lib.data_layers.service.local_task_routing import (
     LocalAwareTaskService,
     LocalAwareTaskStateService,
@@ -161,6 +162,7 @@ class _Setup(unittest.TestCase):
         self.store = LocalTaskStore(Path(tmp.name) / 'local_tasks.json')
         self.board = _Board({'UNA-1': TRACKER_OPEN, 'UNA-2': TRACKER_OPEN})
         self.done_heard = _DoneHeard()
+        self.slack = _DoneHeard()
         self.states = self._states(self.board)
         self.logger = logging.getLogger(f'test_task_moves.{self.id()}')
         self.moves = TaskMoves(self.states, logger=self.logger)
@@ -168,7 +170,7 @@ class _Setup(unittest.TestCase):
     def _states(self, client):
         return LocalAwareTaskStateService(
             _config(), TaskDataAccess(_config(), client), self.store,
-            done_observer=self.done_heard,
+            done_observer=DoneAnnouncements([self.done_heard], slack=self.slack),
         )
 
     def _refusing(self, why: str) -> TaskMoves:
@@ -366,6 +368,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
             self.assertEqual(self.board.states, {'UNA-1': state, 'UNA-2': TRACKER_OPEN})
             self.assertEqual(client.get('/api/sessions').get_json()[0]['ticket_state'], state)
         self.assertEqual(self.done_heard.tasks, ['UNA-1'])
+        self.assertEqual(self.slack.tasks, [])
 
     def test_local_header_uses_local_names_and_store(self) -> None:
         task_id = self.local_task()
@@ -378,6 +381,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
             self.assertEqual(self.tickets.states()[task_id.lower()], label)
         self.assertNotIn(task_id, self.board.states)
         self.assertEqual(self.done_heard.tasks, [task_id])
+        self.assertEqual(self.slack.tasks, [])
 
     def test_header_rejects_bad_choices_and_unknown_tasks(self) -> None:
         client = self._header()
@@ -397,6 +401,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
         self.assertEqual(result.get_json()['error'], self.board.refuses)
         self.assertEqual(self.tickets.states()['una-1'], TRACKER_OPEN)
         self.assertEqual(self.done_heard.tasks, [])
+        self.assertEqual(self.slack.tasks, [])
 
     def test_a_refresh_started_before_a_header_change_cannot_undo_it(self) -> None:
         client = self._header()
@@ -433,6 +438,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
         self.assertEqual(self.board.states['UNA-1'], TRACKER_DONE)
         self.assertEqual(self.done_heard.tasks, ['UNA-1'])
         self._says(logs, OPERATOR_MARKED_IT_DONE)
+        self.assertEqual(self.slack.tasks, ['UNA-1'])
         with self.assertRaisesRegex(ValueError, 'task id is required'):
             agent.mark_task_done('  ')
 
@@ -469,6 +475,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
         launcher.counted_done('UNA-2')
         self.assertEqual(self.board.states['UNA-2'], TRACKER_DONE)
         self.assertEqual(self.done_heard.tasks, ['UNA-2'])
+        self.assertEqual(self.slack.tasks, ['UNA-2'])
         self.assertEqual([task for task, _body in comments.added], ['UNA-2'])
 
     def test_every_why_is_its_own_words(self) -> None:

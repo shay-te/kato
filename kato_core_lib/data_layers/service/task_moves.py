@@ -66,7 +66,11 @@ class TaskMoves(object):
         if state not in _STATE_SERVICE_MOVE:
             raise ValueError(f'a ticket cannot be moved to {state!r}')
         task = str(task_id)
-        getattr(self._states, _STATE_SERVICE_MOVE[state])(task)
+        move = getattr(self._states, _STATE_SERVICE_MOVE[state])
+        if state == DONE and why == OPERATOR_CHANGED_STATUS:
+            move(task, status_only=True)
+        else:
+            move(task)
         self.logger.info('task %s moved to %s: %s', task, state, why)
 
     def try_move(self, task_id: object, state: str, why: str) -> bool:

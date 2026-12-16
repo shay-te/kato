@@ -44,7 +44,7 @@ class TaskStateService(Service):
     def move_task_to_review(self, issue_id: str) -> None:
         self._move_task_to_configured_state(issue_id, 'review')
 
-    def move_task_to_done(self, issue_id: str) -> None:
+    def move_task_to_done(self, issue_id: str, *, status_only: bool = False) -> None:
         """Move a ticket to the tracker's done/closed column.
 
         Operator-triggered ONLY (the "this task is done" checkbox on the
@@ -60,15 +60,19 @@ class TaskStateService(Service):
         ticket moves by overriding ``_move_to_done``, never this method.
         """
         self._move_to_done(issue_id)
-        self._announce_done(issue_id)
+        self._announce_done(issue_id, status_only=status_only)
 
     def _move_to_done(self, issue_id: str) -> None:
         self._move_task_to_configured_state(issue_id, 'done')
 
-    def _announce_done(self, issue_id: str) -> None:
+    def _announce_done(self, issue_id: str, *, status_only: bool) -> None:
         try:
             observer = self._get_done_observer()
-            if observer is not None:
+            if observer is None:
+                return
+            if status_only:
+                observer.task_done(issue_id, status_only=True)
+            else:
                 observer.task_done(issue_id)
         except Exception:
             configure_logger(type(self).__name__).exception(

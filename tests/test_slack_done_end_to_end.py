@@ -27,6 +27,7 @@ from kato_core_lib.data_layers.service.release_note_writer import ReleaseNoteWri
 from kato_core_lib.data_layers.service.release_notes_service import ReleaseNotesService
 from kato_core_lib.data_layers.service.slack_posted_tasks import SlackPostedTasks
 from kato_core_lib.data_layers.service.slack_done_announcer import SlackDoneAnnouncer
+from kato_core_lib.data_layers.service.ticket_states import TicketStates
 from kato_core_lib.helpers.slack_done_settings_utils import SlackDoneSettings
 from kato_webserver.app import _build_fallback_manager, create_app
 from local_task_core_lib.local_task_core_lib.data.local_task import LocalTaskState
@@ -78,7 +79,11 @@ class FinishAndForgetPostsToSlackTests(unittest.TestCase):
         )
         self.agent._task_state_service = LocalAwareTaskStateService(
             config, TaskDataAccess(config, _Tracker({})), store,
-            done_observer=DoneAnnouncements([release_notes, slack]),
+            done_observer=DoneAnnouncements([release_notes], slack=slack),
+        )
+        self.agent.ticket_states = TicketStates(
+            task_service=self.agent._task_service, task_state_service=self.agent.task_states,
+            workspace_manager=self.workspaces,
         )
         self.store = store
         self.client = create_app(
@@ -86,6 +91,18 @@ class FinishAndForgetPostsToSlackTests(unittest.TestCase):
             workspace_manager=self.workspaces, agent_service=self.agent,
             fallback_state_dir=str(root / 'sessions'),
         ).test_client()
+
+    def test_dropdown_done_writes_notes_without_posting_or_consuming_the_later_slack_post(self) -> None:
+        url = f'/api/sessions/{self.task_id}/ticket-state'
+        response = self.client.post(url, json={'state': DONE})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.store.get(self.task_id).state, LocalTaskState.DONE)
+        self.assertIn('A password button', self.notes.read_text(encoding='utf-8'))
+        self.assertEqual(self.slack.requests, [])
+
+        self.assertEqual(self.client.post(url, json={'state': 'Open'}).status_code, 200)
+        self.assertEqual(self.client.delete(f'/api/sessions/{self.task_id}/workspace?done=1').status_code, 200)
+        self.assertEqual(len(self.slack.requests), 1)
 
     def test_done_posts_the_task_and_its_pull_requests_and_writes_the_notes(self) -> None:
         response = self.client.delete(f'/api/sessions/{self.task_id}/workspace?done=1')

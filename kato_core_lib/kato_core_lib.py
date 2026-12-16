@@ -606,10 +606,10 @@ class KatoCoreLib(CoreLib):
         self.plan_queue_done_nudge = PlanQueueDoneNudge(agent_service=later(self, 'service'))
         self.shared_skills_publisher = SharedSkillsPublisher()
         self.done_announcements = DoneAnnouncements([
-            later(self, 'release_notes_service'), later(self, 'slack_done_announcer'),
+            later(self, 'release_notes_service'),
             later(self, 'task_containers'), later(self, 'plan_queue_done_nudge'),
             self.shared_skills_publisher,
-        ])
+        ], slack=later(self, 'slack_done_announcer'))
         notification_service = self._build_notification_service(open_cfg)
         # Persist processed-review-comment marks to ~/.kato so a restart does
         # not re-work every still-open PR comment (they're left unresolved for

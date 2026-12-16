@@ -262,14 +262,13 @@ class KatoCoreLibTests(unittest.TestCase):
             ANY,
             done_observer=ANY,
         )
-        # Every route to done is announced to the release notes AND the Slack
-        # post, each on its own, looked up when it happens (both are built
-        # after the state service).
+        # Status-only changes still run the general observers. Slack is separate.
         observer = mock_task_state_service_cls.call_args.kwargs['done_observer']
         self.assertIs(observer(), app.done_announcements)
         told = [get() for get in app.done_announcements._observers]
-        self.assertEqual(told, [app.release_notes_service, app.slack_done_announcer, app.task_containers,
+        self.assertEqual(told, [app.release_notes_service, app.task_containers,
                                 app.plan_queue_done_nudge, app.shared_skills_publisher])
+        self.assertIs(app.done_announcements._slack(), app.slack_done_announcer)
         self.assertIsNotNone(app.release_notes_service)
         self.assertIsNotNone(app.slack_done_announcer)
         # The Done button posts the task to Slack too, through the same announcer.
