@@ -17,9 +17,9 @@
 
 import { createPreferenceStore } from './createPreferenceStore.js';
 
-export const MAXIMIZED_PANE = Object.freeze({ NONE: '', CHAT: 'chat', CENTER: 'center' });
+export const MAXIMIZED_PANE = Object.freeze({ NONE: '', CHAT: 'chat', CENTER: 'center', BROWSER: 'browser' });
 
-const PANES = new Set([MAXIMIZED_PANE.CHAT, MAXIMIZED_PANE.CENTER]);
+const PANES = new Set(Object.values(MAXIMIZED_PANE).filter(Boolean));
 
 // The key the chat-only preference used: a chat maximized before this opens
 // maximized still (its old ``{chatMaximized: true}`` reads as the chat).

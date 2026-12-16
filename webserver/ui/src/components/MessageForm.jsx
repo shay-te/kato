@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { backendLabel } from './AgentBackendChip.jsx';
 import { useAgentVersion } from '../hooks/useAgentVersion.js';
+import { useFileSelection } from '../hooks/useFileSelection.js';
 import { useTaskTree } from '../stores/taskCache/index.js';
 import ComposerMentionMenu from './ComposerMentionMenu.jsx';
 import {
@@ -52,6 +53,7 @@ import {
 } from '../utils/composerImageDraft.js';
 import { fetchDraft, saveDraft, uploadAttachment } from '../api.js';
 import ComposerActionsMenu from './ComposerActionsMenu.jsx';
+import AgentMap from './AgentMap.jsx';
 import ImagePreviewModal from './ImagePreviewModal.jsx';
 import ComposerModeMenu from './ComposerModeMenu.jsx';
 import ContextMeter from './ContextMeter.jsx';
@@ -92,6 +94,8 @@ const MENTION_LIMIT = 50;
 
 const MessageForm = forwardRef(function MessageForm({
   taskId,
+  taskSummary,
+  backgroundJobs,
   agentBackend = '',
   turnInFlight,
   onSubmit,
@@ -158,7 +162,7 @@ const MessageForm = forwardRef(function MessageForm({
   // the stored draft.
   const draftEditedRef = useRef(false);
   const draftSyncReadyRef = useRef(false);
-  const [dragging, setDragging] = useState(false);
+  const { pick, inputProps, dropProps, dragging } = useFileSelection(ingestFiles, disabled);
   // "ultracode" opt-in: kato has no such setting — it's a Claude Code
   // workflow-mode PROMPT KEYWORD. When on, we prepend it to the message so the
   // agent authors/runs multi-agent workflows (only takes effect if the spawned
@@ -177,7 +181,6 @@ const MessageForm = forwardRef(function MessageForm({
   // misleads. ``null`` (still loading) keeps it hidden until confirmed.
   const agentVersion = useAgentVersion(agentBackend);
   const supportsWorkflows = !!(agentVersion && agentVersion.supports_workflows);
-  const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
   const formRef = useRef(null);
   const pendingCaretRef = useRef(null);
@@ -576,38 +579,6 @@ const MessageForm = forwardRef(function MessageForm({
     if (otherFiles.length > 0) { await ingestFiles(otherFiles); }
   }
 
-  async function handleFilePickerChange(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (files.length === 0) { return; }
-    await ingestFiles(files);
-  }
-
-  function handleDragEnter(event) {
-    if (disabled) { return; }
-    if (!event.dataTransfer || !event.dataTransfer.types) { return; }
-    if (Array.from(event.dataTransfer.types).includes('Files')) {
-      event.preventDefault();
-      setDragging(true);
-    }
-  }
-  function handleDragLeave() { setDragging(false); }
-  function handleDragOver(event) {
-    if (disabled) { return; }
-    if (!event.dataTransfer || !event.dataTransfer.types) { return; }
-    if (Array.from(event.dataTransfer.types).includes('Files')) {
-      event.preventDefault();
-    }
-  }
-  async function handleDrop(event) {
-    if (disabled) { return; }
-    event.preventDefault();
-    setDragging(false);
-    const files = Array.from(event.dataTransfer?.files || []);
-    if (files.length === 0) { return; }
-    await ingestFiles(files);
-  }
-
   // Route dropped / picked / pasted files: images the model can see become
   // thumbnails, text-based files (xml, json, yaml, plain/extensionless text…)
   // are inlined as a fenced block, and EVERY other file — a PDF, a
@@ -751,16 +722,15 @@ const MessageForm = forwardRef(function MessageForm({
     ? null
     : (attachments[previewIndex] || null);
   const closePreview = useCallback(() => setPreviewIndex(null), []);
+  const modelId = effectiveModelId(availableModels, selectedModel);
+  const mapKey = `${taskId}:${agentBackend}`;
 
   return (
     <form
       ref={formRef}
       id="message-form"
       onSubmit={submit}
-      onDragEnter={handleDragEnter}
-      onDragLeave={handleDragLeave}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
+      {...dropProps}
       className={dragging ? 'is-drop-target' : ''}
     >
       {attachments.length > 0 && (
@@ -820,23 +790,17 @@ const MessageForm = forwardRef(function MessageForm({
             className="tooltip-above tooltip-start"
             data-tooltip="Attach files — images (PNG/JPEG/GIF/WebP) show as thumbnails; text files (json, xml, yaml, logs, or any plain-text/extensionless file) are inlined into your message; any other file (PDF, spreadsheet, zip…) is saved in the task folder and named in your message. Paste, drop, or click to pick."
             disabled={disabled}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={pick}
             aria-label="Attach files"
           >
             <span aria-hidden="true">+</span>
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            style={{ display: 'none' }}
-            onChange={handleFilePickerChange}
-          />
+          <input {...inputProps} />
           <ComposerActionsMenu
             onRun={runCommand}
             disabled={disabled}
             models={availableModels}
-            selectedModel={effectiveModelId(availableModels, selectedModel)}
+            selectedModel={modelId}
             modelIsNonDefault={isNonDefaultModel(availableModels, selectedModel)}
             onModelChange={onModelChange}
             effortLevels={effortLevels}
@@ -844,6 +808,16 @@ const MessageForm = forwardRef(function MessageForm({
             onEffortChange={onEffortChange}
             remoteControl={remoteControlOption}
             onRemoteControlChange={onRemoteControlChange}
+          />
+          <AgentMap
+            key={mapKey}
+            taskId={taskId}
+            taskSummary={taskSummary}
+            backgroundJobs={backgroundJobs}
+            agentName={agentName}
+            usage={contextUsage}
+            modelId={modelId}
+            models={availableModels}
           />
         </div>
         <div className="composer-toolbar-right">

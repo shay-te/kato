@@ -532,3 +532,20 @@ test('a tool result carried by both sources renders once', function () {
 
   assert.equal(state.events.length, 1);
 });
+
+test('the agent map keeps live metadata through the turn, clears it on close and ignores history', () => {
+  const event = {
+    type: 'system', subtype: 'task_started', session_id: 'session', task_id: 'build',
+    task_type: 'local_bash', description: 'Watch files', is_backgrounded: true,
+  };
+  const history = reducer(_freshState(), { type: 'incoming_history', event, receivedAtEpoch: 80 });
+  assert.equal(history.backgroundJobs?.jobs.build, undefined);
+  const live = reducer(_freshState(), { type: 'incoming_event', event, receivedAtEpoch: 100 });
+  const result = reducer(live, { type: 'incoming_event', event: { type: 'result' } });
+  const job = result.backgroundJobs.jobs.build;
+  assert.equal(job.title, 'Watch files');
+  assert.equal(job.sessionId, 'session');
+  assert.equal(job.startedAt, 100);
+  const end = reducer(result, { type: 'lifecycle', value: SESSION_LIFECYCLE.CLOSED });
+  assert.equal(end.backgroundJobs.jobs.build, undefined);
+});

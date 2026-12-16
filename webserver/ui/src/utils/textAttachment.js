@@ -49,7 +49,7 @@ function baseName(name) {
   return String(name || '').split('/').pop().split('\\').pop();
 }
 
-function extensionOf(name) {
+export function extensionOf(name) {
   const base = baseName(name);
   const dot = base.lastIndexOf('.');
   // ``dot <= 0`` covers "no dot" AND dotfiles (".gitignore" → handled below).
@@ -109,10 +109,10 @@ function readSliceAsText(file, maxBytes) {
 // Read a File as text (capped + binary-sniffed). Returns
 // ``{ text, truncated, reason }`` — ``text`` is null with a ``reason`` when
 // rejected.
-export async function readTextAttachment(file) {
+export async function readTextAttachment(file, maxBytes = MAX_TEXT_ATTACHMENT_BYTES) {
   if (!file) { return { text: null, reason: TEXT_REJECT_REASON.READ_FAILED }; }
-  const truncated = file.size > MAX_TEXT_ATTACHMENT_BYTES;
-  const raw = await readSliceAsText(file, MAX_TEXT_ATTACHMENT_BYTES);
+  const truncated = file.size > maxBytes;
+  const raw = await readSliceAsText(file, maxBytes);
   if (raw == null) { return { text: null, reason: TEXT_REJECT_REASON.READ_FAILED }; }
   if (looksBinary(raw)) { return { text: null, reason: TEXT_REJECT_REASON.BINARY }; }
   if (!raw.trim()) { return { text: null, reason: TEXT_REJECT_REASON.EMPTY }; }

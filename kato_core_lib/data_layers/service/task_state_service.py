@@ -3,6 +3,7 @@ from omegaconf import DictConfig
 from core_lib.data_layers.service.service import Service
 
 from kato_core_lib.data_layers.data_access.task_data_access import TaskDataAccess
+from kato_core_lib.data_layers.service.task_moves import DONE, IN_PROGRESS, IN_REVIEW, OPEN
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.logging_utils import configure_logger
 from kato_core_lib.helpers.kato_config_utils import (
@@ -47,7 +48,7 @@ class TaskStateService(Service):
         """Move a ticket to the tracker's done/closed column.
 
         Operator-triggered ONLY (the "this task is done" checkbox on the
-        forget dialog, and the plan board's "Count as done"). The autonomous
+        forget dialog, the status dropdown or the plan board). The autonomous
         flow never closes a ticket — deciding that work is finished is the
         reviewer's call, same as the never-auto-resolve rule for PR comment
         threads.
@@ -91,6 +92,16 @@ class TaskStateService(Service):
             self._configured_state_value(key) for key in ('progress', 'review', 'done')
         )]
         return frozenset(name.strip().lower() for name in names if name and name.strip())
+
+    def move_targets(self, issue_id: str) -> dict[str, str]:
+        """Map the displayed workflow names to the moves the operator can request."""
+        names = self.state_names()
+        return {
+            self._configured_open_state(): OPEN,
+            names['progress']: IN_PROGRESS,
+            names['review']: IN_REVIEW,
+            names['done']: DONE,
+        }
 
     def move_task_to_open(self, issue_id: str) -> None:
         self._task_data_access.move_task_to_state(

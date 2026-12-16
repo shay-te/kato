@@ -24,6 +24,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
+import { traverseFast } from '@babel/types';
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 const TRIMMED_FIELDS = [
@@ -62,4 +64,50 @@ test('no UI source reads a field the server trims from replayed history', () => 
 test('the scan actually reads the UI source', () => {
   // A scan over an empty or moved directory would pass while checking nothing.
   assert.ok(uiSourceFiles(SRC).length > 100);
+});
+
+test('local files are selected, decoded and previewed only by their owners', () => {
+  const violations = [];
+  for (const path of uiSourceFiles(SRC)) {
+    const source = readFileSync(path, 'utf8');
+    if (!/files|readAsText|ObjectURL|readBrowserDocument/.test(source)) { continue; }
+    const file = path.slice(SRC.length).replaceAll('\\', '/');
+    traverseFast(parse(source, { sourceType: 'module', plugins: ['jsx'] }), (node) => {
+      const member = ['MemberExpression', 'OptionalMemberExpression'].includes(node.type);
+      const method = member && (node.property.name || node.property.value);
+      const picks = method === 'files' && ['target', 'currentTarget', 'dataTransfer'].includes(node.object.property?.name);
+      const preview = ['createObjectURL', 'revokeObjectURL'].includes(method)
+        || (node.type === 'CallExpression' && node.callee.name === 'readBrowserDocument');
+      if ((picks && file !== 'hooks/useFileSelection.js')
+        || (method === 'readAsText' && file !== 'utils/textAttachment.js')
+        || (preview && file !== 'components/BrowserDocument.jsx')) {
+        violations.push(`${file}:${node.loc.start.line}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('only CommandOutput loads tool logs, HtmlPreview renders documents and BrowserPage embeds URLs', () => {
+  const violations = [];
+  for (const path of uiSourceFiles(SRC)) {
+    const source = readFileSync(path, 'utf8');
+    if (!/fetch(?:Tool|Background)Output|srcDoc|iframe|\/api\/browser\/session/.test(source)) { continue; }
+    const file = path.slice(SRC.length).replaceAll('\\', '/');
+    traverseFast(parse(source, { sourceType: 'module', plugins: ['jsx'] }), (node) => {
+      const loadsLog = node.type === 'CallExpression'
+        && ['fetchToolOutput', 'fetchBackgroundOutput'].includes(node.callee.name);
+      const rendersDocument = node.type === 'JSXAttribute' && node.name.name === 'srcDoc';
+      const opensBrowser = node.type === 'StringLiteral' && node.value === '/api/browser/session';
+      const embedsPage = node.type === 'JSXOpeningElement' && node.name.name === 'iframe'
+        && !node.attributes.some((attr) => attr.name?.name === 'srcDoc');
+      if ((loadsLog && file !== 'components/CommandOutput.jsx')
+        || (opensBrowser && file !== 'components/localBrowser.js')
+        || (embedsPage && file !== 'components/BrowserPage.jsx')
+        || (rendersDocument && file !== 'components/HtmlPreview.jsx')) {
+        violations.push(`${file}:${node.loc.start.line}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, []);
 });

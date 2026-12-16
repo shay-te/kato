@@ -25,6 +25,10 @@ const LINE_ICONS = {
   'chevron-down': 'M6 9l6 6 6-6',
   'chevron-up': 'M18 15l-6-6-6 6',
   'chevron-left': 'M15 18l-6-6 6-6',
+  'panel-right': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M14 4v16',
+  'globe': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18',
+  'agent-map': 'M3 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 5h11a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 0 0 7h11'
+    + 'M17 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0M10 12l2-2 2 2-2 2z',
   'chevron-right': 'M9 18l6-6-6-6',
   'arrow-up': 'M12 19V5M5 12l7-7 7 7',
   'arrow-down': 'M12 5v14M19 12l-7 7-7-7',

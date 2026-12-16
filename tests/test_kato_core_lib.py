@@ -269,7 +269,7 @@ class KatoCoreLibTests(unittest.TestCase):
         self.assertIs(observer(), app.done_announcements)
         told = [get() for get in app.done_announcements._observers]
         self.assertEqual(told, [app.release_notes_service, app.slack_done_announcer, app.task_containers,
-                                app.plan_queue_done_nudge])
+                                app.plan_queue_done_nudge, app.shared_skills_publisher])
         self.assertIsNotNone(app.release_notes_service)
         self.assertIsNotNone(app.slack_done_announcer)
         # The Done button posts the task to Slack too, through the same announcer.
@@ -314,6 +314,7 @@ class KatoCoreLibTests(unittest.TestCase):
             lessons_service=ANY,
             release_notes_watcher=ANY,
             task_consultation=ANY,
+            shared_skills_publisher=app.shared_skills_publisher,
         )
         self.assertIsInstance(
             mock_service_cls.call_args.kwargs['release_notes_watcher'], ReleaseNotesDoneWatcher,

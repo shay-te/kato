@@ -77,11 +77,12 @@ class PerTurnCliAgentBehaviour(CliAgentSharedBehaviour):
         lessons_path: str = '',
         workspace_refusal_guidance: str = '',
         self_reply_prefixes: tuple = (),
+        model_resolver=None,
     ) -> None:
+        super().__init__(model=model, model_resolver=model_resolver)
         self.max_retries = max(1, int(max_retries or 1))
         self._binary = normalized_text(binary) or self.DEFAULT_BINARY
         self._binary_path = ''
-        self._model = normalized_text(model)
         self._max_turns = self._coerce_max_turns(max_turns)
         self._effort = self._coerce_effort(effort)
         self._bypass_permissions = bool(bypass_permissions)
@@ -128,11 +129,6 @@ class PerTurnCliAgentBehaviour(CliAgentSharedBehaviour):
         raise NotImplementedError('transport must implement _translate_wire_event')
 
     # ----- public agent-client API (parity with the other transports) -----
-
-    @property
-    def model(self) -> str:
-        """The configured model ('' = the CLI's own default)."""
-        return self._model
 
     def investigate(
         self,

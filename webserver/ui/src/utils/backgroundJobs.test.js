@@ -93,3 +93,32 @@ test('odd shapes inside events are skipped, not thrown on', () => {
   ];
   assert.deepEqual(outstandingFromEvents(events), []);
 });
+
+test('a CLI snapshot and linked call keep the shell title, clock and most recent progress', () => {
+  const callState = observeBackgroundEvent(null, call('cmd', 'Bash', {
+    run_in_background: true, command: 'npm run watch',
+  }), 101);
+  assert.equal(callState.jobs.cmd.title, 'npm run watch');
+  const snapshot = observeBackgroundEvent(callState, {
+    type: 'system', subtype: 'background_tasks_changed', session_id: 'chat',
+    tasks: [{ task_id: 'b1', start_time: 102000, description: 'Watch files', task_type: 'local_bash' }],
+  }, 130);
+  assert.equal(snapshot.jobs.b1.startedAt, 102);
+  const started = observeBackgroundEvent(snapshot, {
+    type: 'system', subtype: 'task_started', task_id: 'b1', tool_use_id: 'cmd',
+    description: 'Watch files', session_id: 'chat',
+  }, 131);
+  assert.deepEqual(outstandingBackgroundJobs(started), ['cmd']);
+  const after = observeBackgroundEvent(started, {
+    type: 'system', subtype: 'task_progress', task_id: 'b1', description: 'Rebuilding',
+  });
+  assert.deepEqual(after.jobs.cmd, {
+    taskId: 'b1', sessionId: 'chat', title: 'Watch files', startedAt: 102, kind: 'shell',
+    progress: 'Rebuilding', workflow: false,
+  });
+  assert.equal(started.jobs.cmd.progress, '');
+  const changed = observeBackgroundEvent(after, {
+    type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1' }],
+  });
+  assert.deepEqual(changed.jobs.cmd, after.jobs.cmd);
+});

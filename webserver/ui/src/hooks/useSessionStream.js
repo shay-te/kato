@@ -610,6 +610,9 @@ export function reducer(state, action) {
       // background work (``BackgroundJobs``). So ``working: false`` means idle
       // in every sense, and the jobs tracked from the replay must go too —
       // otherwise a job from a turn long over would hold the tab busy.
+      // A busy confirmation can mean just the jobs we replayed. Keep their
+      // identities and the turn boundary so their last completion clears busy.
+      if (action.working && hasBackgroundJobs(state.backgroundJobs)) { return state; }
       return withServerBusyState(state, action.working);
     default:
       return state;
@@ -799,7 +802,7 @@ function reduceIncomingEvent(state, raw, receivedAtEpoch) {
   // background_tasks_changed list / an older <task-notification>) — in the
   // same turn or a later one. "The last turn used a background tool" never
   // ended for a job that finished inside its own turn (UNA-3416: busy for 11h).
-  next.backgroundJobs = observeBackgroundEvent(state.backgroundJobs, raw);
+  next.backgroundJobs = observeBackgroundEvent(state.backgroundJobs, raw, receivedAtEpoch);
   next.awaitingBackground = hasBackgroundJobs(next.backgroundJobs);
   next.backgroundIsWorkflow = hasBackgroundWorkflow(next.backgroundJobs);
   return next;
@@ -1111,6 +1114,7 @@ export function useSessionStream(taskId, onIncomingEvent, { serverWorking } = {}
     lifecycle: state.lifecycle,
     turnInFlight: state.turnInFlight,
     awaitingBackground: state.awaitingBackground,
+    backgroundJobs: state.backgroundJobs,
     backgroundIsWorkflow: state.backgroundIsWorkflow,
     turnsCompleted: state.turnsCompleted || 0,
     pendingPermission: state.pendingPermission,

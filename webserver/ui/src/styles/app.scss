@@ -575,6 +575,7 @@ body {
  * reading it" behaviour the diff viewer already has rules against. A
  * zero-width column keeps the instance mounted and its own ``overflow:
  * hidden`` does the hiding. */
+#layout.has-top-tabs.is-browser-maximized,
 #layout.has-top-tabs.is-chat-maximized {
   grid-template-columns: calc(#{$FILES-RAIL-WIDTH} + #{$SPACE-8}) 0 minmax(0, 1fr);
   /* Zero-WIDTH is not the same as gone. Each collapsed column still painted
@@ -612,6 +613,37 @@ body {
 
 #layout.has-top-tabs.is-center-maximized > #session-pane {
   border-width: 0;
+}
+
+// Keep both the editor and the task chat mounted when the browser opens.
+#layout.has-browser > #center-pane,
+#layout:not(.has-browser) > .browser-pane {
+  display: none;
+}
+
+// Address focus and active-tab scrolling must not pull the layout along with the pane.
+#layout.has-browser {
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #layout.has-browser > .browser-pane {
+    animation: browser-pane-in 220ms ease-out;
+  }
+}
+
+@keyframes browser-pane-in {
+  from { transform: translateX(calc(100% + #{$SPACE-8})); }
+  to { transform: translateX(0); }
+}
+
+#layout.is-browser-maximized > #session-pane {
+  visibility: hidden;
+}
+
+body.kato-resizing .browser-page :is(iframe, object),
+.browser-workspace:has(.browser-drop) :is(iframe, object) {
+  pointer-events: none;
 }
 
 /* The files rail keeps the tree mounted at its original width. It opens on
@@ -2754,6 +2786,194 @@ button#session-task-summary:hover { text-decoration: underline; }
   transform: scale(0.94);
 }
 
+.browser-toggle[aria-pressed='true'] {
+  color: $C-CYAN-78;
+  background: $C-CYAN-52-A18;
+}
+
+.browser-workspace {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.browser-drop {
+  position: absolute;
+  inset: $SPACE-8;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: $SPACE-2 dashed $C-CYAN-58;
+  border-radius: $RADIUS-8;
+  background: $C-BLUE-11-A85;
+  color: $C-CYAN-90;
+  font-size: $TEXT-14;
+}
+
+.browser-page.browser-document {
+  > header {
+    flex-shrink: 0;
+    border-bottom: $SPACE-1 solid $C-NEUTRAL-19;
+    color: $C-NEUTRAL-64;
+    font-size: $TEXT-12;
+    white-space: nowrap;
+    flex-wrap: nowrap;
+    .file-tab-label { flex: 1; color: $C-NEUTRAL-96; }
+    svg { flex-shrink: 0; }
+  }
+
+  .editor-pane-asset,
+  .editor-pane-markdown {
+    flex: 1;
+    min-height: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .editor-pane-markdown > .md-code-block:only-child:has(.chat-preview-actions),
+  > .md-code-block {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    border: none;
+
+    .md-code-block-pre { overflow: auto; }
+    .chat-preview-frame { resize: none; height: auto; }
+  }
+
+  a { color: $C-CYAN-78; }
+}
+
+.browser-pdf {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+
+.browser-text {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: $SPACE-16;
+  color: $C-NEUTRAL-83;
+  font-family: ui-monospace, monospace;
+  font-size: $TEXT-12_5;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.browser-select {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-6;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.browser-page:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.browser-address {
+  display: flex;
+  align-items: center;
+  padding: $SPACE-6 $SPACE-4;
+  border-bottom: $SPACE-1 solid $C-NEUTRAL-19;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    color: $C-NEUTRAL-96;
+    background: $C-NEUTRAL-04;
+    border: $SPACE-1 solid $C-NEUTRAL-19;
+    border-radius: $RADIUS-8;
+    padding: $SPACE-6 $SPACE-8;
+    font-size: $TEXT-12;
+  }
+
+  input:focus {
+    outline: $SPACE-1 solid $C-CYAN-52;
+  }
+
+  button[type='submit'] svg {
+    transform: rotate(90deg);
+  }
+}
+
+.browser-error {
+  padding: $SPACE-6 $SPACE-12;
+  color: $C-RED-71;
+  font-size: $TEXT-12;
+}
+
+.browser-page iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  color-scheme: normal;
+}
+
+.browser-local {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    touch-action: none;
+    outline-offset: -$SPACE-2;
+  }
+
+  .browser-empty {
+    position: absolute;
+    inset: 0;
+    justify-content: center;
+    background: $C-NEUTRAL-09;
+  }
+}
+
+.browser-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin: auto;
+  padding: $SPACE-16;
+  gap: $SPACE-6;
+  color: $C-NEUTRAL-64;
+  font-size: $TEXT-12;
+
+  svg {
+    font-size: $TEXT-20;
+    color: $C-CYAN-78;
+  }
+
+  strong {
+    color: $C-NEUTRAL-96;
+    font-size: $TEXT-15;
+    margin-bottom: $SPACE-4;
+  }
+}
+
 .session-action.is-primary {
   background: $C-TEAL-30-A85; /* emerald-600 */
   border-color: $C-TEAL-39-A55;
@@ -3329,6 +3549,37 @@ button#session-task-summary:hover { text-decoration: underline; }
   white-space: pre-wrap;
 }
 
+.command-output {
+  summary { cursor: pointer; }
+  pre {
+    max-height: 38vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: $SPACE-10;
+    margin: $SPACE-6 0;
+    border-radius: $RADIUS-6;
+    border: $SPACE-1 solid $C-NEUTRAL-16;
+    background: $C-NEUTRAL-04;
+    font-size: $TEXT-12;
+    color: $C-NEUTRAL-96;
+  }
+}
+
+.bubble.tool .command-output {
+  margin-top: $SPACE-4;
+  color: $C-NEUTRAL-64;
+  font-family: system-ui, sans-serif;
+  font-size: $TEXT-12;
+  line-height: 1.5;
+  white-space: normal;
+  summary { width: fit-content; }
+  &.running summary { color: $C-GREEN-52; }
+  &.failed summary, [role="status"] { color: $C-RED-82; }
+  summary:hover { color: $C-NEUTRAL-96; }
+  pre { background: $C-NEUTRAL-09; }
+}
+
 /* One-click "open this file" affordance next to a tool's path.
  * Inline so it sits right after the path text; subtle until hover
  * so it doesn't compete with the log content. */
@@ -3649,12 +3900,14 @@ button#session-task-summary:hover { text-decoration: underline; }
   color: $C-CYAN-78;
 }
 
+.browser-document table,
 .bubble.assistant .bubble-content table {
   border-collapse: collapse;
   margin: 0 0 $SPACE-8;
   font-size: $TEXT-13;
 }
 
+.browser-document :is(th, td),
 .bubble.assistant .bubble-content th,
 .bubble.assistant .bubble-content td {
   padding: $SPACE-4 $SPACE-10;
@@ -3662,6 +3915,7 @@ button#session-task-summary:hover { text-decoration: underline; }
   text-align: left;
 }
 
+.browser-document th,
 .bubble.assistant .bubble-content th {
   background: $C-NEUTRAL-16;
   font-weight: 600;
@@ -3678,6 +3932,7 @@ button#session-task-summary:hover { text-decoration: underline; }
  * attention — the reported "visually dominant". The pale amber carries the
  * same "this is code" cue at a fraction of the weight, and dropping the
  * border removes five outlines per line. */
+.browser-document .md-inline-code,
 .bubble.assistant .bubble-content .md-inline-code {
   font-family: ui-monospace, monospace;
   font-size: $TEXT-12_5;
@@ -3693,6 +3948,7 @@ button#session-task-summary:hover { text-decoration: underline; }
   color: $C-AMBER-77;
 }
 
+.browser-document .md-code-block,
 .bubble.assistant .bubble-content .md-code-block {
   margin: $SPACE-6 0 $SPACE-10;
   background: $C-NEUTRAL-04;
@@ -3701,6 +3957,39 @@ button#session-task-summary:hover { text-decoration: underline; }
   overflow: hidden;
 }
 
+.chat-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $SPACE-6;
+  padding: $SPACE-6 $SPACE-10;
+  background: $C-NEUTRAL-09;
+  .md-code-block-copy { margin-left: auto; }
+  button:not(.md-code-block-copy) {
+    padding: $SPACE-4 $SPACE-8;
+    border: $SPACE-1 solid $C-NEUTRAL-32;
+    border-radius: $RADIUS-5;
+    font-size: $TEXT-12;
+    color: $C-NEUTRAL-83;
+    background: transparent;
+    cursor: pointer;
+    &:enabled:hover { background: $C-NEUTRAL-16; color: $C-NEUTRAL-96; }
+    &:disabled { color: $C-NEUTRAL-45; cursor: default; }
+    &[aria-pressed="true"] { color: $C-RED-82; }
+  }
+}
+
+.chat-preview-frame {
+  display: block;
+  border: none;
+  width: 100%;
+  height: clamp(12rem, 40vh, 28rem);
+  resize: vertical;
+  background: $C-NEUTRAL-09;
+  color-scheme: dark;
+}
+
+.browser-document .md-code-block-header,
 .bubble.assistant .bubble-content .md-code-block-header {
   display: flex;
   align-items: center;
@@ -3710,6 +3999,7 @@ button#session-task-summary:hover { text-decoration: underline; }
   border-bottom: 1px solid $C-NEUTRAL-16;
 }
 
+.browser-document .md-code-block-lang,
 .bubble.assistant .bubble-content .md-code-block-lang {
   font-family: ui-monospace, monospace;
   font-size: $TEXT-11;
@@ -3718,6 +4008,7 @@ button#session-task-summary:hover { text-decoration: underline; }
   letter-spacing: 0.04em;
 }
 
+.browser-document .md-code-block-copy,
 .bubble.assistant .bubble-content .md-code-block-copy {
   display: inline-flex;
   align-items: center;
@@ -3734,18 +4025,21 @@ button#session-task-summary:hover { text-decoration: underline; }
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
+.browser-document .md-code-block-copy:hover,
 .bubble.assistant .bubble-content .md-code-block-copy:hover {
   background: $C-NEUTRAL-16;
   border-color: $C-NEUTRAL-16;
   color: $C-NEUTRAL-96;
 }
 
+.browser-document .md-code-block-copy:focus-visible,
 .bubble.assistant .bubble-content .md-code-block-copy:focus-visible {
   outline: none;
   border-color: $C-GREEN-52;
   color: $C-NEUTRAL-96;
 }
 
+.browser-document .md-code-block-pre,
 .bubble.assistant .bubble-content .md-code-block-pre {
   margin: 0;
   padding: $SPACE-10 $SPACE-12;
@@ -3753,6 +4047,7 @@ button#session-task-summary:hover { text-decoration: underline; }
   background: transparent;
 }
 
+.browser-document .md-code-block-code,
 .bubble.assistant .bubble-content .md-code-block-code {
   font-family: ui-monospace, monospace;
   font-size: $TEXT-12_5;
@@ -6494,6 +6789,7 @@ code {
  * rail has its own width and the other column is zero-width — and a live drag
  * would silently rewrite the stored widths the restore depends on. Hidden
  * rather than merely disabled so the grip does not sit over the pane's edge. */
+#layout.is-browser-maximized .pane-resizer,
 #layout:is(.is-chat-maximized, .is-center-maximized) .pane-resizer {
   display: none;
 }
@@ -12946,6 +13242,7 @@ select.settings-drawer-input.is-compact {
 
 /* 34px matches #message-attach and .message-send — the toolbar reads as one
  * row of controls only if they share a height. */
+.agent-map-trigger,
 .composer-mode-trigger,
 .composer-actions-trigger {
   display: flex;
@@ -12981,6 +13278,8 @@ select.settings-drawer-input.is-compact {
   font-size: $ICON-GLYPH-LG;
 }
 
+.agent-map-trigger:hover,
+.agent-map-trigger[aria-expanded="true"],
 .composer-mode-trigger:hover,
 .composer-actions-trigger:hover,
 .composer-mode-trigger.is-open,
@@ -12993,6 +13292,87 @@ select.settings-drawer-input.is-compact {
 .composer-actions-trigger:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.agent-map-trigger {
+  flex: none;
+  padding: 0 $SPACE-8;
+  font-size: $ICON-GLYPH-LG;
+  &:has(.agent-map-dot) { background: $C-NEUTRAL-100-A06; }
+}
+
+.agent-map-dot, .agent-map-root {
+  display: inline-block;
+  flex: none;
+  width: $SPACE-8;
+  height: $SPACE-8;
+  border-radius: $RADIUS-CIRCLE;
+  background: $C-GREEN-52;
+}
+
+.agent-map-root { background: $C-NEUTRAL-45; }
+
+.adopt-session-modal.agent-map {
+  width: min(32rem, 92vw);
+  background: $C-NEUTRAL-09;
+  border-radius: $RADIUS-12;
+  .adopt-session-modal-header {
+    padding-bottom: 0;
+    border: none;
+    h2 { min-width: 0; font-size: $TEXT-16; font-weight: 600; }
+  }
+}
+
+.agent-map-heading {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-8;
+  overflow-wrap: anywhere;
+  max-height: 20vh;
+  overflow: auto;
+}
+
+.agent-map-body {
+  display: flex;
+  flex-direction: column;
+  gap: $SPACE-10;
+  padding: $SPACE-12 $SPACE-18 $SPACE-20;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  color: $C-NEUTRAL-79;
+  > * { flex: none; }
+  small {
+    display: block;
+    margin-top: $SPACE-4;
+    color: $C-NEUTRAL-64;
+    font-size: $TEXT-12;
+  }
+  [role="alert"] { color: $C-RED-82; }
+}
+
+.agent-map-summary { margin-top: $SPACE-12; }
+
+.agent-map-card, .agent-map-stop {
+  display: flex;
+  align-items: baseline;
+  gap: $SPACE-8;
+  text-align: left;
+  padding: $SPACE-10 $SPACE-12;
+  border: $SPACE-1 solid $C-NEUTRAL-100-A06;
+  border-radius: $RADIUS-6;
+  background: $C-NEUTRAL-100-A06;
+  font: inherit;
+  color: $C-NEUTRAL-96;
+  &:enabled { cursor: pointer; }
+  &:enabled:hover { border-color: $C-NEUTRAL-45; background: $C-NEUTRAL-100-A10; }
+}
+
+.agent-map-stop {
+  margin-top: $SPACE-6;
+  justify-content: center;
+  color: $C-RED-82;
+  &:disabled { color: $C-NEUTRAL-64; }
 }
 
 .composer-mode-icon {

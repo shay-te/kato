@@ -206,6 +206,7 @@ def load_history_events(
     *,
     projects_root: Path | str | None = None,
     max_events: int = 5000,
+    tool_use_id: str = '',
 ) -> list[dict]:
     """Read the JSONL transcript and return UI-friendly raw events.
 
@@ -234,6 +235,8 @@ def load_history_events(
     try:
         with path.open('r', encoding='utf-8') as fh:
             for raw_line in fh:
+                if tool_use_id and tool_use_id not in raw_line:
+                    continue
                 event = _coerce_event(raw_line)
                 if event is not None:
                     events.append(event)
@@ -325,6 +328,14 @@ def _has_image(message) -> bool:
     return isinstance(content, list) and any(
         isinstance(block, dict) and block.get('type') == 'image' for block in content
     )
+
+
+def message_blocks(raw: dict, kind: str) -> list[dict]:
+    message = raw.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [block for block in content if isinstance(block, dict) and block.get('type') == kind]
 
 
 def _is_tool_result_only(message) -> bool:

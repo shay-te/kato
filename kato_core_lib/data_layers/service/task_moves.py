@@ -51,6 +51,7 @@ ITS_RUN_FAILED = 'its run failed'
 ITS_PULL_REQUESTS_ARE_OPEN = 'its pull requests are open'
 OPERATOR_PRESSED_DONE = 'the operator pressed Done'
 OPERATOR_MARKED_IT_DONE = 'the operator marked it done'
+OPERATOR_CHANGED_STATUS = 'the operator changed the task status'
 COUNTED_DONE_ON_ITS_PLAN = 'it was counted as done on its plan'
 HANDED_OVER = 'the operator handed it over to someone else'
 

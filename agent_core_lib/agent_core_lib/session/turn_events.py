@@ -118,6 +118,19 @@ def reasoning(text: str) -> dict[str, Any]:
     return completed_item(TURN_ITEM_REASONING, text=str(text or ''))
 
 
+_TAIL_BYTES = 16 * 1024
+
+
+def output_tail(output: str, *, total: int = 0, truncated: bool = False) -> dict:
+    """Bound logs by bytes while keeping the last complete UTF-8 characters."""
+    data = output.encode('utf-8', errors='replace')
+    return {
+        'output': data[-_TAIL_BYTES:].decode('utf-8', errors='ignore'),
+        'total_bytes': max(total, len(data)),
+        'truncated': truncated or total > len(data) or len(data) > _TAIL_BYTES,
+    }
+
+
 def command_execution(
     command: str, *, output: str = '', exit_code: int | None = None,
 ) -> dict[str, Any]:

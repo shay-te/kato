@@ -34,6 +34,9 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from agent_core_lib.agent_core_lib.session.turn_events import output_tail
+from claude_core_lib.claude_core_lib.session.history import message_blocks
+
 #: Tools whose call starts work that outlives the turn.
 BACKGROUND_TOOLS = frozenset({'Monitor', 'Workflow'})
 #: A ``task_updated`` status that means the job is over.
@@ -55,17 +58,25 @@ class BackgroundJobs(object):
     def outstanding(self) -> frozenset[str]:
         return frozenset(self._jobs)
 
+    def control_request(self, task_id: str, *, stop: bool) -> dict[str, str]:
+        if not task_id or task_id not in self._jobs.values():
+            raise ValueError('This background task is no longer running in this session.')
+        return {'subtype': 'stop_task' if stop else 'get_task_output', 'task_id': task_id}
+
     def observe(self, raw: object) -> None:
         if not isinstance(raw, dict):
             return
         kind = raw.get('type')
         if kind == 'assistant':
-            for block in _tool_uses(raw):
+            for block in message_blocks(raw, 'tool_use'):
                 if _starts_background_work(block):
                     self._jobs.setdefault(str(block.get('id') or '') or self._unnamed(), '')
         elif kind == 'system':
             self._observe_system(raw)
         elif kind == 'user':
+            for block in message_blocks(raw, 'tool_result'):
+                if block.get('is_error') is True:
+                    self._finish(tool_use_id=str(block.get('tool_use_id') or ''))
             self._observe_notification_text(raw)
         self._jobs.pop('', None)
 
@@ -81,6 +92,9 @@ class BackgroundJobs(object):
         if subtype == 'task_started':
             key = tool_use_id or task_id
             if raw.get('is_backgrounded') is True or key in self._jobs:
+                # A snapshot can introduce the task before we learn its tool id.
+                if key != task_id and self._jobs.get(task_id) == task_id:
+                    del self._jobs[task_id]
                 self._jobs[key] = task_id
         elif subtype == 'task_notification':
             self._finish(tool_use_id=tool_use_id, task_id=task_id)
@@ -122,20 +136,21 @@ class BackgroundJobs(object):
                 del self._jobs[key]
 
 
+def background_output(response: dict) -> dict:
+    """Keep only a bounded plain-text tail, even if the CLI returns a full log."""
+    output = response.get('output')
+    total = response.get('total_bytes')
+    if not isinstance(output, str) or type(total) is not int or total < 0:
+        raise RuntimeError('Claude returned invalid background task output.')
+    return output_tail(output, total=total, truncated=response.get('truncated') is True)
+
+
 def outstanding_background_jobs(raw_events: Iterable[object]) -> frozenset[str]:
     """The jobs still running after ``raw_events`` (oldest first)."""
     jobs = BackgroundJobs()
     for raw in raw_events:
         jobs.observe(raw)
     return jobs.outstanding
-
-
-def _tool_uses(raw: dict) -> list[dict]:
-    message = raw.get('message')
-    content = message.get('content') if isinstance(message, dict) else None
-    if not isinstance(content, list):
-        return []
-    return [block for block in content if isinstance(block, dict) and block.get('type') == 'tool_use']
 
 
 def _starts_background_work(block: dict) -> bool:

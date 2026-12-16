@@ -281,7 +281,7 @@ class GrokCliClient(PerTurnCliAgentBehaviour):
             command.extend(['--resume', session_id])
         elif normalized_text(cwd):
             command.extend(['--cwd', single_project_root(normalized_text(cwd), additional_dirs)])
-        chosen_model = normalized_text(model) or self._model
+        chosen_model = self._model_for_run(model)
         if chosen_model:
             command.extend(['-m', chosen_model])
         if self._effort:

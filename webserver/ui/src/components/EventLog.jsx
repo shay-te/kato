@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { AgentNameProvider } from '../contexts/AgentNameContext.jsx';
 import Bubble from './Bubble.jsx';
 import Icon from './Icon.jsx';
-import MarkdownContent from './MarkdownContent.jsx';
+import { isAssistantReply, responseDocument } from './browserDocument.js';
+import CommandOutput from './CommandOutput.jsx';
+import { chatActivity } from './chatActivity.js';
 import StickyHeader from './StickyHeader.jsx';
 import CopyResponseButton from './CopyResponseButton.jsx';
 import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
@@ -51,11 +53,14 @@ const ChatTaskContext = createContext('');
 
 export default function EventLog({
   entries,
+  backgroundJobs,
+  turnInFlight = false,
   banner,
   searchQuery = '',
   searchCurrentIndex = 0,
   onSearchMatchCount,
   onOpenFile,
+  onOpenBrowserFiles,
   footer = null,
   taskId = null,
   // Backfill source for the chat's "Claude session started · …"
@@ -382,14 +387,12 @@ export default function EventLog({
 
   const agentLabel = String(agentName || '').trim() || 'Agent';
   const bannerBubble = banner && <Bubble kind={BUBBLE_KIND.SYSTEM}>{banner}</Bubble>;
-  const eventBubbles = useMemo(
-    () => window.visible.flatMap(
-      (entry, index) => bubblesFor(
-        entry, index, onOpenFile, agentLabel,
-      ),
-    ),
-    [window.visible, onOpenFile],
-  );
+  const eventBubbles = useMemo(() => {
+    const activity = chatActivity(window.visible, backgroundJobs, turnInFlight);
+    return activity.rows.flatMap((entry, index) => {
+      return bubblesFor(entry, index, onOpenFile, agentLabel, activity, taskId);
+    });
+  }, [window.visible, backgroundJobs, turnInFlight, onOpenFile, agentLabel, taskId]);
   // Group the flat bubble stream into per-prompt turns. Each turn is a
   // ``StickyPrompt`` followed by every bubble until the next prompt.
   // Wrapping a turn in its own block is what makes the sticky prompt
@@ -436,7 +439,7 @@ export default function EventLog({
         {turns.turns.map((turn) => (
           <div className="chat-turn" key={turn[0].key}>
             {turn}
-            {turnHasResponse(turn) && <TurnCopyButton />}
+            <TurnActions turn={turn} agent={agentLabel} onOpenFiles={onOpenBrowserFiles} />
           </div>
         ))}
         {/* The working indicator lives INSIDE the scroll container as
@@ -466,13 +469,6 @@ export default function EventLog({
   );
 }
 
-// True when a turn produced an actual Claude answer (an ASSISTANT bubble),
-// not just tool calls / system notices — so the copy button only shows where
-// there's response text to copy.
-function turnHasResponse(turn) {
-  return turn.some((el) => el?.props?.kind === BUBBLE_KIND.ASSISTANT);
-}
-
 // Concatenate the visible text of EVERY bubble inside a rendered turn (DOM
 // element), in order — the whole response to that prompt: assistant prose plus
 // the tool activity / notices in between, like copying a full chat reply. The
@@ -488,13 +484,20 @@ export function collectTurnResponseText(turnEl) {
     .join('\n\n');
 }
 
-// Copy-the-whole-response button pinned at the bottom of a turn (like the
-// chat apps). Walks up to its ``.chat-turn`` and copies the entire response to
-// that prompt (every bubble), with brief "Copied" feedback.
-function TurnCopyButton() {
+function TurnActions({ turn, agent, onOpenFiles }) {
+  if (!turn.some(isAssistantReply)) { return null; }
+  const hint = onOpenFiles
+    ? 'Open a snapshot of the formatted reply beside the chat'
+    : 'Select a task to open its reply in the browser pane.';
+  function openReply() { onOpenFiles([responseDocument(turn, agent)]); }
   return (
     <div className="chat-turn-actions">
       <CopyResponseButton getText={(event) => collectTurnResponseText(event.currentTarget.closest('.chat-turn'))} />
+      <button type="button" className="chat-turn-copy" aria-label="Open response in pane"
+        disabled={!onOpenFiles} data-tooltip={hint} onClick={openReply}>
+        <Icon name="panel-right" />
+        <span>Open in pane</span>
+      </button>
     </div>
   );
 }
@@ -522,7 +525,7 @@ function groupIntoTurns(bubbles) {
 }
 
 function bubblesFor(
-  entry, index, onOpenFile, agentLabel = 'Agent',
+  entry, index, onOpenFile, agentLabel, activity, taskId,
 ) {
   if (entry?.source === ENTRY_SOURCE.LOCAL) {
     const text = entry.text || '';
@@ -556,12 +559,14 @@ function bubblesFor(
     onOpenFile,
     entry?.receivedAtEpoch,
     agentLabel,
+    activity,
+    taskId,
   );
 }
 
 function serverBubblesFor(
   raw, index, isHistory = false, onOpenFile, epoch = 0,
-  agentLabel = 'Agent',
+  agentLabel, activity, taskId,
 ) {
   if (!raw || !raw.type) { return []; }
   // Codex's wire vocabulary, handled before the Claude switch — none of its
@@ -569,7 +574,7 @@ function serverBubblesFor(
   // fallback and rendered as its own TYPE NAME. A working turn read as four
   // grey chips (thread.started / turn.started / item.completed /
   // turn.completed) while the reply itself was never shown at all.
-  const codexBubbles = codexEventBubbles(raw, index);
+  const codexBubbles = codexEventBubbles(raw, index, activity.commands.get(raw));
   if (codexBubbles) { return codexBubbles; }
   switch (raw.type) {
     case CLAUDE_EVENT.SYSTEM:
@@ -626,7 +631,7 @@ function serverBubblesFor(
       }
       return [];
     case CLAUDE_EVENT.ASSISTANT:
-      return assistantBubbles(raw, index, onOpenFile);
+      return assistantBubbles(raw, index, onOpenFile, activity.tools, taskId);
     case CLAUDE_EVENT.USER:
       // Render every ``user`` envelope kato sent to Claude — typed
       // messages, kato-injected initial prompts (implementation /
@@ -682,8 +687,17 @@ function serverBubblesFor(
 //
 // Returning an EMPTY array is meaningful and different from null: it means
 // "this is Codex lifecycle noise, render nothing".
-function codexEventBubbles(raw, index) {
+function codexEventBubbles(raw, index, command) {
   const type = String(raw?.type || '');
+  if (command) {
+    const label = command.command ? `$ ${command.command}` : 'command';
+    return [
+      <Bubble key={keyOf(raw, index, 'command')} kind={BUBBLE_KIND.TOOL}>
+        <span className="bubble-tool-summary">{label}</span>
+        <CommandOutput activity={command} />
+      </Bubble>,
+    ];
+  }
   if (isCodexHidden(type)) { return []; }
 
   const failure = codexFailureText(raw);
@@ -720,8 +734,8 @@ function codexEventBubbles(raw, index) {
     // The actual reply — the thing the operator asked for, and the one part
     // of a Codex turn that was never rendered at all.
     return [
-      <Bubble key={keyOf(raw, index, 'codex-msg')} kind={BUBBLE_KIND.ASSISTANT}>
-        <MarkdownContent>{message}</MarkdownContent>
+      <Bubble key={keyOf(raw, index, 'codex-msg')} kind={BUBBLE_KIND.ASSISTANT} markdown>
+        {message}
       </Bubble>,
     ];
   }
@@ -740,10 +754,6 @@ function codexEventBubbles(raw, index) {
 
 // One line describing a non-message Codex item.
 function codexItemLabel(itemType, item) {
-  if (itemType === CODEX_ITEM.COMMAND_EXECUTION) {
-    const command = String(item.command || '').trim();
-    return command ? `$ ${command}` : 'command';
-  }
   if (itemType === CODEX_ITEM.FILE_CHANGE) {
     const changes = Array.isArray(item.changes) ? item.changes : [];
     const paths = changes.map((c) => String(c?.path || '')).filter(Boolean);
@@ -784,7 +794,7 @@ export function codexFailureText(raw) {
   return detail ? `${lead}: ${detail}` : `${lead}.`;
 }
 
-function assistantBubbles(raw, index, onOpenFile) {
+function assistantBubbles(raw, index, onOpenFile, tools, taskId) {
   const message = raw.message || {};
   const content = Array.isArray(message.content) ? message.content : [];
   const textPieces = [];
@@ -830,6 +840,8 @@ function assistantBubbles(raw, index, onOpenFile) {
       const copyBtn = details ? (
         <ToolCopyButton text={stripToolDetailPrefixes(details)} />
       ) : null;
+      const activity = tools.get(block.id);
+      const output = activity && <CommandOutput taskId={taskId} activity={activity} />;
       toolBubbles.push(
         <Bubble
           key={keyOf(raw, index, `tool-${block.id || toolBubbles.length}`)}
@@ -841,6 +853,7 @@ function assistantBubbles(raw, index, onOpenFile) {
             {copyBtn}
           </span>
           {details && <ToolDetails details={details} />}
+          {output}
         </Bubble>,
       );
     }
@@ -848,8 +861,8 @@ function assistantBubbles(raw, index, onOpenFile) {
   if (textPieces.length === 0) { return toolBubbles; }
   return [
     ...toolBubbles,
-    <Bubble key={keyOf(raw, index, 'assistant')} kind={BUBBLE_KIND.ASSISTANT}>
-      <MarkdownContent>{textPieces.join('\n')}</MarkdownContent>
+    <Bubble key={keyOf(raw, index, 'assistant')} kind={BUBBLE_KIND.ASSISTANT} markdown>
+      {textPieces.join('\n')}
     </Bubble>,
   ];
 }

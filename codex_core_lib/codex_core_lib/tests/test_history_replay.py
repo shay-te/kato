@@ -15,6 +15,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from codex_core_lib.codex_core_lib.session.history import (
     codex_home,
@@ -122,7 +123,39 @@ class HistoryShapeTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]['type'], 'user')
 
-    def test_tool_calls_and_reasoning_are_not_shown(self) -> None:
+    def test_an_execution_replays_once_with_command_status_and_bounded_output(self) -> None:
+        events = self._load([
+            {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'exec_command',
+             'arguments': '{"cmd":"npm test"}', 'call_id': 'c1'}},
+            {'type': 'event_msg', 'timestamp': '2026-05-25T10:00:00Z', 'payload': {
+                'type': 'exec_command_end', 'command': ['npm', 'test'], 'call_id': 'c1',
+                'aggregated_output': 'x' * 20000 + 'failed', 'exit_code': 1,
+            }},
+            {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1', 'output': 'copy'}},
+        ])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['timestamp'], '2026-05-25T10:00:00Z')
+        self.assertEqual(events[0]['type'], 'item.completed')
+        item = events[0]['item']
+        self.assertEqual((item['type'], item['command'], item['exit_code']), ('command_execution', 'npm test', 1))
+        self.assertTrue(item['aggregated_output'].endswith('failed'))
+        self.assertTrue(item['truncated'])
+        self.assertEqual(item['total_bytes'], 20006)
+
+    def test_lean_rollouts_match_parallel_shell_results_by_id_only(self) -> None:
+        payloads = [
+            {'type': 'function_call', 'name': 'exec_command', 'arguments': 'bad', 'call_id': 'bad'},
+            {'type': 'function_call', 'name': 'shell_command', 'arguments': '{"command":"ls"}', 'call_id': 'a'},
+            {'type': 'function_call', 'name': 'exec_command', 'arguments': '{"cmd":"pwd"}', 'call_id': 'b'},
+            {'type': 'function_call_output', 'call_id': 'b', 'output': '/work'},
+            {'type': 'function_call_output', 'call_id': 'a', 'output': 'file'},
+            {'type': 'function_call_output', 'call_id': 'bad', 'output': 'ignored'},
+        ]
+        events = self._load([{'type': 'response_item', 'payload': p} for p in payloads])
+        self.assertEqual([(e['item']['command'], e['item']['aggregated_output']) for e in events],
+                         [('pwd', '/work'), ('ls', 'file')])
+
+    def test_unmatched_tool_calls_and_reasoning_are_not_shown(self) -> None:
         events = self._load([
             {'type': 'response_item', 'payload': {'type': 'reasoning'}},
             {'type': 'response_item', 'payload': {'type': 'function_call'}},
@@ -133,6 +166,21 @@ class HistoryShapeTests(unittest.TestCase):
 
     def test_an_empty_message_is_dropped(self) -> None:
         self.assertEqual(self._load([_message('user', '   ')]), [])
+
+    def test_bad_payloads_do_not_hide_the_next_timestamped_message(self) -> None:
+        events = self._load([
+            {}, {'type': 'response_item', 'payload': None},
+            {'type': 'event_msg', 'payload': {'type': 'message'}},
+            {'type': 'event_msg', 'payload': {'type': 'exec_command_end', 'command': 'ls', 'aggregated_output': []}},
+            {**_message('assistant', 'next'), 'timestamp': '2026-05-25T10:00:00Z'},
+        ])
+        self.assertEqual([event['timestamp'] for event in events], ['2026-05-25T10:00:00Z'])
+
+    def test_rollout_disappearing_during_lookup_or_open_is_empty(self) -> None:
+        _rollout(self.home, 'abc', [_message('user', 'message')])
+        for operation in ('rglob', 'open'):
+            with self.subTest(operation=operation), patch.object(Path, operation, side_effect=FileNotFoundError):
+                self.assertEqual(load_history_events('abc', home=self.home), [])
 
     def test_multi_part_content_is_joined(self) -> None:
         events = self._load([{

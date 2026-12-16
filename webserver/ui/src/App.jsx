@@ -12,6 +12,8 @@ import { unpackPermissionEnvelope } from './utils/permissionEnvelope.js';
 import MenuHandle from './components/MenuHandle.jsx';
 import MenuFooter from './components/MenuFooter.jsx';
 import Layout from './components/Layout.jsx';
+import BrowserPane from './components/BrowserPane.jsx';
+import { useTaskBrowser } from './hooks/useTaskBrowser.js';
 import OrchestratorActivityFeed from './components/OrchestratorActivityFeed.jsx';
 import PanelCard from './components/PanelCard.jsx';
 import PlanPane from './components/PlanPane.jsx';
@@ -141,6 +143,8 @@ registerOnEvict(clearFileContentCacheForTask);
 
 export default function App() {
   const [activeTaskId, setActiveTaskIdState] = useState('');
+  const browser = useTaskBrowser(activeTaskId);
+  const { forget: forgetBrowsers, hide: hideBrowser, tasks: browserTasks } = browser;
   // The chat-composer textarea owns its own value (see
   // ``MessageForm`` for why — it's the per-keystroke perf fix).
   // App talks to it via ``composerRef.current.appendFragment(...)``
@@ -414,8 +418,9 @@ export default function App() {
     if (!ids.size) { return; }
     dropReviewLoopTabs([...ids]);
     forgetFileTabs([...ids]);
+    forgetBrowsers(ids);
     if (openTabsRef.current.some((tab) => ids.has(tab.taskId))) { showFileTabs([], null); }
-  }, [dropReviewLoopTabs]);
+  }, [dropReviewLoopTabs, forgetBrowsers]);
 
   // Everything that must happen LOCALLY once the server has forgotten a task.
   // Every delete reaches it through ``forgottenTasks`` (a task's ✕, the bulk
@@ -451,10 +456,10 @@ export default function App() {
   // browser's storage). Kato's tab list is the record of what exists.
   useEffect(() => {
     if (!sessionsLoaded) { return; }
-    const tracked = [...reviewLoopTabs, ...rememberedFileTabTaskIds()];
+    const tracked = [...reviewLoopTabs, ...rememberedFileTabTaskIds(), ...browserTasks.keys()];
     const gone = vanishedTaskIds(tracked, sessions);
     if (gone.length) { closeTaskTabs(gone); }
-  }, [sessions, sessionsLoaded, reviewLoopTabs, closeTaskTabs]);
+  }, [sessions, sessionsLoaded, reviewLoopTabs, browserTasks, closeTaskTabs]);
 
   const doForgetTask = useCallback(async (taskId, markDone = false) => {
     if (!taskId) { return; }
@@ -677,9 +682,7 @@ export default function App() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const resizer = useResizable({
-    storageKey: RIGHT_PANE_STORAGE_KEY,
-    defaultWidth: RIGHT_PANE_DEFAULT_WIDTH,
+  const rightBounds = {
     minWidth: RIGHT_PANE_MIN_WIDTH,
     // Cap so the centre pane always keeps CENTER_PANE_MIN_WIDTH: dragging the
     // chat wider collapses the LEFT tree, never squeezes the centre below
@@ -689,7 +692,15 @@ export default function App() {
       Math.min(RIGHT_PANE_MAX_WIDTH, viewportWidth - CENTER_PANE_MIN_WIDTH),
     ),
     anchor: 'right',
+  };
+  const chatResizer = useResizable({
+    ...rightBounds, storageKey: RIGHT_PANE_STORAGE_KEY, defaultWidth: RIGHT_PANE_DEFAULT_WIDTH,
   });
+  const browserResizer = useResizable({
+    ...rightBounds, storageKey: 'kato.browserPaneWidth', defaultWidth: Math.round(viewportWidth * 0.4),
+  });
+  const resizer = browser.visible ? browserResizer : chatResizer;
+  const resizeChat = browser.visible ? undefined : chatResizer.onPointerDown;
   const leftResizer = useResizable({
     storageKey: LEFT_PANE_STORAGE_KEY,
     defaultWidth: LEFT_PANE_DEFAULT_WIDTH,
@@ -708,10 +719,11 @@ export default function App() {
   // tab, the draft or the activity — everything else hidden. Each "show X"
   // used to clear the others itself, four lines a time.
   const showInCentre = useCallback(({ loop = '', newTask = false, activity = false } = {}) => {
+    hideBrowser();
     setActiveReviewLoopTab(loop);
     setNewTaskActive(newTask);
     setActivityShown(activity);
-  }, []);
+  }, [hideBrowser]);
   // The rail's status line opens (or returns to) the activity's tab.
   const openActivity = useCallback(() => {
     setActivityOpen(true);
@@ -1234,18 +1246,8 @@ export default function App() {
           )}
         />
       }
-      // New 3-column layout, left → right:
-      //   left   Files + Changes tree (fixed-width column)
-      //   center Monaco read-only editor (driven by openFile)
-      //   right  Chat session (resizable via the existing resizer)
-      //
-      // ``width`` + ``onResizePointerDown`` deliberately omitted
-      // on the files pane — that pair used to size the pane via an
-      // inline ``style={{ width }}``, which now lives in the LEFT
-      // grid cell whose track is fixed. Leaving it in would let
-      // the pane bleed past its cell into the editor column.
-      // The resizer keeps driving ``--right-pane-width`` for the
-      // chat column on the right.
+      browserOpen={browser.visible}
+      browser={<BrowserPane browser={browser} onResizePointerDown={browserResizer.onPointerDown} />}
       left={
         <RightPane
           activeTaskId={activeTaskId}
@@ -1267,10 +1269,14 @@ export default function App() {
           onActivity={handleSessionEvent}
           onPendingPermissionChange={handlePendingPermissionChange}
           composerRef={composerRef}
-          onResizePointerDown={resizer.onPointerDown}
+          onResizePointerDown={resizeChat}
+          browserOpen={browser.visible}
+          onToggleBrowser={browser.toggle}
+          onOpenBrowserFiles={browser.openFiles}
           onOpenFile={handleOpenFile}
           onRegisterReconnect={handleRegisterReconnect}
           onWorkspaceMutated={handleWorkspaceMutated}
+          onTicketStateChanged={refresh}
           planAvailable={planAvailable}
           onOpenPlan={handleOpenPlan}
           onForgetTask={doForgetTask}

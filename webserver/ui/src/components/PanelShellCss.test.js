@@ -29,6 +29,14 @@ test('the top-tabs shell puts an 8px gutter around and between the panels', () =
   assertDeclaration(body, 'padding', '0 8px 8px');
 });
 
+test('opening the right pane slides it in from the right unless motion is reduced', () => {
+  assertDeclaration(ruleBody('#layout.has-browser'), 'overflow', 'clip');
+  const pane = ruleBody('#layout.has-browser > .browser-pane');
+  assertDeclaration(pane, 'animation', 'browser-pane-in 220ms ease-out');
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*#layout\.has-browser > \.browser-pane\s*\{/);
+  assert.match(css, /@keyframes browser-pane-in\s*\{\s*from\s*\{\s*transform: translateX\(calc\(100% \+ 8px\)\)/);
+});
+
 test('the task header stays full-bleed above the cards, in the first row', () => {
   // Negative horizontal margins cancel the shell padding; the header also
   // carries the vertical gutter down to the panel tops.

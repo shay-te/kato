@@ -1,6 +1,8 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from './Icon.jsx';
+import HtmlPreview from './HtmlPreview.jsx';
+import { isVisualFence } from './htmlPreview.js';
 import { useCopyAction } from '../hooks/useCopyAction.js';
 
 // Renders Claude assistant text as GitHub-flavored markdown.
@@ -8,14 +10,15 @@ import { useCopyAction } from '../hooks/useCopyAction.js';
 // lists, tables, links, inline code, etc.) falls through to the
 // default react-markdown renderers.
 
-export default function MarkdownContent({ children }) {
+export default function MarkdownContent({ children, chat = false, local = false }) {
+  const components = local ? LOCAL_COMPONENTS : chat ? CHAT_COMPONENTS : MARKDOWN_COMPONENTS;
   const source = typeof children === 'string'
     ? children
     : String(children ?? '');
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      components={MARKDOWN_COMPONENTS}
+      components={components}
     >
       {source}
     </ReactMarkdown>
@@ -30,36 +33,48 @@ function InlineCode({ children }) {
   return <code className="md-inline-code">{children}</code>;
 }
 
-function PreBlock({ children }) {
+function ChatPreBlock({ children }) {
+  return <PreBlock chat>{children}</PreBlock>;
+}
+
+function PreBlock({ children, chat = false }) {
   const child = Array.isArray(children) ? children[0] : children;
   const childClassName = child?.props?.className || '';
   const langMatch = /language-([\w-]+)/.exec(childClassName);
   const language = langMatch ? langMatch[1] : '';
   const text = childrenToText(child?.props?.children);
-  return <FencedCodeBlock language={language} text={text} />;
+  const preview = chat && isVisualFence(language);
+  return <FencedCodeBlock language={language} text={text} preview={preview} />;
 }
 
-function FencedCodeBlock({ language, text }) {
+export function FencedCodeBlock({ language, text, preview }) {
   const { copied, copy } = useCopyAction();
+  const className = `md-code-block-code language-${language || 'plain'}`;
+  const label = language || 'code';
+  const copyLabel = copied ? 'Copied' : 'Copy code';
+  const tooltip = copied ? 'Copied!' : copyLabel;
+  const icon = copied ? 'check' : 'copy';
+  const copyButton = (
+    <button type="button" className="md-code-block-copy"
+      onClick={(e) => { copy(text, e); }} aria-label={copyLabel} data-tooltip={tooltip}>
+      <Icon name={icon} />
+    </button>
+  );
+  const code = (
+    <pre className="md-code-block-pre">
+      <code className={className}>{text}</code>
+    </pre>
+  );
+  if (preview) {
+    return <HtmlPreview key={text} text={text} copyButton={copyButton}>{code}</HtmlPreview>;
+  }
   return (
     <div className="md-code-block">
       <div className="md-code-block-header">
-        <span className="md-code-block-lang">{language || 'code'}</span>
-        <button
-          type="button"
-          className="md-code-block-copy"
-          onClick={(e) => copy(text, e)}
-          aria-label={copied ? 'Copied' : 'Copy code'}
-          data-tooltip={copied ? 'Copied!' : 'Copy code'}
-        >
-          <Icon name={copied ? 'check' : 'copy'} />
-        </button>
+        <span className="md-code-block-lang">{label}</span>
+        {copyButton}
       </div>
-      <pre className="md-code-block-pre">
-        <code className={`md-code-block-code language-${language || 'plain'}`}>
-          {text}
-        </code>
-      </pre>
+      {code}
     </div>
   );
 }
@@ -91,3 +106,12 @@ const MARKDOWN_COMPONENTS = {
   code: InlineCode,
   a: MarkdownLink,
 };
+const CHAT_COMPONENTS = { ...MARKDOWN_COMPONENTS, pre: ChatPreBlock };
+
+// Opening a local document must not fetch image URLs embedded in the file.
+function LocalImage({ alt }) {
+  const label = alt || 'Image';
+  return <span>{label}</span>;
+}
+
+const LOCAL_COMPONENTS = { ...CHAT_COMPONENTS, img: LocalImage };

@@ -2,7 +2,7 @@ import { useMaximizedPane } from '../hooks/useMaximizedPane.js';
 import { MAXIMIZED_PANE, filesRailShown } from '../utils/maximizedPanePref.js';
 
 export default function Layout({
-  top, left, center, right,
+  top, left, center, right, browser, browserOpen = false,
   rightWidth, leftWidth, filesCollapsed = false,
 }) {
   // A maximized pane (the chat, or the centre) takes the whole window and the
@@ -25,6 +25,8 @@ export default function Layout({
   const collapsed = top && !maximized && filesCollapsed;
   const className = [
     top ? 'has-top-tabs' : '',
+    browserOpen ? 'has-browser' : '',
+    browserOpen && maximized === MAXIMIZED_PANE.BROWSER ? 'is-browser-maximized' : '',
     top && maximized === MAXIMIZED_PANE.CHAT ? 'is-chat-maximized' : '',
     top && maximized === MAXIMIZED_PANE.CENTER ? 'is-center-maximized' : '',
     top && (collapsed || filesRailShown(maximized)) ? 'has-files-rail' : '',
@@ -46,6 +48,7 @@ export default function Layout({
       {left}
       {center}
       {right}
+      {browser}
     </div>
   );
 }

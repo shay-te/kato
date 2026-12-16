@@ -29,7 +29,7 @@ from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
     fix_session_id,
 )
-from claude_core_lib.claude_core_lib.session.background_jobs import BackgroundJobs
+from claude_core_lib.claude_core_lib.session.background_jobs import BackgroundJobs, background_output
 from claude_core_lib.claude_core_lib.session.wire_protocol import (
     CLAUDE_EVENT_ASSISTANT,
     CLAUDE_EVENT_CONTROL_REQUEST,
@@ -642,7 +642,8 @@ class StreamingClaudeSession(object):
             if event_type == CLAUDE_EVENT_RESULT:
                 # Turn closed: still working only while a background job it
                 # (or an earlier turn) started has not reported back.
-                return bool(self._outstanding_background_jobs(events))
+                with self._background_jobs_lock:
+                    return bool(self._current_background_jobs().outstanding)
             if event_type in ('assistant', 'stream_event', 'user'):
                 return True
             if (
@@ -667,17 +668,24 @@ class StreamingClaudeSession(object):
             return False
         return (time.time() - last_sent) < TURN_ACK_GRACE_SECONDS
 
-    def _outstanding_background_jobs(self, events: list[SessionEvent]) -> frozenset[str]:
-        """The background jobs still running, caught up with ``events`` (the
-        append-only log) — only the events added since the last call are read."""
+    def _current_background_jobs(self) -> BackgroundJobs:
+        """Called under the jobs lock. Read only new entries in the append-only log."""
+        events, total = self.events_after(self._background_jobs_seen)
+        if total < self._background_jobs_seen:
+            self._background_jobs = BackgroundJobs()
+            events, total = self.events_after(0)
+        for event in events:
+            self._background_jobs.observe(event.raw)
+        self._background_jobs_seen = total
+        return self._background_jobs
+
+    def background_job(self, job_id: str, *, stop: bool, session_id: str) -> dict:
+        if session_id and session_id != self.agent_session_id:
+            raise ValueError('The active agent session has changed.')
         with self._background_jobs_lock:
-            if len(events) < self._background_jobs_seen:
-                self._background_jobs = BackgroundJobs()
-                self._background_jobs_seen = 0
-            for event in events[self._background_jobs_seen:]:
-                self._background_jobs.observe(event.raw)
-            self._background_jobs_seen = len(events)
-            return self._background_jobs.outstanding
+            request = self._current_background_jobs().control_request(job_id, stop=stop)
+        response = self._send_control_request(request, timeout=5)
+        return {'ok': True} if stop else background_output(response)
 
     @property
     def user_messages_sent(self) -> int:

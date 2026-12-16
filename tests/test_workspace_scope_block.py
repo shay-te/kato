@@ -29,6 +29,7 @@ from kato_core_lib.data_layers.data.fields import PullRequestFields
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
 from kato_core_lib.helpers.workspace_refusal_guidance import (
+    KATO_AGENT_GUIDANCE,
     KATO_WORKSPACE_REFUSAL_GUIDANCE,
 )
 from provider_client_base.provider_client_base.data.review_comment import ReviewComment
@@ -241,11 +242,13 @@ class MultiBackendGuidanceParityTests(unittest.TestCase):
     # Codex/OpenHands lead with their own filesystem-scope preamble, so the
     # boundary block is PRESENT (assertIn) rather than first (Claude's contract).
     def test_codex_includes_kato_guidance_when_wired(self) -> None:
-        client = self._codex(workspace_refusal_guidance=KATO_WORKSPACE_REFUSAL_GUIDANCE)
+        client = self._codex(workspace_refusal_guidance=KATO_AGENT_GUIDANCE)
         prompt = client._build_implementation_prompt(
             self._task(), self._prepared_task(['/x/workspaces/PROJ-1/client']),
         )
         self.assertIn('WORKSPACE SCOPE', prompt)
+        self.assertIn('fenced `html` or `svg` block', prompt)
+        self.assertIn('Run JavaScript', prompt)
         self.assertIn('WHEN YOU MUST REFUSE', prompt)
         self.assertIn('kato:repo:', prompt)
 

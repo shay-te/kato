@@ -68,4 +68,9 @@ KATO_GIT_REQUEST_GUIDANCE = agent_guidance_text()
 # exactly the path that missed it.
 KATO_AGENT_GUIDANCE = (
     f'{KATO_WORKSPACE_REFUSAL_GUIDANCE}\n\n{KATO_GIT_REQUEST_GUIDANCE}'
+    '\n\n# Inline chat previews\n'
+    'When asked to show a chart, dashboard or visual preview in chat, put a '
+    'self-contained visual in a fenced `html` or `svg` block. Include styles and '
+    'data inline. Avoid external dependencies. Show a useful static view first. '
+    'The operator can choose Run JavaScript for interactive controls.'
 )

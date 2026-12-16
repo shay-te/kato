@@ -1,5 +1,6 @@
 import { BUBBLE_KIND } from '../constants/bubbleKind.js';
 import { useAgentName } from '../contexts/AgentNameContext.jsx';
+import MarkdownContent from './MarkdownContent.jsx';
 
 const KIND_LABELS = {
   [BUBBLE_KIND.USER]: 'You',
@@ -17,18 +18,19 @@ const KIND_LABELS = {
 // record opposite outcomes — an approval and a denial are both `system`, and
 // rendered identically they were indistinguishable at a glance in a long
 // feed ("he shows the same color if I approve or deny").
-export default function Bubble({ kind, children, agentName = '', tone = '' }) {
+export default function Bubble({ kind, children, agentName = '', tone = '', markdown = false }) {
   const contextName = useAgentName();
   const label = kind === BUBBLE_KIND.ASSISTANT
     ? (agentName || contextName)
     : (KIND_LABELS[kind] || kind);
   const className = tone ? `bubble ${kind} ${tone}` : `bubble ${kind}`;
+  const content = markdown ? <MarkdownContent chat>{children}</MarkdownContent> : children;
   return (
     <div className={className}>
       <span className="bubble-dot" aria-hidden="true" />
       <div className="bubble-body">
         <div className="bubble-label">{label}</div>
-        <div className="bubble-content">{children}</div>
+        <div className="bubble-content">{content}</div>
       </div>
     </div>
   );

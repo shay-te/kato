@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from pathlib import Path
 
 from agent_core_lib.agent_core_lib.session.index_utils import text_from_content
+from agent_core_lib.agent_core_lib.session.turn_events import command_execution, output_tail
 
 #: Payload roles worth showing. ``developer`` is the injected system preamble
 #: (permissions, AGENTS.md) — machinery the operator did not write and did not
@@ -90,10 +92,11 @@ def load_history_events(
     if path is None:
         return []
     events: list[dict] = []
+    pending: dict[str, str] = {}
     try:
         with path.open('r', encoding='utf-8', errors='replace') as handle:
             for line in handle:
-                event = _event_from_line(line)
+                event = _event_from_line(line, pending)
                 if event is not None:
                     events.append(event)
     except OSError:
@@ -104,15 +107,55 @@ def load_history_events(
     return events
 
 
-def _event_from_line(line: str) -> dict | None:
+def _command_event(payload: dict, pending: dict[str, str]) -> dict | None:
+    kind = payload.get('type')
+    call_id = str(payload.get('call_id') or '')
+    if kind == 'function_call' and call_id and payload.get('name') in ('exec_command', 'shell_command', 'shell'):
+        try:
+            args = json.loads(payload.get('arguments'))
+        except (TypeError, ValueError):
+            return None
+        command = (args.get('cmd') or args.get('command')) if isinstance(args, dict) else None
+    elif kind == 'exec_command_end':
+        command = payload.get('command') or pending.get(call_id)
+    elif kind == 'function_call_output':
+        command = pending.get(call_id)
+    else:
+        return None
+    if isinstance(command, list) and all(isinstance(part, str) for part in command):
+        command = shlex.join(command)
+    if not isinstance(command, str) or not command.strip():
+        return None
+    if kind == 'function_call':
+        pending[call_id] = command
+        return None
+    pending.pop(call_id, None)
+    output = payload.get('aggregated_output', payload.get('output'))
+    if not isinstance(output, str):
+        return None
+    tail = output_tail(output)
+    code = payload.get('exit_code')
+    event = command_execution(command, output=tail['output'], exit_code=code if type(code) is int else None)
+    event['item'].update(id=call_id, truncated=tail['truncated'], total_bytes=tail['total_bytes'])
+    return event
+
+
+def _event_from_line(line: str, pending: dict[str, str]) -> dict | None:
     try:
         record = json.loads(line)
     except (ValueError, TypeError):
         return None
-    if not isinstance(record, dict) or record.get('type') != 'response_item':
+    if not isinstance(record, dict) or record.get('type') not in ('response_item', 'event_msg'):
         return None
     payload = record.get('payload')
-    if not isinstance(payload, dict) or payload.get('type') != 'message':
+    if not isinstance(payload, dict):
+        return None
+    if payload.get('type') != 'message':
+        event = _command_event(payload, pending)
+        if event and record.get('timestamp'):
+            event['timestamp'] = record['timestamp']
+        return event
+    if record.get('type') != 'response_item':
         return None
     role = str(payload.get('role', '') or '')
     if role not in _VISIBLE_ROLES:

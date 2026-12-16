@@ -68,6 +68,21 @@ class CliAgentSharedBehaviour(object):
     #: vendor's CLI in an error the operator is trying to act on.
     CLI_DISPLAY_NAME = '<unnamed CLI>'
 
+    def __init__(self, *, model: str = '', model_resolver=None) -> None:
+        self._model = normalized_text(model)
+        self._model_resolver = model_resolver
+
+    @property
+    def model(self) -> str:
+        """The configured model ('' = the CLI's own default)."""
+        if self._model_resolver is not None:
+            return normalized_text(self._model_resolver(self._model))
+        return self._model
+
+    def _model_for_run(self, override: str) -> str:
+        """A model chosen for this run takes precedence over the live default."""
+        return normalized_text(override) or self.model
+
     # ----- hooks the concrete transport MUST provide -------------------
     # Abstract on purpose. See the module docstring: a defaulted hook here
     # would let a transport silently lose its sandbox or its prompts.

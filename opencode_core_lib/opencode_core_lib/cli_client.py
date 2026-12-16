@@ -279,7 +279,7 @@ class OpenCodeCliClient(PerTurnCliAgentBehaviour):
         session_id = normalized_text(agent_session_id)
         if session_id:
             command.extend(['--session', session_id])
-        chosen_model = normalized_text(model) or self._model
+        chosen_model = self._model_for_run(model)
         command.extend(model_arguments(chosen_model, self._effort, generation))
         command.extend(self._extra_args)
         return command

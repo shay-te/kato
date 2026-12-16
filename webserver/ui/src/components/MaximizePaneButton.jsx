@@ -12,6 +12,11 @@ const WORDS = {
     title: 'Give the file view the whole window',
     restoreTitle: 'Restore the files tree and the chat',
   },
+  [MAXIMIZED_PANE.BROWSER]: {
+    label: 'Maximize browser',
+    title: 'Give the browser the whole window',
+    restoreTitle: 'Restore the chat and files (Escape)',
+  },
 };
 
 // THE maximize toggle of a pane — the chat's header and the centre's tab strip

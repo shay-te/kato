@@ -26,6 +26,7 @@ import ast
 import dataclasses
 import importlib
 import inspect
+import sys
 import unittest
 from pathlib import Path
 
@@ -243,6 +244,34 @@ class PublicNameTests(unittest.TestCase):
 
 
 class ClientClassParityTests(unittest.TestCase):
+    def test_model_selection_is_live_and_a_run_override_wins(self) -> None:
+        for lib in TRANSPORTS:
+            with self.subTest(lib=lib):
+                current = {'configured': ' first '}
+                client = _client(lib)(binary=sys.executable, model=' configured ', model_resolver=current.__getitem__)
+                options = dict(additional_dirs=[], agent_session_id='', resolve_binary=False, include_system_prompt=False)
+                self.assertEqual(client.model, 'first')
+                self.assertIn('first', client._build_command(**options))
+                current['configured'] = ' second '
+                self.assertIn('second', client._build_command(model=' ', **options))
+                current.clear()  # An explicit model must skip the resolver.
+                self.assertIn('override', client._build_command(model=' override ', **options))
+                with self.assertRaises(KeyError):
+                    client._build_command(**options)
+                fixed = _client(lib)(binary=sys.executable, model=' fixed ')
+                self.assertIn('fixed', fixed._build_command(**options))
+
+    def test_only_the_shared_client_reads_the_configured_model(self) -> None:
+        paths = [_REPO_ROOT / lib / lib / 'cli_client.py' for lib in TRANSPORTS]
+        paths.append(_REPO_ROOT / 'agent_core_lib/agent_core_lib/per_turn_cli_shared.py')
+        violations = []
+        for path in paths:
+            tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr in {'_model', '_model_resolver'}:
+                    violations.append(f'{path.relative_to(_REPO_ROOT)}:{node.lineno} {node.attr}')
+        self.assertEqual(violations, [], 'Use the shared CLI model selection for every transport')
+
     def test_the_same_public_methods(self) -> None:
         reference = _methods(_client('claude_core_lib'), private=False)
         for lib in TRANSPORTS:

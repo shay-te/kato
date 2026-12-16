@@ -1612,6 +1612,10 @@ def create_app(
     register_task_definition_routes(app)
     from kato_webserver.chat_image_routes import register_chat_image_routes
     register_chat_image_routes(app)
+    from kato_webserver.chat_tool_output import register_chat_output_routes
+    register_chat_output_routes(app)
+    from kato_webserver.browser_routes import register_browser_routes
+    register_browser_routes(app)
     from kato_webserver.handover_routes import register_handover_routes
     register_handover_routes(app)
     from kato_webserver.claude_models_routes import register_claude_models_routes
@@ -2248,6 +2252,49 @@ def _register_http_routes(app: Flask) -> None:
             payload['recent_events'] = []
         payload['context_usage'] = _session_context_usage(app, session, record)
         return jsonify(payload)
+
+    @app.route('/api/sessions/<task_id>/ticket-state', methods=['GET', 'POST'])
+    def session_ticket_state(task_id: str):
+        agent = app.config.get('AGENT_SERVICE')
+        if agent is None:
+            return jsonify({'error': 'Kato is still starting. Reopen the task to load its statuses.'}), 503
+        workspace = _read_workspace_record(app.config.get('WORKSPACE_MANAGER'), task_id)
+        if workspace is None or workspace.task_id != task_id:
+            return jsonify({'error': f'No workspace for task {task_id}.'}), 404
+        if request.method != 'POST':
+            choices = list(agent.task_states.move_targets(task_id))
+            reason = '' if choices else 'This ticket belongs to a tracker that is no longer connected.'
+            return jsonify({'choices': choices, 'reason': reason})
+
+        body = request.get_json(silent=True)
+        state = body.get('state') if isinstance(body, dict) else None
+        if not isinstance(state, str) or not state.strip():
+            return jsonify({'error': 'Choose a task status.'}), 400
+        try:
+            changed = agent.ticket_states.change(task_id, state)
+        except Exception as exc:
+            app.logger.exception('Could not change the status of %s', task_id)
+            return jsonify({'error': str(exc) or 'The task status could not be updated.'}), 502
+        if not changed:
+            return jsonify({'error': 'That status is unavailable. Reopen the task to reload its statuses.'}), 400
+        return jsonify({'ticket_state': state})
+
+    @app.get('/api/sessions/<task_id>/background-jobs/<job_id>/output')
+    @app.post('/api/sessions/<task_id>/background-jobs/<job_id>/stop')
+    def session_background_job(task_id: str, job_id: str):
+        session, error = _resolve_writable_session(app.config['SESSION_MANAGER'], task_id)
+        if error:
+            return error
+        control = getattr(session, 'background_job', None)
+        if control is None:
+            return jsonify({'error': 'This agent does not support background task controls.'}), 409
+        try:
+            result = control(job_id, stop=request.method == 'POST', session_id=request.args.get(AGENT_SESSION_ID, ''))
+        except ValueError as exc:
+            return jsonify({'error': str(exc)}), 409
+        except RuntimeError as exc:
+            return jsonify({'error': str(exc)}), 502
+        return jsonify(result), 200, {'Cache-Control': 'no-store'}
 
     @app.get('/api/sessions/<task_id>/context-usage')
     def get_session_context_usage(task_id: str):

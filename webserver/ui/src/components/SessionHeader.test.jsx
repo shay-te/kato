@@ -7,6 +7,8 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 
 vi.mock('../api.js', () => ({
+  fetchTicketStateChoices: vi.fn().mockResolvedValue({ choices: ['Open', 'In Progress', 'To Verify', 'Done'] }),
+  changeTicketState: vi.fn(),
   // The header's Hand over asks once per task; hidden here.
   fetchHandoverAvailability: vi.fn().mockResolvedValue({ available: false, reason: '' }),
   fetchHandoverUsers: vi.fn().mockResolvedValue({ ok: true, body: { users: [] } }),
@@ -56,6 +58,7 @@ vi.mock('../stores/toastStore.js', () => {
 });
 
 import {
+  changeTicketState, fetchTicketStateChoices,
   postSession, triggerScan, fetchTaskAgentStatus, fetchHandoverAvailability,
   updateTaskSource, stopTaskSourceUpdate,
 } from '../api.js';
@@ -949,6 +952,92 @@ describe('SessionHeader — Hand over can delete the task here', () => {
   });
 });
 
+
+describe('SessionHeader — task status', () => {
+  function header(state, refresh, taskId = 'UNA-3596') {
+    return (
+      <SessionHeader
+        session={_session({ task_id: taskId, ticket_state: state })}
+        streamLifecycle={SESSION_LIFECYCLE.STREAMING}
+        onTicketStateChanged={refresh}
+      />
+    );
+  }
+
+  function picker() {
+    return screen.getByRole('combobox', { name: 'Task status' });
+  }
+
+  test('changes To Verify to Done or Open and follows the refreshed session', async () => {
+    const refresh = vi.fn();
+    const { rerender } = render(header('To Verify', refresh));
+    const select = picker();
+    expect(select.closest('#session-header')).toBeInTheDocument();
+    expect(select).toBeDisabled();
+    expect(select.title).toMatch(/loading/i);
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue('To Verify');
+    expect(fetchTicketStateChoices).toHaveBeenCalledWith('UNA-3596');
+    expect(Array.from(select.options, (option) => option.text)).toEqual(['Open', 'In Progress', 'To Verify', 'Done']);
+    for (const state of ['Done', 'Open']) {
+      changeTicketState.mockResolvedValueOnce({ ok: true, body: { ticket_state: state } });
+      fireEvent.change(select, { target: { value: state } });
+      expect(select).toBeDisabled();
+      expect(select.title).toMatch(/updating/i);
+      await waitFor(() => expect(select).toBeEnabled());
+      expect(changeTicketState).toHaveBeenLastCalledWith('UNA-3596', state);
+      rerender(header(state, refresh));
+      expect(select).toHaveValue(state);
+    }
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  test('an unlisted status stays visible after a refused change', async () => {
+    const refresh = vi.fn();
+    changeTicketState.mockResolvedValueOnce({ ok: false, error: 'Transition denied' });
+    render(header('Waiting Deploy', refresh));
+    const select = picker();
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(screen.getByRole('option', { name: 'Waiting Deploy' })).toBeDisabled();
+    fireEvent.change(select, { target: { value: 'Open' } });
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue('Waiting Deploy');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error', message: 'Transition denied' }));
+  });
+
+  test('missing and unavailable statuses never suggest the task is Open', async () => {
+    const { rerender } = render(header(''));
+    await waitFor(() => expect(picker()).toBeEnabled());
+    expect(picker()).toHaveDisplayValue('Status');
+    fetchTicketStateChoices.mockResolvedValueOnce({ choices: [], reason: 'Tracker disconnected.' });
+    rerender(header('Done', null, 'OLD-1'));
+    await waitFor(() => expect(picker().title).toContain('Tracker disconnected.'));
+    expect(picker()).toBeDisabled();
+    expect(picker()).toHaveValue('Done');
+    fetchTicketStateChoices.mockRejectedValueOnce(new Error('Server unreachable'));
+    rerender(header('', null, 'OLD-2'));
+    await waitFor(() => expect(picker().title).toContain('Server unreachable'));
+    expect(picker()).toBeDisabled();
+    rerender(<SessionHeaderPlaceholder />);
+    expect(picker()).toBeDisabled();
+    expect(picker().title).toMatch(/select a task/i);
+  });
+});
+
+test('the right-pane button toggles the task browser and explains why it needs a task', () => {
+  let opened = false;
+  const toggle = () => { opened = !opened; };
+  const { rerender } = render(<SessionHeader session={_session()} onToggleBrowser={toggle} />);
+  fireEvent.click(screen.getByLabelText('Open browser pane'));
+  expect(opened).toBe(true);
+  rerender(<SessionHeader session={_session()} onToggleBrowser={toggle} browserOpen={opened} />);
+  expect(screen.getByLabelText('Hide browser pane')).toHaveAttribute('aria-pressed', 'true');
+  rerender(<SessionHeaderPlaceholder />);
+  const unavailable = screen.getByLabelText('Open browser pane');
+  expect(unavailable).toBeDisabled();
+  expect(unavailable.dataset.tooltip).toMatch(/select a task/i);
+});
 
 describe('SessionHeaderPlaceholder — persistent no-task bar', () => {
 

@@ -1392,3 +1392,16 @@ describe('MessageForm — attachment preview', () => {
     expect(opener.getAttribute('type')).toBe('button');
   });
 });
+
+test('the agent map opens from the composer without submitting the draft', () => {
+  const { onSubmit } = renderForm({
+    taskSummary: 'UI rebuild', agentBackend: 'claude', contextUsage: { used_tokens: 1234 },
+    availableModels: [{ id: 'sonnet', label: 'Sonnet' }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Agent map/ }));
+  expect(screen.getByText('UI rebuild')).toBeTruthy();
+  expect(screen.getByText('Sonnet · 1k tokens in context')).toBeTruthy();
+  expect(screen.getByText('No background tasks running')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onSubmit).not.toHaveBeenCalled();
+});

@@ -3,6 +3,7 @@ import { cx } from '../../utils/cx.js';
 import { createLocalTask } from '../../api.js';
 import { useAgentChoices } from '../../hooks/useAgentChoices.js';
 import { useBusyAction } from '../../hooks/useBusyAction.js';
+import { useFileSelection } from '../../hooks/useFileSelection.js';
 import { toast, toastResult } from '../../stores/toastStore.js';
 import Icon, { BusyIcon } from '../Icon.jsx';
 import MarkdownContent from '../MarkdownContent.jsx';
@@ -99,19 +100,7 @@ export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, 
       });
     }
   }
-  function carriesFiles(event) {
-    return Array.from(event.dataTransfer?.types || []).includes('Files');
-  }
-  function handlePaneDragOver(event) {
-    if (carriesFiles(event)) { event.preventDefault(); }
-  }
-  function handlePaneDrop(event) {
-    if (event.defaultPrevented) { return; }
-    const picked = Array.from(event.dataTransfer?.files || []);
-    if (picked.length === 0) { return; }
-    event.preventDefault();
-    addFiles(picked);
-  }
+  const { dropProps } = useFileSelection(addFiles);
   function handleDescriptionPaste(event) {
     const picked = Array.from(event.clipboardData?.items || [])
       .filter((item) => item.kind === 'file')
@@ -140,8 +129,7 @@ export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, 
     <section
       id="new-task-pane"
       aria-label="New task"
-      onDragOver={handlePaneDragOver}
-      onDrop={handlePaneDrop}
+      {...dropProps}
     >
       <header className="new-task-header">
         <Icon name="edit" />

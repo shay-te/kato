@@ -22,6 +22,7 @@ import threading
 import time
 from collections.abc import Callable
 
+from kato_core_lib.data_layers.service.task_moves import OPERATOR_CHANGED_STATUS, TaskMoves
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.lessons_path_utils import is_reserved_workspace_dirname
 from kato_core_lib.helpers.logging_utils import configure_logger
@@ -38,6 +39,8 @@ def _in_thread(work: Callable[[], None]) -> None:
 
 
 class TicketStates(object):
+    """Keep the task list and header in sync with the tickets' states."""
+
     def __init__(
         self,
         *,
@@ -58,6 +61,7 @@ class TicketStates(object):
         self._get_logger = provider_for(logger if logger is not None else configure_logger('TicketStates'))
         self._lock = threading.Lock()
         self._states: dict[str, str] = {}
+        self._revision = 0
         self._read_at: float | None = None
         self._reading = False
         self._said = SaidOnce()
@@ -76,8 +80,22 @@ class TicketStates(object):
             self._background(self._read_in_background)
         return current
 
+    def change(self, task_id: str, label: str) -> bool:
+        """Reject unknown choices and publish the new label only after a successful move."""
+        states = self._get_task_state_service()
+        target = states.move_targets(task_id).get(label)
+        if target is None:
+            return False
+        TaskMoves(states, logger=self._get_logger()).move(task_id, target, OPERATOR_CHANGED_STATUS)
+        with self._lock:
+            self._states[task_id.lower()] = label
+            self._revision += 1
+        return True
+
     def refresh(self) -> None:
         """Read every task's state now (one tracker call per ``BATCH_SIZE`` ids)."""
+        with self._lock:
+            revision = self._revision
         task_ids = self._task_ids()
         task_service = self._get_task_service()
         is_local = getattr(task_service, 'is_local', None)
@@ -86,6 +104,8 @@ class TicketStates(object):
         states = {task_id.lower(): state for task_id, state in self._local_states(task_service, local).items()}
         states.update(self._tracker_states(task_service, tracked))
         with self._lock:
+            if revision != self._revision:
+                return  # A status changed while the tracker was answering.
             self._states = states
             self._read_at = self._clock()
 

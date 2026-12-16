@@ -2,6 +2,24 @@
   "_about": "Background jobs a Claude session still waits on. ONE set of cases run by BOTH claude_core_lib/.../session/background_jobs.py (the server's is_working) and webserver/ui/src/utils/backgroundJobs.js (the UI reducer) — tests/test_background_jobs_parity.py and backgroundJobs.test.js. A job is outstanding from its start until it is REPORTED finished. Add a case here, never to one side only.",
   "cases": [
     {
+      "name": "a refused background tool never started and leaves other jobs alone",
+      "events": [
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "monitor", "name": "Monitor"}, {"type": "tool_use", "id": "build", "name": "Bash", "input": {"run_in_background": true}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "build", "is_error": true}]}},
+        {"type": "result"}
+      ],
+      "outstanding": ["monitor"]
+    },
+    {
+      "name": "a snapshot before task_started is the same running job",
+      "events": [
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_build", "name": "Bash", "input": {"run_in_background": true}}]}},
+        {"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1", "task_type": "local_bash"}]},
+        {"type": "system", "subtype": "task_started", "task_id": "b1", "tool_use_id": "toolu_build", "is_backgrounded": true}
+      ],
+      "outstanding": ["toolu_build"]
+    },
+    {
       "name": "UNA-3416: finished inside its own turn, as the CLI sent it",
       "events": [
         {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_npm", "name": "Bash", "input": {"command": "npm ci", "run_in_background": true}}]}},

@@ -461,8 +461,7 @@ class CodexCliClient(PerTurnCliAgentBehaviour):
             sandbox = normalized_text(sandbox_override) or self.SAFE_SANDBOX_MODE
             command.extend(['--sandbox', sandbox])
 
-        # A per-run model (the review loop's pick) outranks the client's.
-        chosen_model = normalized_text(model) or self._model
+        chosen_model = self._model_for_run(model)
         if chosen_model:
             command.extend(['-m', chosen_model])
 

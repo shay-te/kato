@@ -5,6 +5,8 @@ description = "Kato planning UI: per-task tabs that stream Claude sessions and l
 requires-python = ">=3.11"
 dependencies = [
     "flask>=3.0",
+    "flask-sock>=0.7",
+    "simple-websocket>=1.1",
 ]
 
 [project.optional-dependencies]

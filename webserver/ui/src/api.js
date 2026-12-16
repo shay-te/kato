@@ -393,6 +393,16 @@ export function fetchTaskDefinition(taskId) {
   return requestEnvelope(`/api/sessions/${encodeURIComponent(taskId)}/task-definition`, { cache: 'no-store' });
 }
 
+const TICKET_STATE = 'ticket-state';
+
+export function fetchTicketStateChoices(taskId) {
+  return fetchJson(`/api/sessions/${encodeURIComponent(taskId)}/${TICKET_STATE}`, { timeoutMs: 10000 });
+}
+
+export function changeTicketState(taskId, state) {
+  return postSession(taskId, TICKET_STATE, { state });
+}
+
 // Content (grep) search across the task's workspace repos. Returns
 // { matches: [{repo_id, path, line, text}], truncated, query }.
 export function searchTaskWorkspaceContent(taskId, query) {
@@ -812,6 +822,25 @@ export function setSessionEffort(taskId, effort) {
 // picker. Use ``fetchSessionAgentMode`` / ``setSessionAgentMode`` below and
 // compare against ``'plan'`` — one value, one endpoint, no second copy of the
 // same state to keep in step.
+
+function backgroundJobEndpoint(job, action) {
+  const query = new URLSearchParams({ [AGENT_SESSION_ID]: job.sessionId });
+  return `background-jobs/${encodeURIComponent(job.taskId)}/${action}?${query}`;
+}
+
+export function fetchToolOutput(taskId, toolId) {
+  return fetchJson(`/api/sessions/${encodeURIComponent(taskId)}/tool-output/${encodeURIComponent(toolId)}`,
+    { timeoutMs: 8000 });
+}
+
+export function fetchBackgroundOutput(taskId, job) {
+  const endpoint = backgroundJobEndpoint(job, 'output');
+  return fetchJson(`/api/sessions/${encodeURIComponent(taskId)}/${endpoint}`, { timeoutMs: 8000 });
+}
+
+export function stopBackgroundJob(taskId, job) {
+  return postSession(taskId, backgroundJobEndpoint(job, 'stop'));
+}
 
 // Context-window usage for a task's live session:
 // ``{ used_tokens, limit_tokens, model }``. Zeros mean "unknown" (no live

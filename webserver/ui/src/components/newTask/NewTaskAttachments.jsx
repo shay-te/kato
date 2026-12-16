@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useFileSelection } from '../../hooks/useFileSelection.js';
 import { toast } from '../../stores/toastStore.js';
 import { humanSize } from '../../utils/textAttachment.js';
 import { addAttachments, removeAttachmentAt } from './newTaskHelpers.js';
@@ -25,44 +25,16 @@ export function attachFiles(files, picked, onChange) {
 // not something patched in later over chat. Presentational only: ``files``
 // and its persistence live in NewTaskPane, same split as NewTaskRepositories.
 export default function NewTaskAttachments({ files, onChange }) {
-  const [dragging, setDragging] = useState(false);
-  const inputRef = useRef(null);
+  const { pick, inputProps, dropProps, dragging } = useFileSelection(ingest);
 
   function ingest(picked) {
     attachFiles(files, picked, onChange);
   }
 
-  function handlePick(event) {
-    const picked = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (picked.length) { ingest(picked); }
-  }
-  function hasFiles(event) {
-    return Boolean(Array.from(event.dataTransfer?.types || []).includes('Files'));
-  }
-  function handleDragEnter(event) {
-    if (!hasFiles(event)) { return; }
-    event.preventDefault();
-    setDragging(true);
-  }
-  function handleDragOver(event) {
-    if (!hasFiles(event)) { return; }
-    event.preventDefault();
-  }
-  function handleDrop(event) {
-    event.preventDefault();
-    setDragging(false);
-    const picked = Array.from(event.dataTransfer?.files || []);
-    if (picked.length) { ingest(picked); }
-  }
-
   return (
     <section
       className={`new-task-section new-task-attachments${dragging ? ' is-drop-target' : ''}`}
-      onDragEnter={handleDragEnter}
-      onDragOver={handleDragOver}
-      onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
+      {...dropProps}
     >
       <h4 className="new-task-section-title">
         Attachments
@@ -91,18 +63,11 @@ export default function NewTaskAttachments({ files, onChange }) {
         type="button"
         id="new-task-attach"
         className="new-task-attach-btn"
-        onClick={() => inputRef.current?.click()}
+        onClick={pick}
       >
         <span aria-hidden="true">+</span> Attach files…
       </button>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        style={{ display: 'none' }}
-        onChange={handlePick}
-        aria-label="Attach files"
-      />
+      <input {...inputProps} aria-label="Attach files" />
       <p className="new-task-attachments-hint">
         Documents and images the agent should read from the start — a spec, a CSV, a PDF, a
         screenshot. Drop them anywhere on this page, paste them into the description, or click to pick.

@@ -67,9 +67,13 @@ export default function SessionDetail({
   needsAttention = false,
   composerRef = null,
   onResizePointerDown,
+  browserOpen,
+  onToggleBrowser,
+  onOpenBrowserFiles,
   onOpenFile,
   onRegisterReconnect,
   onWorkspaceMutated,
+  onTicketStateChanged,
   planAvailable = false,
   onOpenPlan,
   onForgetTask = null,
@@ -946,6 +950,9 @@ export default function SessionDetail({
       backgroundIsWorkflow={stream.backgroundIsWorkflow}
       onSendPrompt={onSendMessage}
       onWorkspaceMutated={onWorkspaceMutated}
+      onTicketStateChanged={onTicketStateChanged}
+      browserOpen={browserOpen}
+      onToggleBrowser={onToggleBrowser}
       onRemoveTask={onForgetTask}
       searchSlot={
         <ChatSearch
@@ -1033,6 +1040,8 @@ export default function SessionDetail({
         <>
         <EventLog
           taskId={taskId}
+          backgroundJobs={stream.backgroundJobs}
+          turnInFlight={stream.turnInFlight}
           agentName={backendLabel(activeBackend) || 'Agent'}
           entries={stream.events}
           banner={banner}
@@ -1040,6 +1049,7 @@ export default function SessionDetail({
           searchCurrentIndex={searchCurrentIndex}
           onSearchMatchCount={handleSearchMatchCount}
           onOpenFile={onOpenFile}
+          onOpenBrowserFiles={onOpenBrowserFiles}
           pinRequestId={pinRequestId}
           footer={
             <>
@@ -1070,6 +1080,8 @@ export default function SessionDetail({
         <MessageForm
           ref={composerRef}
           taskId={taskId}
+          taskSummary={session?.task_summary}
+          backgroundJobs={stream.backgroundJobs}
           agentBackend={activeBackend}
           turnInFlight={stream.turnInFlight}
           onSubmit={onSendMessage}

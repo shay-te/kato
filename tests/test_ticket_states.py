@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +94,22 @@ class TicketStatesTests(unittest.TestCase):
         self.assertEqual(self.tracker.calls, [])            # …the read is in the background
         self._run_background()
         self.assertEqual(self.states.states()['una-1'], 'In Progress')
+
+    def test_background_read_skips_a_deleted_local_task(self) -> None:
+        self.tasks.local_states.clear()
+        finished = threading.Event()
+
+        def mark_read():
+            finished.set()
+            return self.now
+
+        states = TicketStates(
+            task_service=self.tasks, task_state_service=_States(), workspace_manager=self.workspaces,
+            clock=mark_read,
+        )
+        self.assertEqual(states.states(), {})
+        self.assertTrue(finished.wait(timeout=5))
+        self.assertEqual(states.states(), {'una-1': 'In Progress', 'una-2': 'Waiting Deploy'})
 
     def test_the_tracker_is_read_at_most_once_a_minute_however_often_asked(self) -> None:
         self.states.states()

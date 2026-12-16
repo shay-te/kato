@@ -123,9 +123,10 @@ vi.mock('./hooks/useSessionStream.js', async (importOriginal) => ({
 
 // Stub child components so render is fast and predictable.
 vi.mock('./components/SessionDetail.jsx', () => ({
-  default: ({ session, onForgetTask, onOpenPlan }) => (
+  default: ({ session, onForgetTask, onOpenPlan, onToggleBrowser }) => (
     <div data-testid="session-detail">
       session={session ? session.task_id : 'none'}
+      <button type="button" onClick={onToggleBrowser}>toggle-browser</button>
       {session && onOpenPlan && (
         <button type="button" onClick={() => onOpenPlan()}>view-plan</button>
       )}
@@ -184,12 +185,13 @@ vi.mock('./components/MenuFooter.jsx', () => ({
   ),
 }));
 vi.mock('./components/Layout.jsx', () => ({
-  default: ({ top, left, center, right, filesCollapsed }) => (
+  default: ({ top, left, center, right, filesCollapsed, browser, browserOpen }) => (
     <div>
       <div data-testid="layout-top">{top}</div>
       <div data-testid="layout-left" data-collapsed={filesCollapsed}>{left}</div>
       <div data-testid="layout-center">{center}</div>
       <div data-testid="layout-right">{right}</div>
+      <div data-testid="layout-browser" hidden={!browserOpen}>{browser}</div>
     </div>
   ),
 }));
@@ -435,6 +437,27 @@ describe('App — tab selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'T2' }));
     expect(screen.getByTestId('session-detail').textContent)
       .toContain('session=T2');
+  });
+
+  test('opening a file restores the editor, and removing the task releases its preview', () => {
+    const sessions = [{ task_id: 'T1' }, { task_id: 'T2' }];
+    useSessions.mockReturnValue({ sessions, refresh: vi.fn(), loaded: true });
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByText('T1'));
+    const pane = screen.getByTestId('layout-browser');
+    const toggle = screen.getByText('toggle-browser');
+    fireEvent.click(toggle);
+    const address = screen.getByLabelText('Browser address');
+    expect(address).toBeVisible();
+    fireEvent.click(screen.getByText('open-file-T1'));
+    expect(pane).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(address).toBeVisible();
+    fireEvent.click(screen.getByText('T2'));
+    expect(pane).not.toBeVisible();
+    useSessions.mockReturnValue({ sessions: sessions.slice(1), refresh: vi.fn(), loaded: true });
+    rerender(<App />);
+    expect(address).not.toBeInTheDocument();
   });
 
   test('switching tasks restores each task last opened file view', () => {

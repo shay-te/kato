@@ -1034,6 +1034,21 @@ describe('useSessionStream — the host correction covers the background wait', 
     expect(result.current.turnInFlight).toBe(true);
   });
 
+  test('returning to a running background job retains the job and its actual turn boundary', () => {
+    const { result } = renderHook(() => { return useSessionStream('T1'); });
+    emitLive({
+      type: 'system', subtype: 'task_started', task_id: 'watch', description: 'Watch files',
+      task_type: 'local_bash', is_backgrounded: true,
+    });
+    emitLive(resultEvent('finished'));
+    emitTurnState(true);
+    expect(result.current.backgroundJobs.jobs.watch?.title).toBe('Watch files');
+    expect(result.current.awaitingBackground).toBe(true);
+    emitLive({ type: 'system', subtype: 'task_notification', task_id: 'watch' });
+    expect(result.current.awaitingBackground).toBe(false);
+    expect(result.current.turnInFlight).toBe(false);
+  });
+
   test('a background wait started AFTER the correction still sticks', () => {
     // The frame is a one-shot reconcile at connect, not a mute switch.
     const { result } = renderHook(() => useSessionStream('T1'));

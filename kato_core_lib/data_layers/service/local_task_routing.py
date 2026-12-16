@@ -33,8 +33,10 @@ from local_task_core_lib.local_task_core_lib.store import (
 )
 from kato_core_lib.data_layers.data.fields import TaskCommentFields
 from kato_core_lib.data_layers.data.task import Task
+from kato_core_lib.data_layers.service.task_moves import DONE, IN_PROGRESS, IN_REVIEW, OPEN
 from kato_core_lib.data_layers.service.task_service import TaskService
 from kato_core_lib.data_layers.service.task_state_service import TaskStateService
+from kato_core_lib.helpers.issue_platform_utils import is_no_tracker
 from kato_core_lib.helpers.logging_utils import configure_logger
 
 # kato's own comments on a local task — the blocking-comment gate reads the
@@ -227,6 +229,18 @@ class LocalAwareTaskStateService(TaskStateService):
     ) -> None:
         super().__init__(config, task_data_access, done_observer=done_observer)
         self._local_tasks = local_tasks
+
+    def move_targets(self, issue_id: str) -> dict[str, str]:
+        if self._local_tasks.owns(issue_id):
+            return {
+                _STATE_LABELS[LocalTaskState.OPEN]: OPEN,
+                _STATE_LABELS[LocalTaskState.IN_PROGRESS]: IN_PROGRESS,
+                _STATE_LABELS[LocalTaskState.REVIEW]: IN_REVIEW,
+                _STATE_LABELS[LocalTaskState.DONE]: DONE,
+            }
+        if is_no_tracker(self._task_data_access.provider_name):
+            return {}
+        return super().move_targets(issue_id)
 
     def move_task_to_in_progress(self, issue_id: str) -> None:
         if not self._move_local(issue_id, LocalTaskState.IN_PROGRESS):

@@ -16,3 +16,10 @@ export function messageContentText(message) {
     .join('\n')
     .trim();
 }
+
+export function messageBlocks(raw, kind) {
+  const message = raw.message;
+  const content = message && typeof message === 'object' ? message.content : null;
+  if (!Array.isArray(content)) { return []; }
+  return content.filter((block) => block && typeof block === 'object' && block.type === kind);
+}

@@ -3,6 +3,8 @@ import test, { afterEach } from 'node:test';
 
 import {
   adoptAgentSession,
+  changeTicketState,
+  fetchTicketStateChoices,
   fetchBaseFileContent,
   fetchAgentSessions,
   fetchTaskPublishState,
@@ -475,6 +477,21 @@ test('fetchPendingPermissions sends the signature and reads a 304 as unchanged',
   assert.equal(calls[0].init.headers['If-None-Match'], '"abc"');
 });
 
+
+test('task status uses the selected session and sends only the configured state', async () => {
+  const choices = ['Open', 'To Verify', 'Done'];
+  const calls = _stubFetchResponses([
+    { ok: true, json: async () => ({ choices }) },
+    { ok: true, json: async () => ({ ticket_state: 'To Verify' }) },
+    { ok: false, status: 502, json: async () => ({ error: 'Tracker offline' }) },
+  ]);
+  assert.deepEqual(await fetchTicketStateChoices('ID 1'), { choices });
+  assert.equal((await changeTicketState('ID 1', 'To Verify')).body.ticket_state, 'To Verify');
+  assert.equal((await changeTicketState('ID 1', 'Done')).error, 'Tracker offline');
+  for (const call of calls) { assert.equal(call.url, '/api/sessions/ID%201/ticket-state'); }
+  assert.equal(calls[1].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[1].init.body), { state: 'To Verify' });
+});
 
 test('handOverTask: their kato waits for them unless the call says false', async () => {
   const calls = _stubFetch({ ok: true, status: 200, json: async () => ({ status: 'handed_over' }) });

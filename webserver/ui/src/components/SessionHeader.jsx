@@ -12,6 +12,7 @@ import PlanQueueButton from './planQueue/PlanQueueButton.jsx';
 import { taskDefinitionView } from './taskDefinition/taskDefinitionView.js';
 import ReviewLoopChip from './reviewLoop/ReviewLoopChip.jsx';
 import HandOverButton from './HandOverButton.jsx';
+import TicketStateSelect from './TicketStateSelect.jsx';
 import HeaderSeparator from './HeaderSeparator.jsx';
 import PullRequestList from './PullRequestList.jsx';
 import RenameBranchButton from './RenameBranchButton.jsx';
@@ -57,6 +58,9 @@ export default function SessionHeader({
   searchSlot = null,
   onSendPrompt = null,
   onWorkspaceMutated = null,
+  onTicketStateChanged,
+  browserOpen,
+  onToggleBrowser,
   // The tab's own delete (App's ``doForgetTask``), for Hand over's "also
   // delete it from my tasks". Not given: that option is not offered.
   onRemoveTask = null,
@@ -435,6 +439,7 @@ export default function SessionHeader({
           >
             {taskSummary}
           </button>
+          <TicketStateSelect key={session.task_id} session={session} onChanged={onTicketStateChanged} />
           {/* Where the task's review loop is right now. In the title area, not
               among the actions: the title truncates to make room, so the
               buttons never move when a loop starts or ends. */}
@@ -554,9 +559,22 @@ export default function SessionHeader({
           </button>
           <HandOverButton taskId={session.task_id} onRemoveHere={onRemoveTask} />
           {stopOrResumeButton}
+          <BrowserToggle open={browserOpen} onToggle={onToggleBrowser} />
         </div>
       </header>
     </>
+  );
+}
+
+function BrowserToggle({ open = false, onToggle }) {
+  const label = open ? 'Hide browser pane' : 'Open browser pane';
+  const hint = onToggle ? label : 'Select a task to open its browser beside the chat.';
+  const tabIndex = onToggle ? undefined : -1;
+  return (
+    <button type="button" className="session-action browser-toggle" aria-label={label}
+      aria-pressed={open} data-tooltip={hint} disabled={!onToggle} tabIndex={tabIndex} onClick={onToggle}>
+      <Icon name="panel-right" />
+    </button>
   );
 }
 
@@ -604,6 +622,7 @@ export function SessionHeaderPlaceholder() {
         <span id="session-task-summary" className="is-placeholder">
           Select a task
         </span>
+        <TicketStateSelect />
       </div>
       {/* Same groups as the live header, or the bar rearranges itself the
           moment a task is picked. */}
@@ -617,6 +636,7 @@ export function SessionHeaderPlaceholder() {
         {buttons.slice(1, 8).map(placeholderButton)}
         <HeaderSeparator />
         {buttons.slice(8).map(placeholderButton)}
+        <BrowserToggle />
       </div>
     </header>
   );

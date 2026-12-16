@@ -24,6 +24,7 @@ from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.data_access.task_data_access import TaskDataAccess
 from kato_core_lib.data_layers.service.agent_service import AgentService
 from kato_core_lib.data_layers.service.local_task_routing import (
+    LocalAwareTaskService,
     LocalAwareTaskStateService,
     NoTrackerClient,
 )
@@ -45,6 +46,7 @@ from kato_core_lib.data_layers.service.task_moves import (
     ITS_RUN_FAILED,
     KATO_STARTED_IT,
     OPEN,
+    OPERATOR_CHANGED_STATUS,
     OPERATOR_MARKED_IT_DONE,
     OPERATOR_PRESSED_DONE,
     TaskMoves,
@@ -52,6 +54,8 @@ from kato_core_lib.data_layers.service.task_moves import (
 from kato_core_lib.data_layers.service.wait_planning_service import WaitPlanningService
 from local_task_core_lib.local_task_core_lib.data.local_task import LocalTaskState
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
+from provider_client_base.provider_client_base.data.subtask import IssueStatus
+from tests.chaos_lib import build_real_workspace_service
 from tests.utils import build_task
 
 TRACKER_OPEN, TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE = (
@@ -63,9 +67,18 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 class _Board(object):
     """A tracker in memory: each ticket has a state, and a move changes it."""
 
+    supports_subtasks = True
+
     def __init__(self, tickets: dict[str, str], *, refuses: str = '') -> None:
         self.states = dict(tickets)
         self.refuses = refuses
+        self.during_read = None
+
+    def get_issues_status(self, issue_ids, state_field):
+        snapshot = {key: IssueStatus(key, state=self.states[key]) for key in issue_ids}
+        if self.during_read:
+            self.during_read()
+        return snapshot
 
     def move_issue_to_state(self, issue_id, field, state):
         if self.refuses:
@@ -144,6 +157,7 @@ class _Setup(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
         self.store = LocalTaskStore(Path(tmp.name) / 'local_tasks.json')
         self.board = _Board({'UNA-1': TRACKER_OPEN, 'UNA-2': TRACKER_OPEN})
         self.done_heard = _DoneHeard()
@@ -165,6 +179,16 @@ class _Setup(unittest.TestCase):
 
 
 class MoveTests(_Setup):
+    def test_header_offers_the_same_open_state_as_the_queue_move(self) -> None:
+        config = _config()
+        config.open_state = ''
+        states = LocalAwareTaskStateService(config, TaskDataAccess(config, self.board), self.store)
+        for queue, label in [(['Backlog', 'New'], 'Backlog'), ([], TRACKER_OPEN)]:
+            config.issue_states = queue
+            moves = TaskMoves(states, logger=self.logger)
+            moves.move('UNA-1', states.move_targets('UNA-1')[label], OPERATOR_CHANGED_STATUS)
+            self.assertEqual(self.board.states['UNA-1'], label)
+
     def test_each_move_puts_a_tracker_ticket_in_its_configured_state(self) -> None:
         for state, tracker_state in (
             (IN_PROGRESS, TRACKER_PROGRESS), (IN_REVIEW, TRACKER_REVIEW),
@@ -212,8 +236,11 @@ class MoveTests(_Setup):
         self.assertEqual(self.board.states['UNA-1'], TRACKER_OPEN)
 
     def test_no_tracker_refuses_a_ticket_but_moves_a_local_task(self) -> None:
-        moves = TaskMoves(self._states(NoTrackerClient()), logger=self.logger)
+        states = self._states(NoTrackerClient())
+        moves = TaskMoves(states, logger=self.logger)
         task_id = self.local_task()
+        self.assertEqual(states.move_targets('UNA-1'), {})
+        self.assertEqual(states.move_targets(task_id)['Done'], DONE)
         moves.move(task_id, IN_PROGRESS, CHAT_OPENED_FOR_IT)
         self.assertEqual(self.store.get(task_id).state, LocalTaskState.IN_PROGRESS)
         with self.assertRaisesRegex(ValueError, 'this install has no issue tracker'):
@@ -300,20 +327,86 @@ class FailedRunThenContinueTests(_Setup):
 class CallersMoveThroughTheServiceTests(_Setup):
     """Each real caller, with the real state service: the move and its why."""
 
-    def _agent(self, chats=None) -> AgentService:
+    def _agent(self, chats=None, *, workspaces=None) -> AgentService:
         return AgentService(
-            task_service=_MustNotRun('task_service'),
+            task_service=LocalAwareTaskService(_config(), TaskDataAccess(_config(), self.board), self.store),
             task_state_service=self.states,
             implementation_service=_MustNotRun('implementation_service'),
             testing_service=_MustNotRun('testing_service'),
             repository_service=_MustNotRun('repository_service'),
             notification_service=_MustNotRun('notification_service'),
             session_manager=chats,
+            workspace_manager=workspaces,
             logger=self.logger,
         )
 
     def _says(self, logs, why: str) -> None:
         self.assertTrue(any(why in line for line in logs.output), logs.output)
+
+    def _header(self, task_id='UNA-1'):
+        from kato_webserver.app import create_app
+        workspaces = build_real_workspace_service(self.root / 'workspaces')
+        workspaces.create(task_id=task_id, task_summary='Header', repository_ids=['api'])
+        agent = self._agent(workspaces=workspaces)
+        agent.ticket_states.refresh()
+        self.tickets = agent.ticket_states
+        self.app = create_app(agent_service=agent, workspace_manager=workspaces, session_manager=_Chats({}))
+        self.url = f'/api/sessions/{task_id}/ticket-state'
+        return self.app.test_client()
+
+    def test_header_changes_the_ticket_and_list_without_deleting_the_workspace(self) -> None:
+        client = self._header()
+        choices = client.get(self.url).get_json()['choices']
+        self.assertEqual(choices, [TRACKER_OPEN, TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE])
+        for state in (TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE, TRACKER_OPEN):
+            with self.assertLogs(self.logger, level='INFO') as logs:
+                result = client.post(self.url, json={'state': state})
+            self._says(logs, OPERATOR_CHANGED_STATUS)
+            self.assertEqual(result.get_json(), {'ticket_state': state})
+            self.assertEqual(self.board.states, {'UNA-1': state, 'UNA-2': TRACKER_OPEN})
+            self.assertEqual(client.get('/api/sessions').get_json()[0]['ticket_state'], state)
+        self.assertEqual(self.done_heard.tasks, ['UNA-1'])
+
+    def test_local_header_uses_local_names_and_store(self) -> None:
+        task_id = self.local_task()
+        client = self._header(task_id)
+        choices = client.get(self.url).get_json()['choices']
+        self.assertEqual(choices, ['Open', 'In Progress', 'In Review', 'Done'])
+        for label, state in zip(choices, LocalTaskState):
+            self.assertEqual(client.post(self.url, json={'state': label}).status_code, 200)
+            self.assertEqual(self.store.get(task_id).state, state)
+            self.assertEqual(self.tickets.states()[task_id.lower()], label)
+        self.assertNotIn(task_id, self.board.states)
+        self.assertEqual(self.done_heard.tasks, [task_id])
+
+    def test_header_rejects_bad_choices_and_unknown_tasks(self) -> None:
+        client = self._header()
+        for body in ([], {}, {'state': []}, {'state': ' '}, {'state': 'In Review'}):
+            self.assertEqual(client.post(self.url, json=body).status_code, 400)
+        self.assertEqual(client.post('/api/sessions/UNA-2/ticket-state', json={'state': TRACKER_DONE}).status_code, 404)
+        self.app.config['AGENT_SERVICE'] = None
+        self.assertEqual(client.get(self.url).status_code, 503)
+        self.assertEqual(self.board.states, {'UNA-1': TRACKER_OPEN, 'UNA-2': TRACKER_OPEN})
+
+    def test_header_retains_the_last_state_on_refusal(self) -> None:
+        client = self._header()
+        self.board.refuses = 'Transition denied'
+        with self.assertLogs(self.app.logger, level='ERROR'):
+            result = client.post(self.url, json={'state': TRACKER_DONE})
+        self.assertEqual(result.status_code, 502)
+        self.assertEqual(result.get_json()['error'], self.board.refuses)
+        self.assertEqual(self.tickets.states()['una-1'], TRACKER_OPEN)
+        self.assertEqual(self.done_heard.tasks, [])
+
+    def test_a_refresh_started_before_a_header_change_cannot_undo_it(self) -> None:
+        client = self._header()
+        self.board.during_read = lambda: client.post(self.url, json={'state': TRACKER_DONE})
+        self.tickets.refresh()
+        self.assertEqual(self.tickets.states()['una-1'], TRACKER_DONE)
+        self.board.during_read = None
+        self.board.states['UNA-1'] = TRACKER_REVIEW
+        self.tickets.refresh()
+        self.assertEqual(self.tickets.states()['una-1'], TRACKER_REVIEW)
 
     def test_the_queue_scan_moves_a_ticket_whose_agent_works_and_starts_nothing(self) -> None:
         agent = self._agent(_Chats({'UNA-1': _Chat(working=True)}))
@@ -382,7 +475,7 @@ class CallersMoveThroughTheServiceTests(_Setup):
         whys = [
             KATO_STARTED_IT, CHAT_OPENED_FOR_IT, AGENT_IS_WORKING, ITS_RUN_FAILED,
             ITS_PULL_REQUESTS_ARE_OPEN, OPERATOR_PRESSED_DONE, OPERATOR_MARKED_IT_DONE,
-            COUNTED_DONE_ON_ITS_PLAN, HANDED_OVER,
+            COUNTED_DONE_ON_ITS_PLAN, HANDED_OVER, OPERATOR_CHANGED_STATUS,
         ]
         self.assertEqual(len(set(whys)), len(whys))
 
