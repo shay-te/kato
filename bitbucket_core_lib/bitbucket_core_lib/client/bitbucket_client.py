@@ -21,6 +21,7 @@ from utils_core_lib.utils_core_lib.text_utils import (
 # Bitbucket rejected pagelen values around 100 in live API checks ("Invalid pagelen"),
 # so keep PR and PR-comment pagination at a smaller safe value.
 BITBUCKET_PAGE_LENGTH = 50
+BITBUCKET_PR_TITLE_LIMIT = 255
 
 # A pull request's ``state`` as Bitbucket names it. SUPERSEDED (replaced by
 # another pull request) was closed without merging, like DECLINED.
@@ -226,6 +227,8 @@ class BitbucketClient(PullRequestClientBase):
         destination_branch: str | None,
         description: str,
     ) -> dict[str, Any]:
+        if len(title) > BITBUCKET_PR_TITLE_LIMIT:
+            title = title[:BITBUCKET_PR_TITLE_LIMIT - 1].rstrip() + '…'
         payload = {
             PullRequestFields.TITLE: title,
             PullRequestFields.DESCRIPTION: description,

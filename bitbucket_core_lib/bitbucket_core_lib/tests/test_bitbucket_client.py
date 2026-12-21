@@ -100,6 +100,20 @@ class BitbucketClientTests(unittest.TestCase):
             },
         )
 
+    def test_create_pull_request_limits_the_final_title_without_changing_the_description(self) -> None:
+        client = BitbucketClient('https://bitbucket.example', 'bb-token')
+        prefix = 'PROJ-123 '
+        for length in (254, 255, 256, 258):
+            with self.subTest(length=length):
+                title = prefix + 'א' * (length - len(prefix))
+                response = mock_response(json_data={PullRequestFields.ID: 7})
+                with patch.object(client, '_post', return_value=response) as post:
+                    create_pull_request_with_defaults(client, title=title, description=title)
+                payload = post.call_args.kwargs['json']
+                expected = title if length <= 255 else title[:254] + '…'
+                self.assertEqual(payload[PullRequestFields.TITLE], expected)
+                self.assertEqual(payload[PullRequestFields.DESCRIPTION], title)
+
     def test_create_pull_request_retries_on_timeout(self) -> None:
         client = BitbucketClient('https://bitbucket.example', 'bb-token')
         response = mock_response(json_data={
