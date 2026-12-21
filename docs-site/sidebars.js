@@ -5,6 +5,7 @@ const sidebars = {
     'intro',
     'why-kato',
     'getting-started',
+    'skills',
     'approvals',
     'security',
     'architecture',

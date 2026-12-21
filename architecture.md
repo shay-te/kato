@@ -288,13 +288,15 @@ Created in [`provision_task_workspace_clones`](kato_core_lib/data_layers/service
 
 **Review-state TTL.** `KATO_WORKSPACE_REVIEW_TTL_SECONDS` (default 3600 = 1 hour) caps how long a `review`-status workspace persists before the cleanup loop deletes it, regardless of whether the ticket is still in the review bucket. Set to 0 to disable. Review-comment processing for tickets whose workspace was already cleaned re-clones on demand. The operator can also force immediate cleanup via the planning UI's "Forget this task" button, which calls `DELETE /api/sessions/<task_id>/workspace`.
 
-### 5.8 The lessons document
+### 5.8 Lessons and shared skills
 
-`KATO_LESSONS_PATH` (default `<KATO_WORKSPACES_ROOT>/lessons.md`) is the ONE document that carries knowledge from task to task. Every agent spawn gets a short directive naming it — never its contents — through `--append-system-prompt`, and a `PreToolUse` gate ([`lessons_gate.py`](agent_core_lib/agent_core_lib/helpers/lessons_gate.py)) refuses every other tool until the file has been read in that session. The directive ([`lessons_doc_utils.py`](agent_core_lib/agent_core_lib/helpers/lessons_doc_utils.py)) also hands the agent its upkeep: record what the task taught, once, near the end, and — past `LESSONS_BUDGET_CHARS` — leave the file smaller than it was found.
+`KATO_LESSONS_PATH` defaults to `<KATO_WORKSPACES_ROOT>/lessons.md`. A document marked `<!-- skills-index -->` delegates project knowledge and rules to [shared skills](docs-site/docs/skills.md). The [directive](agent_core_lib/agent_core_lib/helpers/lessons_doc_utils.py) tells writable agents to maintain confirmed product and repository facts in those files. Background filing leaves validated lessons pending while the marker is present.
 
-**Every write to the document is an AI edit.** Kato never appends to it. Operator corrections are captured as candidates, validated (Done-push, comment addressed, or a task deleted as done), and then FILED by [`LessonsService.file_pending`](kato_core_lib/data_layers/service/lessons_service.py): an AI run confined to that one file with only read / search / edit ([`file_editor_utils.py`](claude_core_lib/claude_core_lib/helpers/file_editor_utils.py)) that looks for a rule already covering each lesson, sharpens it in place or adds the new one where its scope is, and never leaves a duplicate. Pending lessons are removed only once the run reports them filed; a run that fails, stops early or guts the document loses nothing.
+Claude's prompt and [read gate](agent_core_lib/agent_core_lib/helpers/lessons_gate.py) share [one selector](agent_core_lib/agent_core_lib/helpers/task_skills.py) for required documents. The hook records successful line ranges per session, path and file version. A file lock protects parallel results. Missing state storage or repeated failed reads let work continue. The prompt carries paths only. Other clients receiving the directive rely on instructions alone.
 
-There is no second document. A separate "architecture doc" (`KATO_ARCHITECTURE_DOC_PATH`) used to be injected alongside it; that setting now configures nothing and is read once, at boot, to adopt the old file as the lessons document ([`adopt_legacy_document`](kato_core_lib/data_layers/service/lessons_service.py)).
+For **unmarked documents**, [`LessonsService.file_pending`](kato_core_lib/data_layers/service/lessons_service.py) sends validated corrections to a [single-file AI editor](claude_core_lib/claude_core_lib/helpers/file_editor_utils.py). The editor merges each lesson into an existing rule or adds it once. Pending lessons stay on disk until the editor reports success.
+
+Kato reads the legacy `KATO_ARCHITECTURE_DOC_PATH` once at boot for [migration](kato_core_lib/data_layers/service/lessons_service.py).
 
 ### 5.9 Planning UI (Flask + SSE + React)
 

@@ -568,7 +568,7 @@ export default function SessionHeader({
 
 function BrowserToggle({ open = false, onToggle }) {
   const label = open ? 'Hide browser pane' : 'Open browser pane';
-  const hint = onToggle ? label : 'Select a task to open its browser beside the chat.';
+  const hint = onToggle ? `${label} · Browser, files and terminal` : 'Select a task to open its browser, files and terminal.';
   const tabIndex = onToggle ? undefined : -1;
   return (
     <button type="button" className="session-action browser-toggle" aria-label={label}

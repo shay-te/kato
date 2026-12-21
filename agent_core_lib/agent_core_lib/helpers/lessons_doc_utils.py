@@ -14,7 +14,19 @@ _SKILLS_INDEX_MARKER = '<!-- skills-index -->'
 SHARED_SKILLS_DIRECTORY_ENV = 'AGENT_SHARED_SKILLS_DIRECTORY'
 _SKILLS_INDEX_ROUTING = (
     'Put rules that every task needs in the shared conventions skill. '
-    'Edit lessons.md only to keep the skills index up to date.'
+    'Edit lessons.md only to keep the skills index up to date.\n\n'
+    'After the index, read the applicable product and workspace repository map. '
+    'Read each repository skill before working in that repository. Reuse unchanged reads. '
+    'In writable tasks only, near completion, maintain a short Project Overview in each '
+    'affected repository skill: purpose, responsibilities, consumers, dependencies and '
+    'where to start. Keep cross-repo links in workspace-repository-map.md. '
+    'Keep users, business workflows and confirmed decisions in one <product>-product.md '
+    'per product. Reuse existing files. When missing, create them only for a confirmed '
+    'scope. Index each with a row like | Product `shop-api`, `shop-web` | '
+    '[Shop](skills/shop-product.md) | or | Repo `shop-api` | [API](skills/shop-api.md) |. '
+    'Update only facts established or changed by this task. Preserve manual rules and '
+    'lessons. Never include secrets, personal data, private URLs or ticket transcripts. '
+    'Leave uncertain details out. Respect read-only and approval restrictions.'
 )
 _LEGACY_RULE_ROUTING = 'Put a rule in lessons.md only if every task needs it.'
 
@@ -74,6 +86,11 @@ def shared_skill_edit_path(tool_name: str, tool_input: dict, lessons_path: str) 
     if tool_input.keys() - {'file_path', 'old_string', 'new_string', 'replace_all'}:
         return ''
     raw_path = tool_input.get('file_path')
+    return existing_skill_path(raw_path, lessons_path)
+
+
+def existing_skill_path(raw_path: object, lessons_path: str) -> str:
+    """Accept only existing Markdown files without redirects inside the skills folder."""
     if not isinstance(raw_path, str) or not raw_path or raw_path != raw_path.strip():
         return ''
     try:

@@ -376,6 +376,11 @@ not chats): `KATO_CLAUDE_TIMEOUT_SECONDS` is now an IDLE limit (no event for tha
 a healthy run at 30 minutes. Both are checked on every poll: the old check ran only when a poll came back empty.
 
 ### Lessons — how the agent gets better between tasks
+For [shared skills](docs-site/docs/skills.md), keep the `<!-- skills-index -->` marker.
+Claude verifies the index and selected skills. Maintain product and repository knowledge
+in those skills. The background editor leaves pending lessons alone in this mode.
+
+Legacy unmarked lessons documents follow this flow.
 ```
 ONE document: lessons.md (KATO_LESSONS_PATH, default <KATO_WORKSPACES_ROOT>/lessons.md)
 

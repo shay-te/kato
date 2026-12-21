@@ -161,7 +161,9 @@ The `openhands` container reuses the same `OPENHANDS_LLM_*` and `AWS_*` values f
 | `KATO_LID_AWAKE_ENABLED` | Keep running with the lid closed. Defaults to off. Mac and Windows need `kato lid-awake setup` once. Read fresh, no restart. |
 | `KATO_LID_AWAKE_HEARTBEAT_PATH` | Where the heartbeat file lives. Defaults to `~/.kato/lid-awake.heartbeat`. Set it before running `kato lid-awake setup`: the watchdog stores this path. |
 | `KATO_CLAUDE_MODEL_SMOKE_TEST_ENABLED` | Runs a small `claude -p` prompt during startup validation. Off by default. |
-| `KATO_LESSONS_PATH` | Path to the lessons file — the one document the agent reads and maintains. Kato points the agent at it in the system prompt on every spawn (autonomous, planning, chat-respawn); it is re-checked on each spawn, so edits land without a kato restart. Empty falls back to `KATO_WORKSPACES_ROOT/lessons.md`. |
+| `KATO_LESSONS_PATH` | Path to the lessons document or [shared skills index](docs-site/docs/skills.md). Defaults to `KATO_WORKSPACES_ROOT/lessons.md`. |
+| `KATO_SKILLS_DIR` | Shared Markdown folder for index links, including product and repository skills. Defaults to `skills/` beside the index. Restart Kato after changing it. |
+| `KATO_AUTO_PUSH_SKILLS_ON_DONE` | When enabled, Done can commit and push Markdown changes in the custom skills checkout to its configured upstream. This includes product overviews. Off by default. |
 | `KATO_RELEASE_NOTES_ENABLED` | Keep release notes: a dated line per task that reaches Done ("Finish & forget" with done ticked, the plan board's "Count as done", or a ticket closed in YouTrack / Jira). Default on. Read fresh on every write — no restart. |
 | `KATO_RELEASE_NOTES_PATH` | The release-notes markdown file. Empty = `~/.kato/release-notes.md`. Refused inside `KATO_WORKSPACES_ROOT` (a file there would be committed with a task). |
 | `KATO_RELEASE_NOTES_DESTINATION` | `file` (default) or `file_and_google_doc`: also copy the file into a Google Doc after each new entry. The Doc is a read-only copy; task titles and summaries leave the machine. |

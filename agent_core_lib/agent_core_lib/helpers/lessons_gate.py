@@ -1,4 +1,4 @@
-"""Hook: nothing else runs until the lessons file has been read — ALL of it.
+"""Verify complete reads of the lessons index and required task skills.
 
 The lessons file used to be pasted into the appended system prompt, which is
 what made the agent read it — and what pushed the Windows spawn command line
@@ -38,9 +38,14 @@ gate costs the task. See ``_gives_up``.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from pathlib import Path
+
+from agent_core_lib.agent_core_lib.helpers.task_skills import required_skill_paths
+from utils_core_lib.utils_core_lib.file_lock import exclusive_file_lock
+from utils_core_lib.utils_core_lib.file_snapshot import file_signature
 
 #: Directory for the per-session record. Its OWN variable rather than reusing
 #: ``read_dedupe``'s: that hook is opt-in and can be switched off, and a gate
@@ -52,13 +57,8 @@ STATE_DIR_ENV = 'AGENT_LESSONS_GATE_STATE_DIR'
 #: ``--settings`` payload; without it the gate does nothing at all.
 LESSONS_PATH_ENV = 'AGENT_LESSONS_PATH'
 
-#: Tools that are never gated. ``Read`` is how the gate is satisfied, so
-#: blocking it would be a deadlock. The rest are the agent's ways of asking a
-#: human something or ending cleanly — none of them touch the codebase, and
-#: blocking them turns the gate into a hang rather than a nudge.
-_ALWAYS_ALLOWED = frozenset({
-    'Read', 'AskUserQuestion', 'ExitPlanMode', 'TodoWrite',
-})
+# Reads must still pass through the gate so their results count.
+_ALWAYS_ALLOWED = frozenset({'AskUserQuestion', 'ExitPlanMode', 'TodoWrite'})
 
 #: The event that carries a finished read's result.
 _POST_TOOL_USE = 'PostToolUse'
@@ -105,7 +105,8 @@ def _save(path: Path, state: dict) -> bool:
         with open(path, 'w', encoding='utf-8') as handle:
             json.dump(state, handle)
         return True
-    except Exception:
+    except Exception as exc:
+        logging.getLogger(__name__).warning('Cannot save lessons gate state: %s', exc)
         return False
 
 
@@ -147,7 +148,7 @@ def _record_read(state: dict, tool_response: object) -> None:
         total = int(file_info.get('totalLines') or 0)
     except (TypeError, ValueError):
         return
-    if count <= 0:
+    if start < 1 or count <= 0 or total < start + count - 1:
         return
     state['ranges'] = _merged(
         list(state.get('ranges') or []) + [[start, start + count - 1]],
@@ -155,7 +156,7 @@ def _record_read(state: dict, tool_response: object) -> None:
     # The latest read is the authority on the file's length: it can change
     # while it is being paged through, and it is the file as it IS that has to
     # be covered.
-    state['total'] = max(total, start + count - 1)
+    state['total'] = total
     if _first_unread_line(state) == 0:
         state['read'] = True
 
@@ -220,51 +221,53 @@ def decide(payload: dict) -> dict | None:
         return None
     tool_name = str(payload.get('tool_name', '') or '')
     path = _state_path(str(payload.get('session_id', '') or ''))
+    if path is None or tool_name in _ALWAYS_ALLOWED:
+        return None
+    skills = required_skill_paths(
+        lessons_path, payload.get('cwd', ''), tool_input=payload.get('tool_input'),
+        reading=tool_name == 'Read',
+    )
+    try:
+        # Parallel Read results must not overwrite one another's coverage.
+        with exclusive_file_lock(path):
+            return _check_files(payload, path, [lessons_path, *skills])
+    except OSError as exc:
+        logging.getLogger(__name__).warning('Cannot lock lessons gate state: %s', exc)
+        return None
 
-    if tool_name == 'Read':
-        tool_input = payload.get('tool_input')
-        target = ''
-        if isinstance(tool_input, dict):
-            target = str(tool_input.get('file_path', '') or '')
-        if path is not None and _same_file(target, lessons_path):
-            state = _load(path)
+
+def _check_files(payload: dict, path: Path, required: list[str]) -> dict | None:
+    records = _load(path).get('files', {})
+    reading = payload.get('tool_name') == 'Read'
+    tool_input = payload.get('tool_input')
+    target = tool_input.get('file_path') if isinstance(tool_input, dict) else ''
+    for document in required:
+        if reading and not _same_file(target, document):
+            continue
+        version = list(file_signature(document) or ())
+        state = records.get(document, {})
+        if state.get('version') != version:
+            state = records[document] = {'version': version}
+        if reading:
             if payload.get('hook_event_name') == _POST_TOOL_USE:
                 _record_read(state, payload.get('tool_response'))
             else:
-                # The request, before it has run. It proves nothing about what
-                # was read; it is counted only so a session whose reads are
-                # never reported back can be told apart from one that never
-                # tried.
-                state['attempts'] = int(state.get('attempts') or 0) + 1
-            _save(path, state)
-        return None
-
-    if tool_name in _ALWAYS_ALLOWED:
-        return None
-    # No state directory means the record can never be written, so gating
-    # here would deny every tool for the whole session. Fail open.
-    if path is None:
-        return None
-    state = _load(path)
-    if state.get('read'):
-        return None
-    if _gives_up(state):
-        state['read'] = True
-        _save(path, state)
-        return None
-    state['denials'] = int(state.get('denials') or 0) + 1
-    # A denial that cannot be counted can never run out, and a record that
-    # cannot be written can never show the file as read. Stand down.
-    if not _save(path, state):
-        return None
-
-    return {
-        'hookSpecificOutput': {
-            'hookEventName': 'PreToolUse',
-            'permissionDecision': 'deny',
-            'permissionDecisionReason': _denial_reason(lessons_path, state),
-        },
-    }
+                state['attempts'] = state.get('attempts', 0) + 1
+            _save(path, {'files': records})
+            return None
+        if state.get('read') or _gives_up(state):
+            continue
+        state['denials'] = state.get('denials', 0) + 1
+        if not _save(path, {'files': records}):
+            return None
+        return {
+            'hookSpecificOutput': {
+                'hookEventName': 'PreToolUse',
+                'permissionDecision': 'deny',
+                'permissionDecisionReason': _denial_reason(document, state),
+            },
+        }
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,3 +1,5 @@
+import { openLocalSocket } from '../utils/localSocket.js';
+
 // Only Google Search needs a top-level session. Maps embeds keep their own iframe.
 export function needsLocalBrowser(address) {
   return ['google.com', 'www.google.com'].includes(address?.host)
@@ -27,9 +29,7 @@ export function browserPoint(element, event, type) {
 }
 
 export function openLocalBrowser(image, url, onLocation, onFrame, onError) {
-  const endpoint = new URL('/api/browser/session', window.location.href);
-  endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-  const socket = new WebSocket(endpoint.href);
+  const socket = openLocalSocket('/api/browser/session');
   let connected = false;
   let closed = false;
   let visible = true;

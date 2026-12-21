@@ -4,7 +4,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey.js';
 import { useNowSeconds } from '../hooks/useNowSeconds.js';
 import { outstandingBackgroundJobs } from '../utils/backgroundJobs.js';
 import { countNoun } from '../utils/pluralize.js';
-import { jobDescription, jobTitle, mapSummary, sessionDescription } from './agentMapHelpers.js';
+import { jobStatus, jobTitle, mapSummary, sessionDescription } from './agentMapHelpers.js';
 import BackgroundJobDetails from './BackgroundJobDetails.jsx';
 import Icon from './Icon.jsx';
 import ModalShell from './ModalShell.jsx';
@@ -14,7 +14,7 @@ export default function AgentMap(props) {
   const trigger = useRef(null);
   const keys = outstandingBackgroundJobs(props.backgroundJobs);
   const label = `Agent map · ${countNoun(keys.length, 'background task')}`;
-  const dot = keys.length > 0 && <span className="agent-map-dot" />;
+  const badge = keys.length > 0 && <span className="agent-map-count">{keys.length}</span>;
   function close() {
     setOpen(false);
     trigger.current?.focus();
@@ -30,7 +30,7 @@ export default function AgentMap(props) {
         data-tooltip={label} onClick={() => { setOpen(true); }}
       >
         <Icon name="agent-map" />
-        {dot}
+        {badge}
       </button>
       {dialog}
     </>
@@ -57,11 +57,18 @@ function AgentMapDialog(props) {
   const rows = !active && keys.map((key, index) => {
     const job = jobs[key];
     const focus = index === 0;
+    const progress = job.progress && <span className="agent-map-progress">{job.progress}</span>;
+    const indicator = job.taskId ? 'agent-map-dot' : 'agent-map-dot starting';
     return (
       <button type="button" className="agent-map-card" key={key} autoFocus={focus}
         onClick={() => { setSelected(key); }}>
-        <span className="agent-map-dot" />
-        <span>{jobTitle(job)}<small>{jobDescription(job, now)}</small></span>
+        <span className={indicator} />
+        <span className="agent-map-text">
+          <strong>{jobTitle(job)}</strong>
+          <small>{jobStatus(job, now, false)}</small>
+          {progress}
+        </span>
+        <Icon name="chevron-right" />
       </button>
     );
   });
@@ -71,7 +78,7 @@ function AgentMapDialog(props) {
   ) : (
     <>
       <div className="agent-map-card">
-        <span className="agent-map-root" />
+        <span className="agent-map-root"><Icon name="agent-map" /></span>
         <span>{summary}<small>{sessionDescription(props)}</small></span>
       </div>
       <div className="agent-map-summary">{mapSummary(keys.length, agentName)}</div>

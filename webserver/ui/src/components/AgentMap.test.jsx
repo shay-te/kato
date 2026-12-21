@@ -35,6 +35,7 @@ test('only the selected job is polled and stopped, then its completion returns t
     type: 'system', subtype: 'task_started', task_id: 'other', description: 'Lint', is_backgrounded: true,
   });
   const { rerender } = render(<AgentMap {...props} backgroundJobs={jobs} />);
+  expect(screen.getByRole('button', { name: /Agent map/ })).toHaveTextContent('2');
   click(/Agent map · 2 background tasks/);
   expect(screen.getByText('Sonnet · 179k tokens in context')).toBeTruthy();
   expect(screen.getByText(/shell · 1m 2\ds/)).toBeTruthy();
@@ -64,6 +65,7 @@ test('no controller is invoked before an agent reports a task ID', () => {
   ] } });
   render(<AgentMap {...props} backgroundJobs={jobs} />);
   click(/Agent map/);
+  expect(screen.getByText('Starting · monitor')).toBeVisible();
   click(/Monitor logs/);
   const button = screen.getByRole('button', { name: 'Stop' });
   expect(button.disabled).toBe(true);
@@ -133,6 +135,9 @@ test('a background agent reports its latest progress without polling a shell log
   });
   render(<AgentMap {...props} backgroundJobs={jobs} />);
   click(/Agent map/);
+  const row = screen.getByRole('button', { name: /Read project docs/ });
+  expect(row).toHaveTextContent('Running · subagent');
+  expect(row).toHaveTextContent('Reading README.md');
   click(/Read project docs/);
   expect(screen.getByText('Reading README.md')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Stop' }).disabled).toBe(false);

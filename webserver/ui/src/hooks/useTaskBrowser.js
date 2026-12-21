@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  EMPTY_BROWSER, addBrowserTabs, browserTabsByTask, closeBrowserTab, navigateBrowser,
+  EMPTY_BROWSER, addBrowserTabs, addTerminalTab, browserTabsByTask, closeBrowserTab, navigateBrowser,
+  rememberBrowserTasks, restoreBrowserTasks,
 } from '../components/browserTabs.js';
 import { useEscapeKey } from './useEscapeKey.js';
 import { useMaximizedPane } from './useMaximizedPane.js';
@@ -10,18 +11,23 @@ function restoreLayout() {
   writeMaximizedPane(MAXIMIZED_PANE.NONE);
 }
 
-// Keep addresses in memory only. A page URL can contain a temporary login token.
 export function useTaskBrowser(taskId) {
-  const [tasks, setTasks] = useState(() => { return new Map(); });
-  const nextKey = useRef(1);
+  const [tasks, setTasks] = useState(restoreBrowserTasks);
+  const nextKey = useRef(tasks.size + 1);
+  const previousTasks = useRef(tasks);
+  useEffect(() => {
+    rememberBrowserTasks(previousTasks.current, tasks);
+    previousTasks.current = tasks;
+  }, [tasks]);
   const current = tasks.get(taskId) || EMPTY_BROWSER;
   const maximized = useMaximizedPane();
   const full = maximized === MAXIMIZED_PANE.BROWSER;
   const visible = current.open && (!maximized || full);
   useEscapeKey(restoreLayout, full);
   useEffect(() => {
-    if (full && !current.open) { restoreLayout(); }
-  }, [full, current.open]);
+    // The last active task arrives after the first session list loads.
+    if (full && !current.open && (taskId || !tasks.size)) { restoreLayout(); }
+  }, [full, current.open, taskId, tasks.size]);
   const update = useCallback((change) => {
     setTasks((prev) => {
       const state = prev.get(taskId) || EMPTY_BROWSER;
@@ -50,6 +56,10 @@ export function useTaskBrowser(taskId) {
     update((state) => { return addBrowserTabs(state, firstKey, files); });
   }
   function add() { openFiles([null]); }
+  function addTerminal() {
+    const key = nextKey.current++;
+    update((state) => { return addTerminalTab(state, key, taskId); });
+  }
   function toggle() {
     if (visible) { hide(); return; }
     restoreLayout();
@@ -66,5 +76,5 @@ export function useTaskBrowser(taskId) {
   function navigate(destination) {
     update((state) => { return navigateBrowser(state, destination); });
   }
-  return { ...current, visible, tasks, forget, hide, toggle, add, openFiles, select, close, navigate };
+  return { ...current, visible, tasks, forget, hide, toggle, add, addTerminal, openFiles, select, close, navigate };
 }

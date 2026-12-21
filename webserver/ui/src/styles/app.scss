@@ -2797,6 +2797,18 @@ button#session-task-summary:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   min-height: 0;
+
+  // Balance the bottom border so tab icons line up with the toolbar.
+  .file-tab { padding-block: $SPACE-9 $SPACE-7; }
+}
+
+.browser-add-plus {
+  position: absolute;
+  top: $SPACE-1;
+  right: $SPACE-1;
+  font-size: $ICON-GLYPH-SM;
+  stroke-width: 2.5;
+  pointer-events: none;
 }
 
 .browser-drop {
@@ -2886,6 +2898,33 @@ button#session-task-summary:hover { text-decoration: underline; }
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+.terminal-page {
+  position: relative;
+  padding: $SPACE-8;
+  background: $C-NEUTRAL-04;
+
+  .browser-empty {
+    position: absolute;
+    inset: 0;
+    justify-content: center;
+    pointer-events: none;
+  }
+}
+
+.terminal-host {
+  font-size: $TEXT-12;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.terminal-status {
+  padding: $SPACE-6;
+  color: $C-NEUTRAL-79;
+  font-size: $TEXT-12;
 }
 
 .browser-address {
@@ -13298,10 +13337,18 @@ select.settings-drawer-input.is-compact {
   flex: none;
   padding: 0 $SPACE-8;
   font-size: $ICON-GLYPH-LG;
-  &:has(.agent-map-dot) { background: $C-NEUTRAL-100-A06; }
+  &:has(.agent-map-count) { color: $C-GREEN-71; border-color: $C-GREEN-67-A40; }
 }
 
-.agent-map-dot, .agent-map-root {
+.agent-map-count {
+  background: $C-GREEN-52-A16;
+  border-radius: $RADIUS-PILL;
+  padding: $SPACE-3 $SPACE-6;
+  font-size: $TEXT-11;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-map-dot {
   display: inline-block;
   flex: none;
   width: $SPACE-8;
@@ -13310,7 +13357,12 @@ select.settings-drawer-input.is-compact {
   background: $C-GREEN-52;
 }
 
-.agent-map-root { background: $C-NEUTRAL-45; }
+.agent-map-dot.starting { background: $C-AMBER-77; }
+
+.agent-map-root {
+  color: $C-CYAN-78;
+  font-size: $TEXT-16;
+}
 
 .adopt-session-modal.agent-map {
   width: min(32rem, 92vw);
@@ -13351,11 +13403,59 @@ select.settings-drawer-input.is-compact {
   [role="alert"] { color: $C-RED-82; }
 }
 
-.agent-map-summary { margin-top: $SPACE-12; }
+.agent-map-summary {
+  margin-top: $SPACE-4;
+  font-size: $TEXT-12;
+  color: $C-NEUTRAL-64;
+}
+
+.agent-map-text {
+  flex: 1;
+  min-width: 0;
+  strong { font-weight: 600; }
+  small { font-variant-numeric: tabular-nums; }
+}
+
+.agent-map-progress {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: $SPACE-6;
+  font-size: $TEXT-13;
+  color: $C-CYAN-78;
+}
+
+button.agent-map-card {
+  position: relative;
+  align-items: center;
+  margin-left: $SPACE-24;
+  background: $C-NEUTRAL-04;
+  > svg { color: $C-NEUTRAL-64; }
+  &::before {
+    content: '';
+    position: absolute;
+    bottom: 50%;
+    right: 100%;
+    height: calc(50% + #{$SPACE-10});
+    width: $SPACE-14;
+    border: $SPACE-1 solid $C-NEUTRAL-32;
+    border-width: 0 0 $SPACE-1 $SPACE-1;
+    border-bottom-left-radius: $RADIUS-6;
+  }
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: -($SPACE-14 + $SPACE-1);
+    top: 50%;
+    height: calc(50% + #{$SPACE-4});
+    border-left: $SPACE-1 solid $C-NEUTRAL-32;
+  }
+}
 
 .agent-map-card, .agent-map-stop {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: $SPACE-8;
   text-align: left;
   padding: $SPACE-10 $SPACE-12;

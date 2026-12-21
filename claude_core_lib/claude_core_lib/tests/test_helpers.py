@@ -327,6 +327,33 @@ class ReadLessonsFileTests(unittest.TestCase):
         self.assertIn('BEFORE YOUR FIRST OTHER TOOL CALL', directive)
         self.assertIn('Never read the whole folder', directive)
 
+    def test_system_prompt_names_only_required_skills_from_the_configured_folder(self):
+        root = Path(self._tmp.name)
+        index = root / 'lessons.md'
+        index.write_text(
+            '<!-- skills-index -->\n'
+            '| Product `app` | [Shop](skills/shop-product.md) |\n'
+            '| Repo `app` | [App](skills/client.md) |\n'
+            '| Repo `crm` | [Other](skills/crm.md) |\n'
+        )
+        folder = root / 'custom'
+        folder.mkdir()
+        for name in ('shop-product', 'client', 'crm'):
+            (folder / f'{name}.md').write_text('Private reference text')
+        checkout = root / 'tasks' / 'A-1' / 'app'
+        (checkout / '.git').mkdir(parents=True)
+        with patch.dict(os.environ, {
+            'AGENT_WORKSPACES_ROOT': str(root / 'tasks'),
+            'AGENT_SHARED_SKILLS_DIRECTORY': str(folder),
+        }):
+            prompt = build_appended_system_prompt(
+                lessons_path=str(index), logger=logging.getLogger(__name__),
+                docker_mode_on=False, cwd=str(checkout),
+            )
+        self.assertIn(f'under {folder}): shop-product.md, client.md', prompt)
+        self.assertNotIn('crm.md', prompt)
+        self.assertNotIn('Private reference text', prompt)
+
     def test_empty_body_returns_empty(self) -> None:
         path = Path(self._tmp.name) / 'empty_lessons.md'
         path.write_text('   \n   ', encoding='utf-8')

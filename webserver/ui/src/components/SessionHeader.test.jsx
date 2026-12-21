@@ -1029,6 +1029,7 @@ test('the right-pane button toggles the task browser and explains why it needs a
   let opened = false;
   const toggle = () => { opened = !opened; };
   const { rerender } = render(<SessionHeader session={_session()} onToggleBrowser={toggle} />);
+  expect(screen.getByLabelText('Open browser pane').dataset.tooltip).toMatch(/terminal/i);
   fireEvent.click(screen.getByLabelText('Open browser pane'));
   expect(opened).toBe(true);
   rerender(<SessionHeader session={_session()} onToggleBrowser={toggle} browserOpen={opened} />);

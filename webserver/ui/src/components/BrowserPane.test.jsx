@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useTaskBrowser } from '../hooks/useTaskBrowser.js';
 import { useResizable } from '../hooks/useResizable.js';
 import { MAXIMIZED_PANE, _resetMaximizedPanePref, readMaximizedPane } from '../utils/maximizedPanePref.js';
@@ -277,4 +277,92 @@ test('resizing and maximizing keep the same page, Escape restores, and the last 
   click('Close example.org tab');
   expect(readMaximizedPane()).toBe(MAXIMIZED_PANE.NONE);
   expect(container.querySelector('.browser-pane')).toBeNull();
+});
+
+test('reload keeps fullscreen until the active task loads and restores only blank tabs', () => {
+  const first = openWorkspace();
+  visit('localhost:8080/?token=private-token');
+  first.rerender(<Workspace task="B" />);
+  click('Browser switch');
+  click('New terminal tab');
+  click('Maximize browser');
+  first.unmount();
+  _resetMaximizedPanePref();
+  expect(JSON.stringify(localStorage)).not.toContain('private-token');
+
+  const second = render(<Workspace task="" />);
+  const layout = second.container.querySelector('#layout');
+  second.rerender(<Workspace task="B" />);
+  expect(layout).toHaveClass('has-browser', 'is-browser-maximized');
+  expect(address()).toHaveValue('');
+  expect(screen.queryByText('Terminal 1')).toBeNull();
+  click('New browser tab');
+  visit('localhost:3000');
+  second.rerender(<Workspace />);
+  expect(address()).toHaveValue('');
+  click('Close Browser tab');
+  second.unmount();
+
+  const third = render(<Workspace />);
+  expect(third.container.querySelector('#layout')).not.toHaveClass('has-browser');
+  third.rerender(<Workspace task="B" />);
+  expect(address()).toHaveValue('');
+});
+
+test('changing one task preserves the open pane of another window', () => {
+  const first = renderHook(() => { return useTaskBrowser('A'); });
+  const second = renderHook(() => { return useTaskBrowser('B'); });
+  act(() => { first.result.current.toggle(); });
+  act(() => { second.result.current.toggle(); });
+  act(() => { first.result.current.hide(); });
+  const restored = renderHook(() => { return useTaskBrowser('B'); });
+  expect([...restored.result.current.tasks.keys()]).toEqual(['B']);
+});
+
+test('terminal sessions stay in their task across switches and are removed with the task', () => {
+  const { result, rerender } = renderHook((taskId) => { return useTaskBrowser(taskId); }, { initialProps: 'A' });
+  act(() => { result.current.addTerminal(); });
+  const first = result.current.tabs[0];
+  expect(first.taskId).toBe('A');
+  act(() => { result.current.hide(); });
+  expect(result.current.visible).toBe(false);
+  rerender('B');
+  expect(result.current.tabs).toHaveLength(0);
+  act(() => { result.current.addTerminal(); });
+  const second = result.current.tabs[0];
+  expect(second.key).not.toBe(first.key);
+  expect(second.taskId).toBe('B');
+  rerender('A');
+  act(() => { result.current.toggle(); });
+  expect(result.current.tabs[0]).toBe(first);
+  act(() => { result.current.forget(['A']); });
+  expect(result.current.tasks.has('A')).toBe(false);
+  expect(result.current.tasks.get('B').tabs[0]).toBe(second);
+});
+
+test('the terminal tab shows progress immediately and hides it on returning to the browser', () => {
+  openWorkspace();
+  click('New terminal tab');
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent('Starting shell');
+  expect(status.querySelector('[data-icon="spinner"]')).toBeVisible();
+  click('Browser');
+  expect(screen.queryByRole('status')).toBeNull();
+  click('Close Terminal 1 tab');
+});
+
+test('only tab creation actions carry a plus and the browser uses the tab globe', () => {
+  openWorkspace();
+  const icons = (name) => {
+    const button = screen.getByRole('button', { name });
+    return Array.from(button.querySelectorAll('svg'), (icon) => icon.dataset.icon);
+  };
+  expect(icons('Browser')).toEqual(['globe']);
+  expect(icons('Open local files')).toEqual(['folder-open', 'plus']);
+  expect(icons('New terminal tab')).toEqual(['terminal', 'plus']);
+  expect(icons('New browser tab')).toEqual([...icons('Browser'), 'plus']);
+  expect(icons('Close browser pane')).toEqual(['xmark']);
+  expect(icons('Maximize browser')).toEqual(['maximize']);
+  click('Maximize browser');
+  expect(icons('Restore panes')).toEqual(['restore']);
 });

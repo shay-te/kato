@@ -216,6 +216,11 @@ class ReadLessonsFileTests(unittest.TestCase):
         self.assertIn('every task needs in the shared conventions skill', result)
         self.assertIn('Edit lessons.md only to keep the skills index up to date', result)
         self.assertNotIn('Put a rule in lessons.md', result)
+        self.assertIn('Project Overview', result)
+        self.assertIn('<product>-product.md', result)
+        self.assertIn('Preserve manual rules', result)
+        self.assertIn('In writable tasks only', result)
+        self.assertNotIn('Project Overview', read_lessons_file(str(self._write('legacy rules\n'))))
 
     def test_unreadable_file_logs_and_returns_empty(self) -> None:
         # Path points at a directory — stat OK but not a regular file.

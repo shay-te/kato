@@ -1616,6 +1616,8 @@ def create_app(
     register_chat_output_routes(app)
     from kato_webserver.browser_routes import register_browser_routes
     register_browser_routes(app)
+    from kato_webserver.terminal_routes import register_terminal_routes
+    register_terminal_routes(app)
     from kato_webserver.handover_routes import register_handover_routes
     register_handover_routes(app)
     from kato_webserver.claude_models_routes import register_claude_models_routes

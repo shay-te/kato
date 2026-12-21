@@ -88,6 +88,9 @@ jobs:
           git_core_lib.git_core_lib.tests.test_branch_rename_helpers
           git_core_lib.git_core_lib.tests.test_discovery_skipped_paths
 
+      - name: Run the task terminal with Windows ConPTY
+        run: python -m unittest discover -s webserver/tests -p test_terminal_session.py
+
   shellcheck:
     runs-on: ubuntu-latest
 

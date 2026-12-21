@@ -34,15 +34,29 @@ export const TAB_ORDER_STORAGE_KEY = 'kato.tabs.order';
 // Expanded is the default, so only the folded ones are recorded.
 export const COLLAPSED_GROUPS_STORAGE_KEY = 'kato.tabs.collapsedGroups';
 
+const OPEN_BROWSERS_STORAGE_KEY = 'kato.tabs.openBrowsers';
+
+export function readOpenBrowserIds(storage) {
+  return readUniqueTaskIds(OPEN_BROWSERS_STORAGE_KEY, storage);
+}
+
+export function writeOpenBrowserIds(ids, storage) {
+  writeIdList(OPEN_BROWSERS_STORAGE_KEY, ids, storage);
+}
+
 // Read the pinned-task-id list from storage. Defensive against:
 // missing storage, missing key, malformed JSON, non-array payload,
 // non-string entries (filtered out), and duplicates (dedup, keeping
 // first occurrence). Returns ``[]`` for any failure mode.
 export function readPinnedIds(storage) {
+  return readUniqueTaskIds(PINNED_TABS_STORAGE_KEY, storage);
+}
+
+function readUniqueTaskIds(key, storage) {
   // Unavailable / throwing storage → null fallback, which is not an
   // array and falls into the ``[]`` return below — same as the old
   // explicit no-store / catch returns.
-  const raw = readStorageString(PINNED_TABS_STORAGE_KEY, null, storage);
+  const raw = readStorageString(key, null, storage);
   const parsed = parseJsonOr(raw, null);
   if (!Array.isArray(parsed)) { return []; }
   const seen = new Set();

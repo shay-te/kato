@@ -1,5 +1,6 @@
 import { useMaximizedPane } from '../hooks/useMaximizedPane.js';
 import { MAXIMIZED_PANE, toggleMaximizedPane } from '../utils/maximizedPanePref.js';
+import Icon from './Icon.jsx';
 
 const WORDS = {
   [MAXIMIZED_PANE.CHAT]: {
@@ -25,16 +26,20 @@ const WORDS = {
 export default function MaximizePaneButton({ pane }) {
   const maximized = useMaximizedPane() === pane;
   const words = WORDS[pane];
+  const icon = maximized ? 'restore' : 'maximize';
+  const title = maximized ? words.restoreTitle : words.title;
+  const label = maximized ? 'Restore panes' : words.label;
+  const toggle = () => { toggleMaximizedPane(pane); };
   return (
     <button
       type="button"
       className="pane-maximize-btn"
       aria-pressed={maximized}
-      onClick={() => toggleMaximizedPane(pane)}
-      title={maximized ? words.restoreTitle : words.title}
-      aria-label={maximized ? 'Restore panes' : words.label}
+      onClick={toggle}
+      title={title}
+      aria-label={label}
     >
-      <span aria-hidden="true">{maximized ? '⤡' : '⛶'}</span>
+      <Icon name={icon} />
     </button>
   );
 }

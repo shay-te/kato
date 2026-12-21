@@ -105,9 +105,16 @@ def build_appended_system_prompt(
         lessons_skills_directory,
         read_lessons_file,
     )
+    from agent_core_lib.agent_core_lib.helpers.task_skills import required_skill_paths
     from sandbox_core_lib.sandbox_core_lib.system_prompt import compose_system_prompt
 
     lessons_text = read_lessons_file(lessons_path, logger=logger)
+    if lessons_text:
+        required = required_skill_paths(lessons_path, cwd)
+        if required:
+            folder = lessons_skills_directory(lessons_path)
+            names = ', '.join(os.path.relpath(path, folder) for path in required)
+            lessons_text += f'Required after the index (under {folder}): {names}. Read each in full.\n'
     # Named as an exception only when its directive was actually emitted, so
     # the boundary never lists a file the agent was not told to open. It
     # lives OUTSIDE the task folder by design (the lessons file is shared

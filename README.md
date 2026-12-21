@@ -50,7 +50,7 @@ Coding agents are powerful but scary: they run shell commands, touch credentials
 - **Write a task right in kato — no tracker needed.** The **New task** tab takes a title, a description (as long as you like, markdown), the repositories, a branch name if you want your own (otherwise it's the task id, like `LOCAL-1`), and how to start — **Plan** by default, so the agent proposes before it changes anything. Kato clones, branches, and opens the chat.
 - **Saved prompts, one click away.** The prompts you send again and again ("review your change", "write the missing tests", …) become buttons on the task toolbar. Click one and it goes into that task's chat.
 - **Smart PR-comment handling.** Reviewer comments get fixed or answered in-thread; comments that @-mention a *human* (not the bot) are ignored, so kato never acts on a side conversation.
-- **Gets better over time.** Lessons from past tasks are fed back into future runs.
+- **[Shared skills](docs-site/docs/skills.md).** Reuse product overviews, repository maps and engineering lessons across tasks.
 
 **The bottom line:** Kato gives a team the throughput of an autonomous agent with the oversight of a senior reviewer — one cockpit, one approval flow, security you can see. **[Get started in 5 minutes ↓](#5-minute-start)**
 

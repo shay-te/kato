@@ -22,6 +22,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import LESSONS_BUDGET_CHARS
 from agent_core_lib.agent_core_lib.helpers.lessons_gate import (
     LESSONS_PATH_ENV,
     STATE_DIR_ENV,
@@ -47,9 +48,9 @@ class LessonsGateTests(unittest.TestCase):
         env.update(overrides)
         return patch.dict(os.environ, env)
 
-    @staticmethod
-    def _call(tool_name, session_id='sess-1', tool_input=None):
+    def _call(self, tool_name, session_id='sess-1', tool_input=None):
         return {
+            'cwd': str(self.tmp / 'tasks' / 'task-1'),
             'hook_event_name': 'PreToolUse',
             'tool_name': tool_name,
             'session_id': session_id,
@@ -70,6 +71,7 @@ class LessonsGateTests(unittest.TestCase):
         if not succeeds:
             return
         decide({
+            'cwd': str(self.tmp / 'tasks' / 'task-1'),
             'hook_event_name': 'PostToolUse',
             'tool_name': 'Read',
             'session_id': session_id,
@@ -93,11 +95,73 @@ class LessonsGateTests(unittest.TestCase):
         self.assertIn(str(self.lessons), reason)
         self.assertIn('Read', reason)
 
+    def test_index_alone_does_not_unlock_a_product_and_its_repository(self):
+        root = self.tmp / 'tasks'
+        (root / 'task-1' / 'store_web' / '.git').mkdir(parents=True)
+        skills = self.tmp / 'skills'
+        skills.mkdir()
+        product = skills / 'store-product.md'
+        repo = skills / 'frontend.md'
+        product.write_text('Shopping cart')
+        repo.write_text('Checkout\nSearch')
+        self.lessons.write_text(
+            '<!-- skills-index -->\n'
+            '| Product `store-web`, `billing` | [Store](skills/store-product.md) |\n'
+            '| Front end (`store-web`) | [UI](skills/frontend.md) |\n'
+        )
+        with self._env(AGENT_WORKSPACES_ROOT=str(root), AGENT_SHARED_SKILLS_DIRECTORY=''):
+            self._read()
+            self.assertIn(str(product), self._deny_reason(decide(self._call('Edit'))))
+            self._read(path=repo, total=2)
+            self._read(path=product, succeeds=False)
+            self.assertIn(str(product), self._deny_reason(decide(self._call('Edit'))))
+            self._read(path=product)
+            self.assertIn('offset=2', self._deny_reason(decide(self._call('Bash'))))
+            self._read(path=repo, start=2, total=2)
+            self.assertIsNone(decide(self._call('Edit')))
+            repo.write_text('New checkout\nSearch')
+            self.assertIn(str(repo), self._deny_reason(decide(self._call('Edit'))))
+            self._read(path=repo, lines=2, total=2)
+            self.assertIsNone(decide(self._call('Bash')))
+
     def test_reading_the_lessons_unblocks_everything_after_it(self) -> None:
         with self._env():
             self._read(1, 1, 1)
             self.assertIsNone(decide(self._call('Bash')))
             self.assertIsNone(decide(self._call('Edit')))
+
+    def test_large_workspace_checks_the_product_then_each_targeted_repository(self):
+        root = self.tmp / 'tasks'
+        task = root / 'task-1'
+        for name in ('shop-api', 'store-web'):
+            (task / name / '.git').mkdir(parents=True)
+        skills = self.tmp / 'skills'
+        skills.mkdir()
+        product = skills / 'store-product.md'
+        product.write_text('Store')
+        api = skills / 'shop-api.md'
+        api.write_text('A' * LESSONS_BUDGET_CHARS)
+        ui = skills / 'frontend.md'
+        ui.write_text('UI')
+        self.lessons.write_text(
+            '<!-- skills-index -->\n'
+            '| Product `store-web`, `shop-api` | [Store](skills/store-product.md) |\n'
+            '| Repo `store-web` | [UI](skills/frontend.md) |\n'
+            '| API | [API](skills/shop-api.md) |\n'
+        )
+        with self._env(AGENT_WORKSPACES_ROOT=str(root), AGENT_SHARED_SKILLS_DIRECTORY=''):
+            self._read()
+            self.assertIn(str(product), self._deny_reason(decide(self._call('Bash'))))
+            self._read(path=product)
+            self.assertIsNone(decide(self._call('Bash')))
+            edit = self._call('Edit', tool_input={'file_path': str(task / 'store-web' / 'page.js')})
+            self.assertIn(str(ui), self._deny_reason(decide(edit)))
+            self._read(path=ui)
+            self.assertIsNone(decide(edit))
+            test = self._call('Bash', tool_input={'command': 'pytest shop-api/tests'})
+            self.assertIn(str(api), self._deny_reason(decide(test)))
+            self._read(path=api)
+            self.assertIsNone(decide(test))
 
     def test_ASKING_to_read_is_not_reading(self) -> None:
         # The gate used to open on the request, before the read had run — so
@@ -165,6 +229,7 @@ class LessonsGateTests(unittest.TestCase):
     def test_a_result_the_gate_cannot_parse_covers_nothing(self) -> None:
         with self._env():
             for response in (None, 'text', {'file': None}, {'file': {'numLines': 'x'}},
+                             {'file': {'numLines': 1}}, {'file': {'numLines': 3, 'totalLines': 1}},
                              {'file': {'startLine': 1, 'numLines': 0, 'totalLines': 9}}):
                 decide({
                     'hook_event_name': 'PostToolUse', 'tool_name': 'Read',
@@ -173,6 +238,17 @@ class LessonsGateTests(unittest.TestCase):
                     'tool_response': response,
                 })
             self.assertIsNotNone(decide(self._call('Bash')))
+
+    def test_missing_or_malformed_targets_do_not_count(self):
+        with self._env():
+            for target in ('', 'bad\x00path'):
+                self.assertIsNone(decide(self._call('Read', tool_input={'file_path': target})))
+            self.assertIsNotNone(decide(self._call('Bash')))
+
+    def test_unavailable_state_lock_fails_open(self):
+        self.state.touch()
+        with self._env(), self.assertLogs(level='WARNING'):
+            self.assertIsNone(decide(self._call('Bash')))
 
     def test_Read_itself_is_never_blocked(self) -> None:
         # Gating Read would be a deadlock: it is the only way to satisfy the

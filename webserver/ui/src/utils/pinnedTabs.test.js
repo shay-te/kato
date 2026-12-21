@@ -20,8 +20,10 @@ import {
   COLLAPSED_GROUPS_STORAGE_KEY,
   TAB_ORDER_STORAGE_KEY,
   readCollapsedGroups,
+  readOpenBrowserIds,
   readTabOrder,
   writeCollapsedGroups,
+  writeOpenBrowserIds,
   writeTabOrder,
 } from './pinnedTabs.js';
 
@@ -40,6 +42,18 @@ function fakeStorage(seed = {}) {
 // ---------------------------------------------------------------------
 // readPinnedIds
 // ---------------------------------------------------------------------
+
+test('open panes remember unique task IDs separately from pinned tabs and tolerate invalid storage', () => {
+  const storage = fakeStorage();
+  writeOpenBrowserIds([' A ', 'B', 'A'], storage);
+  assert.deepEqual(readOpenBrowserIds(storage), ['A', 'B']);
+  assert.deepEqual(readPinnedIds(storage), []);
+  const [key] = Object.keys(storage._dump());
+  for (const value of ['{', 'false', '{}', '[null, 1, {}, " "]']) {
+    storage.setItem(key, value);
+    assert.deepEqual(readOpenBrowserIds(storage), []);
+  }
+});
 
 test('readPinnedIds: returns [] when storage is null', () => {
   assert.deepEqual(readPinnedIds(null), []);

@@ -1,7 +1,30 @@
 import { closeTab } from '../utils/fileTabs.js';
+import { readOpenBrowserIds, writeOpenBrowserIds } from '../utils/pinnedTabs.js';
 import { isExternalHttpLink } from '../utils/tauriLinks.js';
 
 export const EMPTY_BROWSER = { tabs: [], activeKey: null, open: false };
+export const BROWSER_ICON = 'globe';
+export const TERMINAL_ICON = 'terminal';
+
+// Restore layout only. URLs can contain tokens, and reloading must never start a shell.
+export function restoreBrowserTasks() {
+  return new Map(readOpenBrowserIds().map((id, index) => {
+    return [id, addBrowserTabs(EMPTY_BROWSER, index + 1, [null])];
+  }));
+}
+
+export function rememberBrowserTasks(previous, tasks) {
+  const ids = new Set([...previous.keys(), ...tasks.keys()]);
+  const changed = [...ids].filter((id) => !!previous.get(id)?.open !== !!tasks.get(id)?.open);
+  if (!changed.length) { return; }
+  // Keep changes to other tasks made in a second window.
+  const open = new Set(readOpenBrowserIds());
+  for (const id of changed) {
+    if (tasks.get(id)?.open) { open.add(id); }
+    else { open.delete(id); }
+  }
+  writeOpenBrowserIds([...open]);
+}
 
 export function browserAddress(input) {
   const text = input.trim();
@@ -27,7 +50,7 @@ export function addBrowserTabs(state, firstKey, files) {
     return { key: firstKey + index, entries: [], index: -1, file };
   });
   const active = state.tabs.find((tab) => tab.key === state.activeKey);
-  const reuseBlank = files[0] && active && !active.file && !active.entries.length;
+  const reuseBlank = files[0] && active && !active.terminal && !active.file && !active.entries.length;
   const tabs = reuseBlank ? state.tabs.filter((tab) => tab !== active) : state.tabs;
   return { open: true, tabs: [...tabs, ...added], activeKey: firstKey };
 }
@@ -55,4 +78,23 @@ export function browserTabsByTask(tasks, taskId, state) {
   if (state.tabs.length) { next.set(taskId, state); }
   else { next.delete(taskId); }
   return next;
+}
+
+export function addTerminalTab(state, key, taskId) {
+  const number = Math.max(0, ...state.tabs.map((tab) => tab.terminal || 0)) + 1;
+  const tab = { key, taskId, terminal: number, entries: [], index: -1 };
+  return { open: true, tabs: [...state.tabs, tab], activeKey: key };
+}
+
+export function browserTabInfo(tab) {
+  if (tab.terminal) {
+    const label = `Terminal ${tab.terminal}`;
+    return { label, title: `${label} · ${tab.taskId}`, icon: TERMINAL_ICON };
+  }
+  const address = tab.entries[tab.index];
+  return {
+    label: tab.file?.name || address?.host || 'Browser',
+    title: tab.file?.name || address?.href || 'New browser tab',
+    icon: tab.file ? 'file' : BROWSER_ICON,
+  };
 }

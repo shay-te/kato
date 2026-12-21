@@ -15,7 +15,8 @@ export function mapSummary(count, agentName) {
 }
 
 export function jobDescription(job, now) {
-  const kind = job.kind || 'background task';
+  const kind = ['local agent', 'agent', 'subagent'].includes(job.kind)
+    ? 'subagent' : job.kind || 'background task';
   return job.startedAt ? `${kind} · ${formatElapsed(now - job.startedAt)}` : kind;
 }
 

@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+import { BROWSER_ICON, TERMINAL_ICON, browserTabInfo } from './browserTabs.js';
 import { useHorizontalWheelScroll } from '../hooks/useHorizontalWheelScroll.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useFileSelection } from '../hooks/useFileSelection.js';
@@ -9,22 +11,39 @@ import Icon from './Icon.jsx';
 import MaximizePaneButton from './MaximizePaneButton.jsx';
 import PanelCard from './PanelCard.jsx';
 
+function loadTerminal() {
+  return import('./TerminalPage.jsx');
+}
+
+function preloadTerminal() {
+  loadTerminal().catch((error) => { console.warn('Terminal preload failed', error); });
+}
+
+const TerminalPage = lazy(loadTerminal);
+
+function AddTabButton({ icon, ...props }) {
+  return (
+    <button type="button" className="session-action" {...props}>
+      <Icon name={icon} />
+      <Icon name="plus" className="browser-add-plus" />
+    </button>
+  );
+}
+
 function BrowserTab({ tab, browser }) {
-  const address = tab.entries[tab.index];
-  const label = tab.file?.name || address?.host || 'Browser';
-  const title = tab.file?.name || address?.href || 'New browser tab';
-  const icon = tab.file ? 'file' : 'globe';
+  const { label, title, icon } = browserTabInfo(tab);
   const active = browser.activeKey === tab.key;
   const className = cx('file-tab', active && 'active');
   const select = () => { browser.select(tab.key); };
   const close = () => { browser.close(tab.key); };
+  const closeHint = tab.terminal ? 'Close this tab and end its shell session' : 'Close this tab';
   return (
     <li className={className}>
       <button type="button" className="browser-select" title={title} aria-pressed={active} onClick={select}>
         <Icon name={icon} />
         <span className="file-tab-label">{label}</span>
       </button>
-      <button type="button" className="file-tab-close-btn" aria-label={`Close ${label} tab`} onClick={close}>
+      <button type="button" className="file-tab-close-btn" aria-label={`Close ${label} tab`} title={closeHint} onClick={close}>
         <Icon name="xmark" />
       </button>
     </li>
@@ -43,6 +62,16 @@ export default function BrowserPane({ browser, onResizePointerDown }) {
   const pages = Array.from(browser.tasks.values(), (task) => {
     return task.tabs.map((tab) => {
       const active = browser.visible && browser.activeKey === tab.key;
+      if (tab.terminal) {
+        const loading = active && (
+          <div className="browser-empty" role="status"><Icon name="spinner" spin />Starting shell…</div>
+        );
+        return (
+          <Suspense key={tab.key} fallback={loading}>
+            <TerminalPage taskId={tab.taskId} active={active} loading={loading} />
+          </Suspense>
+        );
+      }
       if (tab.file) {
         return <BrowserDocument key={tab.key} file={tab.file} active={active} />;
       }
@@ -58,15 +87,17 @@ export default function BrowserPane({ browser, onResizePointerDown }) {
             <ul className="file-tab-list">{tabs}</ul>
           </nav>
           <input {...inputProps} aria-label="Choose local files" />
-          <button type="button" className="session-action" aria-label="Open local files"
-            data-tooltip="Open local files here without attaching them to the chat" onClick={pick}>
-            <Icon name="folder-open" />
-          </button>
-          <button type="button" className="session-action" aria-label="New browser tab"
-            data-tooltip="New browser tab" onClick={browser.add}><Icon name="plus" /></button>
+          <AddTabButton icon="folder-open" aria-label="Open local files"
+            data-tooltip="Open local files here without attaching them to the chat" onClick={pick} />
+          <AddTabButton icon={TERMINAL_ICON} aria-label="New terminal tab"
+            data-tooltip="Open a local shell in this task’s workspace with your user permissions"
+            onPointerEnter={preloadTerminal} onFocus={preloadTerminal}
+            onClick={browser.addTerminal} />
+          <AddTabButton icon={BROWSER_ICON} aria-label="New browser tab"
+            data-tooltip="New browser tab" onClick={browser.add} />
           <MaximizePaneButton pane={MAXIMIZED_PANE.BROWSER} />
           <button type="button" className="session-action" aria-label="Close browser pane"
-            data-tooltip="Hide the browser and keep its tabs" onClick={browser.hide}><Icon name="xmark" /></button>
+            data-tooltip="Hide this pane and keep browser and terminal tabs running" onClick={browser.hide}><Icon name="xmark" /></button>
         </div>
         {pages}
         {dropHint}

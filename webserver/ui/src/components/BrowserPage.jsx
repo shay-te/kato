@@ -84,6 +84,7 @@ export default function BrowserPage({ tab, active, navigate }) {
         <strong>Browser</strong>
         <span>Enter a web address or open a local file with the folder button.</span>
         <span>Drop a PDF, README or HTML report here to preview it.</span>
+        <span>Use the &gt;_ button to open a terminal in this task’s folder.</span>
       </div>
     );
   }

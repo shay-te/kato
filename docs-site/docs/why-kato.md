@@ -50,7 +50,7 @@ without losing sleep over what it might do.
   with it as a new instruction.
 - **Smart PR-comment handling** — fixes or answers reviewer comments; ignores
   comments that @-mention a *human* (not the bot).
-- **Gets better over time** — lessons from past tasks feed future runs.
+- **[Shared skills](./skills.md)** — reuse product knowledge and engineering lessons across tasks.
 
 ## The bottom line
 

@@ -681,6 +681,29 @@ describe('App — the open files come back after a reload', () => {
     return render(<App />);
   }
 
+  test('the restored task remembers the right pane until it is hidden or the task is removed', () => {
+    const sessions = [{ task_id: 'T1' }, { task_id: 'T2' }];
+    useSessions.mockReturnValue({ sessions, refresh: vi.fn(), loaded: true });
+    const first = render(<App />);
+    fireEvent.click(screen.getByText('T1'));
+    fireEvent.click(screen.getByText('toggle-browser'));
+    const second = reloadApp(first.unmount);
+    expect(screen.getByTestId('layout-browser')).toBeVisible();
+    fireEvent.click(screen.getByText('T2'));
+    expect(screen.getByTestId('layout-browser')).not.toBeVisible();
+    fireEvent.click(screen.getByText('T1'));
+    fireEvent.click(screen.getByLabelText('Close browser pane'));
+    const third = reloadApp(second.unmount);
+    expect(screen.getByTestId('layout-browser')).not.toBeVisible();
+    fireEvent.click(screen.getByText('toggle-browser'));
+    useSessions.mockReturnValue({ sessions: sessions.slice(1), refresh: vi.fn(), loaded: true });
+    const fourth = reloadApp(third.unmount);
+    useSessions.mockReturnValue({ sessions, refresh: vi.fn(), loaded: true });
+    reloadApp(fourth.unmount);
+    fireEvent.click(screen.getByText('T1'));
+    expect(screen.getByTestId('layout-browser')).not.toBeVisible();
+  });
+
   test('the files the task had open, and the one on show, reopen', () => {
     useSessions.mockReturnValue({ sessions: [{ task_id: 'T1' }], refresh: vi.fn() });
     const { unmount } = render(<App />);
