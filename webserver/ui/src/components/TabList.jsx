@@ -10,7 +10,7 @@ import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useHoverExpandPanel } from '../hooks/useHoverExpandPanel.js';
 import { useTicketStateFilter } from '../hooks/useTicketStateFilter.js';
-import { filterByTicketState, ticketStateLabel } from '../utils/ticketStateFilter.js';
+import { ticketStateLabel } from '../utils/ticketStateFilter.js';
 import TicketStateFilter from './TicketStateFilter.jsx';
 import { revealInView } from '../utils/scrollUtils.js';
 import TaskMenuResizer from './TaskMenuResizer.jsx';
@@ -101,8 +101,12 @@ export default function TabList({
   // being dragged and the one it is over, together in one object so a single
   // setState can never leave a stale highlight behind after a drop.
   const [drag, setDrag] = useState({ id: '', over: '' });
-  // Main tasks whose sub-tasks are folded away (expanded is the default).
-  const [collapsedIds, setCollapsedIds] = useState(() => readCollapsedGroups());
+  // Start a filter expanded without losing the operator's folds in All.
+  const [stateFilter, setStateFilter] = useTicketStateFilter();
+  const [collapsedIds, setCollapsedIds] = useState(() => stateFilter ? [] : readCollapsedGroups());
+  useEffect(() => {
+    setCollapsedIds(stateFilter ? [] : readCollapsedGroups());
+  }, [stateFilter]);
   const collapsedSet = useMemo(() => new Set(collapsedIds), [collapsedIds]);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
@@ -115,10 +119,10 @@ export default function TabList({
       // toggle to press only once the tasks have loaded.)
       const known = new Set((sessionsRef.current || []).map((s) => s.task_id));
       const kept = next.filter((id) => known.has(id));
-      writeCollapsedGroups(kept);
+      if (!stateFilter) { writeCollapsedGroups(kept); }
       return kept;
     });
-  }, []);
+  }, [stateFilter]);
 
   const handleRename = useCallback((taskId, label) => {
     setTabNames((prev) => {
@@ -152,24 +156,13 @@ export default function TabList({
   }, [pinnedIds]);
   // ``orderByPinned`` is a pure sort; memoise on the inputs so we
   // don't reshuffle the list on unrelated re-renders.
-  // The status filter (the dropdown among the actions): only the tasks whose
-  // ticket is in the state picked — the task on screen always stays.
-  const [stateFilter, setStateFilter] = useTicketStateFilter();
-  const shownSessions = useMemo(
-    () => filterByTicketState(sessions, stateFilter, { keep: activeTaskId }),
-    [sessions, stateFilter, activeTaskId],
-  );
   const orderedSessions = useMemo(
-    () => orderByPinned(shownSessions, pinnedIds, tabOrder),
-    [shownSessions, pinnedIds, tabOrder],
+    () => orderByPinned(sessions, pinnedIds, tabOrder),
+    [sessions, pinnedIds, tabOrder],
   );
-  // A split plan's sub-tasks are drawn under their main task (a pinned one
-  // keeps its place among the pins) — see utils/subtaskTabs.js.
   const { top: topSessions, childrenOf, order: tabCycleOrder } = useMemo(
-    () => groupSubtaskTabs(orderedSessions, {
-      keep: (session) => pinnedIds.includes(session.task_id),
-    }),
-    [orderedSessions, pinnedIds],
+    () => groupSubtaskTabs(orderedSessions, { stateFilter, activeTaskId }),
+    [orderedSessions, stateFilter, activeTaskId],
   );
   // The row a task is drawn in: '' = the outer level, else its main task.
   // A drag reorders among one level only (see ``canDrop`` below).
@@ -262,7 +255,7 @@ export default function TabList({
     : null;
 
   // One row. A sub-task's row is a full row too (rename, pin, forget, drag
-  // among its siblings): pinning one moves it up to the pins. ``group`` is a
+  // among its siblings): pinning one moves it up within its family. ``group`` is a
   // main task's sub-task fold: how many, shown or not, how many hidden ones
   // wait for you.
   const renderTab = (session, nested = false, group = null) => {
@@ -437,14 +430,14 @@ export default function TabList({
       >
         <BusyIcon busy={scanPending} idle="refresh" />
       </button>
-      <TicketStateFilter sessions={sessions} value={stateFilter} onChange={setStateFilter} />
+      <TicketStateFilter sessions={sessions} value={stateFilter} onChange={setStateFilter} showFamilies />
     </div>
   );
   // While a status is picked the menu says so above its rows (collapsed too,
   // where the dropdown is out of sight), with the way back to all of them.
   const filterNote = stateFilter ? (
     <p className="tabs-filter-note">
-      <span className="tabs-filter-note-label" title={`Showing the tasks in “${ticketStateLabel(stateFilter)}”`}>
+      <span className="tabs-filter-note-label" title="A matching task shows its main task and all subtasks. The active task stays visible.">
         {ticketStateLabel(stateFilter)}
       </span>
       <button type="button" className="tabs-filter-note-clear" aria-label="Show all tasks" title="Show all tasks"

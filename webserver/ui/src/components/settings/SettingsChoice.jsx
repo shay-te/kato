@@ -2,9 +2,14 @@ import { useEffect, useId, useRef } from 'react';
 import AnchoredMenu from '../AnchoredMenu.jsx';
 import Icon from '../Icon.jsx';
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.js';
+import { cx } from '../../utils/cx.js';
 import SettingsIcon from './SettingsIcon.jsx';
 
-export default function SettingsChoice({ label, options, value, onChange }) {
+const ENABLED_ITEM = '[role="menuitemradio"]:enabled';
+
+export default function SettingsChoice({
+  label, options, value, onChange, triggerClassName = 'settings-drawer-input', disabled, busy, tooltip,
+}) {
   const menu = useAnchoredMenu();
   const triggerRef = useRef(null);
   const valueId = useId();
@@ -12,11 +17,17 @@ export default function SettingsChoice({ label, options, value, onChange }) {
   const selectedLabel = selected?.label || label;
   const selectedIcon = selected?.icon ? <SettingsIcon name={selected.icon} /> : null;
   const { menuRef, open } = menu;
+  const triggerClass = cx(triggerClassName, 'settings-choice');
+  const unavailable = disabled || !options.length;
+  const hint = open ? undefined : tooltip;
+  const helpId = `${valueId}-help`;
+  const describedBy = tooltip ? `${valueId} ${helpId}` : valueId;
+  const help = tooltip && <span hidden id={helpId}>{tooltip}</span>;
 
   useEffect(() => {
     if (!open) { return; }
-    const item = menuRef.current?.querySelector('[aria-checked="true"]')
-      || menuRef.current?.querySelector('[role="menuitemradio"]');
+    const item = menuRef.current?.querySelector(`${ENABLED_ITEM}[aria-checked="true"]`)
+      || menuRef.current?.querySelector(ENABLED_ITEM);
     item?.focus();
   }, [menuRef, open]);
 
@@ -33,7 +44,7 @@ export default function SettingsChoice({ label, options, value, onChange }) {
     }
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) { return; }
     event.preventDefault();
-    const items = Array.from(menuRef.current?.querySelectorAll('[role="menuitemradio"]') || []);
+    const items = Array.from(menuRef.current?.querySelectorAll(ENABLED_ITEM) || []);
     const index = items.indexOf(event.currentTarget);
     let next = 0;
     if (event.key === 'End') { next = items.length - 1; }
@@ -52,6 +63,8 @@ export default function SettingsChoice({ label, options, value, onChange }) {
         type="button"
         role="menuitemradio"
         aria-checked={active}
+        disabled={option.disabled}
+        title={option.description}
         tabIndex={-1}
         className="anchored-menu-item"
         data-tone={option.tone}
@@ -73,13 +86,15 @@ export default function SettingsChoice({ label, options, value, onChange }) {
       <button
         ref={triggerRef}
         type="button"
-        className="settings-drawer-input settings-choice"
+        className={triggerClass}
         data-tone={selected?.tone}
+        data-tooltip={hint}
         aria-label={label}
-        aria-describedby={valueId}
+        aria-describedby={describedBy}
+        aria-busy={busy}
         aria-haspopup="menu"
         aria-expanded={open}
-        disabled={!options.length}
+        disabled={unavailable}
         onClick={menu.toggle}
         onKeyDown={(event) => {
           if (!open && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -92,6 +107,7 @@ export default function SettingsChoice({ label, options, value, onChange }) {
         <span id={valueId} className="anchored-menu-name">{selectedLabel}</span>
         <Icon name="chevron-down" className="settings-choice-check" />
       </button>
+      {help}
       <AnchoredMenu
         menu={menu}
         label={label}

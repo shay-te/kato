@@ -51,7 +51,29 @@ read-only fallback (precedence: shell env > `settings.json` > `.env`).
 3. The agent implements the change; you watch the **live diff** and can comment
    to steer it.
 4. When you're happy, click **Done — Push** — Kato pushes the branch, opens the
-   PR, and moves the ticket to *In Review*. (Kato never pushes on its own.)
+   PR, and moves the ticket to *In Review*.
+
+## Review follow-up edits
+
+The `kato:review-loop` tag requests one automatic review loop per task. The
+initial loop can still run several rounds. After that, you can keep making
+changes in chat without triggering another loop, even after restarting Kato.
+
+Use **Review loop** to run another review, or click **Done** when you're
+ready to publish. Autopilot waits for you on follow-up edits because the
+earlier review covered a different version of the code.
+
+## Finish a split task
+
+Subtasks merge into the main task's branch. A finished Plan board means the
+subtasks are complete or cancelled. The main task keeps its own ticket status,
+even with Autopilot enabled. Review the combined changes and click **Done** in
+the main task's header to open its pull request and move it to *In Review*.
+
+The task menu keeps subtasks under their main task. If a status filter matches
+the main task or any subtask, the menu shows the whole group. Pinning a subtask
+moves it to the top of that group. The **Delete tasks** dialog filters each
+ticket individually.
 
 ## Open a task terminal
 

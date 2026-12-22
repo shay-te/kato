@@ -110,6 +110,14 @@ test('panel content, not the card, clips to the rounded corners', () => {
   assertDeclaration(body, 'flex', '1');
 });
 
+test('the plan board columns fill the centre pane below the tabs and leave long plans scrollable', () => {
+  assert.match(css, /\.center-pane-with-tabs > #plan-queue-pane[^{]*\{[^}]*flex: 1;/);
+  assert.match(css, /\.plan-queue-pane-body[^{]*\{[^}]*overflow: auto;/);
+  assertDeclaration(ruleBody('.plan-queue-body'), 'min-height', '100%');
+  assertDeclaration(ruleBody('.plan-board'), 'flex-grow', '1');
+  assertDeclaration(ruleBody('.plan-board-columns'), 'flex-grow', '1');
+});
+
 test('the resize handles sit in the gutter between cards', () => {
   // One shared rule; the ids only say which card edge they hang off.
   const shared = ruleBody('.pane-resizer');

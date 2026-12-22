@@ -22,7 +22,8 @@ import threading
 import time
 from collections.abc import Callable
 
-from kato_core_lib.data_layers.service.task_moves import OPERATOR_CHANGED_STATUS, TaskMoves
+from kato_core_lib.data_layers.service.task_moves import DONE, OPERATOR_CHANGED_STATUS, TaskMoves
+from kato_core_lib.helpers.done_states_utils import is_done_state
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.lessons_path_utils import is_reserved_workspace_dirname
 from kato_core_lib.helpers.logging_utils import configure_logger
@@ -79,6 +80,22 @@ class TicketStates(object):
         if due:
             self._background(self._read_in_background)
         return current
+
+    def without_confirmed_done(self, task_ids: set[str]) -> set[str]:
+        """Keep open and unknown tickets until their own workflow confirms completion."""
+        labels = self.states()
+        workflow = self._get_task_state_service()
+        pending = set()
+        for task_id in task_ids:
+            key = task_id.strip().lower()
+            state = labels.get(key)
+            if state:
+                targets = workflow.move_targets(task_id)
+                done = next((name for name, target in targets.items() if target == DONE), '')
+                if is_done_state(state, done):
+                    continue
+            pending.add(key)
+        return pending
 
     def change(self, task_id: str, label: str) -> bool:
         """Reject unknown choices and publish the new label only after a successful move."""

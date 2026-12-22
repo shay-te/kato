@@ -6073,6 +6073,7 @@ code {
 .center-pane-with-tabs > #review-loop-pane,
 .center-pane-with-tabs > #new-task-pane,
 .center-pane-with-tabs > .task-definition-pane,
+.center-pane-with-tabs > #plan-queue-pane,
 .center-pane-with-tabs > #plan-pane {
   flex: 1;
   min-height: 0;
@@ -7218,6 +7219,21 @@ $FILES-PANE-INSET: $SPACE-6;
   color: $C-NEUTRAL-96;
 }
 
+.pill-select.settings-choice {
+  background-image: none;
+  padding-inline: $SPACE-8 $SPACE-10;
+  gap: $SPACE-6;
+}
+
+.pill-select.settings-choice:disabled,
+.settings-choice-menu .anchored-menu-item:disabled {
+  cursor: not-allowed;
+}
+
+.settings-menu-icon[data-icon^="status-"] {
+  width: $SPACE-20;
+  height: $SPACE-20;
+}
 
 /* Search controls, in normal flow at the end of the field — i.e. INSIDE the
  * capsule, the way VS Code draws them. They were absolutely positioned at
@@ -15922,6 +15938,7 @@ $REVIEW-LOOP-OUTCOME: (good: $C-GREEN-52, warn: $C-ORANGE-50, bad: $C-RED-60);
 .plan-queue-body {
   display: flex;
   flex-direction: column;
+  min-height: 100%;
   gap: $SPACE-12;
   padding: $SPACE-16 $SPACE-20;
 }
@@ -16364,6 +16381,7 @@ $REVIEW-LOOP-OUTCOME: (good: $C-GREEN-52, warn: $C-ORANGE-50, bad: $C-RED-60);
 .plan-board {
   display: flex;
   flex-direction: column;
+  flex-grow: 1;
   gap: $SPACE-10;
 }
 
@@ -16395,6 +16413,7 @@ $REVIEW-LOOP-OUTCOME: (good: $C-GREEN-52, warn: $C-ORANGE-50, bad: $C-RED-60);
  * scrolls the board sideways. */
 .plan-board-columns {
   display: grid;
+  flex-grow: 1;
   grid-template-columns: repeat(5, minmax(120px, 1fr));
   gap: $SPACE-8;
   overflow-x: auto;

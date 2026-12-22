@@ -12,8 +12,12 @@ import openCodeIcon from '../../assets/settings-opencode.svg';
 import openHandsIcon from '../../assets/settings-openhands.svg';
 import openRouterIcon from '../../assets/settings-openrouter.png';
 import youtrackIcon from '../../assets/settings-youtrack.png';
+import backlogIcon from '../../assets/status_backlog.svg';
+import progressIcon from '../../assets/status_in_progress.svg';
+import reviewIcon from '../../assets/status_in_review.svg';
+import doneIcon from '../../assets/status_done.svg';
 
-const brandIcons = new Map([
+const imageIcons = new Map([
   ['azure', azureIcon],
   ['bedrock', bedrockIcon],
   ['bitbucket', bitbucketIcon],
@@ -27,10 +31,14 @@ const brandIcons = new Map([
   ['openhands', openHandsIcon],
   ['openrouter', openRouterIcon],
   ['youtrack', youtrackIcon],
+  ['status-backlog', backlogIcon],
+  ['status-in-progress', progressIcon],
+  ['status-in-review', reviewIcon],
+  ['status-done', doneIcon],
 ]);
 
 export default function SettingsIcon({ name }) {
-  const src = brandIcons.get(name);
+  const src = imageIcons.get(name);
   if (src) {
     return <img className="settings-menu-icon" data-icon={name} src={src} alt="" aria-hidden="true" />;
   }

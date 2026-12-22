@@ -353,6 +353,17 @@ class AgentServiceTests(unittest.TestCase):
                 ],
             },
         )
+
+    def test_split_parent_stays_parked_even_when_auto_push_is_on(self) -> None:
+        from tests.test_plan_queue_wiring import agent_with_finished_plan
+
+        task = self.task_data_access.get_assigned_tasks()[0]
+        self.service._plan_queue_service = agent_with_finished_plan(self, task.id).plan_queue
+        result = self.service.process_assigned_task(task)
+        self.assertEqual(result['status'], 'awaiting_push_approval')
+        self.assertTrue(self.service.publish.is_awaiting_push_approval(task.id))
+        self.repository_service.create_pull_request.assert_not_called()
+
     def test_process_assigned_task_uses_orchestration_commit_message_for_publish(self) -> None:
         task = self.task_data_access.get_assigned_tasks()[0]
         self.kato_client.test_task.return_value = {

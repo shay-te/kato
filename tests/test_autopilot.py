@@ -245,19 +245,16 @@ class FinisherTests(_Isolated):
     def test_a_review_loop_runs_first(self) -> None:
         finisher, calls = _finisher(review_rounds=MagicMock(return_value=5))
         self.assertTrue(finisher.agent_said_done('UNA-1'))
-        calls['start_review_loop'].assert_called_once()
-        self.assertEqual(calls['start_review_loop'].call_args.args[0].id, 'UNA-1')
+        calls['start_review_loop'].assert_called_once_with('UNA-1', 5)
         calls['press_done'].assert_not_called()
 
-    def test_a_later_fix_is_reviewed_again_before_autopilot_pushes_it(self) -> None:
-        # Unlike auto-wait, autopilot's done token PUSHES: a fix asked for after
-        # the first loop must not reach the remote unreviewed.
+    def test_a_later_fix_neither_restarts_the_loop_nor_pushes_on_an_old_verdict(self) -> None:
         finisher, calls = _finisher(
             review_rounds=MagicMock(return_value=5), already_reviewed=MagicMock(return_value=True),
         )
         self.assertTrue(finisher.agent_said_done('UNA-1'))
-        calls['start_review_loop'].assert_called_once()
-        calls['already_reviewed'].assert_not_called()
+        calls['start_review_loop'].assert_not_called()
+        calls['already_reviewed'].assert_called_once_with('UNA-1')
         calls['press_done'].assert_not_called()
 
     def test_a_run_kato_owns_presses_done_at_its_park_not_now(self) -> None:
@@ -293,7 +290,7 @@ class FinisherTests(_Isolated):
         finisher, calls = _finisher(review_rounds=MagicMock(return_value=3))
         self.assertIsNone(finisher.task_parked(Task(id='UNA-1')))
         calls['press_done'].assert_not_called()
-        calls['start_review_loop'].assert_not_called()  # the park started it
+        calls['start_review_loop'].assert_called_once_with('UNA-1', 3)
 
     def test_a_parked_task_off_autopilot_or_held_stays_parked(self) -> None:
         finisher, calls = _finisher()
@@ -386,6 +383,22 @@ class AgentServiceTests(_Isolated):
         agent._task_service.get_task.return_value = Task(id='UNA-1', tags=[TaskTags.AUTOPILOT])
         agent.finish_from_done_marker('UNA-1')
         self.publish.finish_task_planning_session.assert_called_once_with('UNA-1', by_operator=True)
+
+    def test_a_split_parent_needs_its_own_manual_done_even_after_a_clean_loop(self) -> None:
+        from plan_queue_core_lib.plan_queue_core_lib.data.plan import Plan, PlanStatus
+        from tests.test_plan_queue_wiring import _agent_service
+
+        agent = _agent_service(self, local=True)
+        agent._autopilot._background = lambda work, name: work()
+        for task_id, status in (('UNA-1', PlanStatus.FINISHED), ('UNA-2', PlanStatus.RUNNING)):
+            plan = Plan.new(task_id, plan_markdown='split', repository_ids=['api'], now=1.0)
+            plan.status = status
+            agent.plan_queue._registry.add(plan)
+            with patch('kato_core_lib.data_layers.service.agent_service.auto_push_enabled', return_value=True):
+                agent.finish_from_done_marker(task_id)
+        agent._autopilot.review_loop_finished('UNA-1', 'clean')
+        agent._autopilot.task_parked(Task(id='UNA-1', tags=[TaskTags.AUTOPILOT]))
+        self.publish.finish_task_planning_session.assert_not_called()
 
     def test_off_autopilot_the_done_token_waits_for_push_approval_by_default(self) -> None:
         # The agent believes the operator signed off; nothing proves it did.

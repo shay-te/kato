@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
-from plan_queue_core_lib.plan_queue_core_lib.data.plan import Plan, PlanMode, PlanStatus
+from plan_queue_core_lib.plan_queue_core_lib.data.plan import Plan, PlanMode, PlanStatus, Step, StepStatus
 from plan_queue_core_lib.plan_queue_core_lib.service import PlanQueueService
 from plan_queue_core_lib.plan_queue_core_lib.store import PlanQueueStore
 from plan_queue_core_lib.plan_queue_core_lib.tests.fakes import (
@@ -27,18 +27,23 @@ from workspace_core_lib.workspace_core_lib import WorkspaceCoreLib
 from kato_core_lib import main as main_module
 from kato_core_lib.data_layers.data_access.task_data_access import TaskDataAccess
 from kato_core_lib.data_layers.service.agent_service import AgentService
-from kato_core_lib.data_layers.service.local_task_routing import LocalAwareTaskService
+from kato_core_lib.data_layers.service.local_task_routing import LocalAwareTaskService, LocalAwareTaskStateService
 from kato_core_lib.data_layers.service.plan_queue.parent_question import ParentQuestions
 from kato_core_lib.data_layers.service.plan_queue.merge_target import PlanMergeTarget
 from kato_core_lib.data_layers.service.plan_queue.wiring import PLAN_QUEUES_DIR_ENV
+from kato_core_lib.data_layers.service.workspace_manager import WORKSPACE_STATUS_DONE, WORKSPACE_STATUS_TERMINATED
+from tests.test_plan_queue_tracker import FakeSubtaskTracker
 
 
-class _Tracker(object):
+class _Tracker(FakeSubtaskTracker):
     def get_assigned_tasks(self, project, assignee, states):
         return []
 
+    def move_issue_to_state(self, issue_id, field_name, state_name):
+        self.issue(issue_id, state=state_name)
 
-def _agent_service(test: unittest.TestCase, *, local: bool) -> AgentService:
+
+def _agent_service(test: unittest.TestCase, *, local: bool, tracker=None) -> AgentService:
     tmp = tempfile.TemporaryDirectory()
     test.addCleanup(tmp.cleanup)
     root = Path(tmp.name)
@@ -53,17 +58,19 @@ def _agent_service(test: unittest.TestCase, *, local: bool) -> AgentService:
         metadata_filename='.kato-meta.json', preflight_log_filename='.kato-preflight.log',
     ).workspaces
     task_service = object()
+    task_states = object()
     if local:
         config = types.SimpleNamespace(
             project='P', assignee='me', issue_states=['Open'], progress_state='In Progress',
             review_state='In Review', done_state='Done', progress_state_field='State',
             review_state_field='State', done_state_field='State', open_state_field='State',
         )
-        task_service = LocalAwareTaskService(
-            config, TaskDataAccess(config, _Tracker()), LocalTaskStore(root / 'local.json'),
-        )
+        access = TaskDataAccess(config, tracker or _Tracker())
+        store = LocalTaskStore(root / 'local.json')
+        task_service = LocalAwareTaskService(config, access, store)
+        task_states = LocalAwareTaskStateService(config, access, store)
     service = AgentService(
-        task_service=task_service, task_state_service=object(), repository_service=object(),
+        task_service=task_service, task_state_service=task_states, repository_service=object(),
         notification_service=object(),
         implementation_service=SimpleNamespace(stop_all_conversations=lambda: None),
         testing_service=SimpleNamespace(stop_all_conversations=lambda: None), workspace_manager=workspaces,
@@ -74,7 +81,37 @@ def _agent_service(test: unittest.TestCase, *, local: bool) -> AgentService:
     return service
 
 
+def agent_with_finished_plan(test: unittest.TestCase, task_id: str) -> AgentService:
+    agent = _agent_service(test, local=True)
+    plan = Plan.new(task_id, plan_markdown='split', repository_ids=['api'], now=1.0)
+    plan.status = PlanStatus.FINISHED
+    agent.plan_queue._registry.add(plan)
+    return agent
+
+
 class AgentServiceWiringTests(unittest.TestCase):
+    def test_finishing_the_last_step_leaves_the_parent_open_until_its_own_ticket_is_done(self) -> None:
+        tracker = _Tracker()
+        service = _agent_service(self, local=True, tracker=tracker)
+        manager = service._workspace_manager
+        parent = 'UNA-3401'
+        manager.create(task_id=parent, task_summary='Main task', repository_ids=['api'])
+        manager.update_status(parent, WORKSPACE_STATUS_TERMINATED)
+        plan = Plan.new(parent, plan_markdown='split', repository_ids=['api'], now=1.0)
+        plan.status = PlanStatus.RUNNING
+        plan.steps = [Step('one', 'One', 'Change', task_id='UNA-3675', status=StepStatus.SATISFIED)]
+        service.plan_queue._registry.add(plan)
+        service.plan_queue.tick()
+        self.assertEqual(service.plan_queue.get(plan.plan_id).status, PlanStatus.FINISHED)
+        for state in ('', 'In Progress', 'In Review', 'Done'):
+            with self.subTest(state=state):
+                if state:
+                    tracker.issue(parent, state=state)
+                service.ticket_states.refresh()
+                service.cleanup._cleanup_done_planning_sessions(set())
+                expected = WORKSPACE_STATUS_DONE if state == 'Done' else WORKSPACE_STATUS_TERMINATED
+                self.assertEqual(manager.get(parent).status, expected)
+
     def test_built_when_local_tasks_are_wired(self) -> None:
         service = _agent_service(self, local=True)
         self.assertIsInstance(service.plan_queue, PlanQueueService)

@@ -123,7 +123,7 @@ describe('BulkForgetModal', () => {
 // ── "on the delete task dialog also filter by the task status from youtrack"
 describe('BulkForgetModal — the ticket status filter', () => {
   const tracked = [
-    { task_id: 'UNA-1', task_summary: 'one', ticket_state: 'Done' },
+    { task_id: 'UNA-1', task_summary: 'one', ticket_state: 'Done', plan_parent: 'UNA-2' },
     { task_id: 'UNA-2', task_summary: 'two', ticket_state: 'In Progress' },
     { task_id: 'UNA-3', task_summary: 'three', ticket_state: 'Done' },
     { task_id: 'LOCAL-4', task_summary: 'four', ticket_state: '' },

@@ -358,8 +358,11 @@ class CallersMoveThroughTheServiceTests(_Setup):
 
     def test_header_changes_the_ticket_and_list_without_deleting_the_workspace(self) -> None:
         client = self._header()
-        choices = client.get(self.url).get_json()['choices']
-        self.assertEqual(choices, [TRACKER_OPEN, TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE])
+        data = client.get(self.url).get_json()
+        self.assertEqual(data['choices'], [TRACKER_OPEN, TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE])
+        self.assertEqual(data['targets'], {
+            TRACKER_OPEN: OPEN, TRACKER_PROGRESS: IN_PROGRESS, TRACKER_REVIEW: IN_REVIEW, TRACKER_DONE: DONE,
+        })
         for state in (TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE, TRACKER_OPEN):
             with self.assertLogs(self.logger, level='INFO') as logs:
                 result = client.post(self.url, json={'state': state})
@@ -373,8 +376,10 @@ class CallersMoveThroughTheServiceTests(_Setup):
     def test_local_header_uses_local_names_and_store(self) -> None:
         task_id = self.local_task()
         client = self._header(task_id)
-        choices = client.get(self.url).get_json()['choices']
+        data = client.get(self.url).get_json()
+        choices = data['choices']
         self.assertEqual(choices, ['Open', 'In Progress', 'In Review', 'Done'])
+        self.assertEqual([data['targets'][label] for label in choices], [OPEN, IN_PROGRESS, IN_REVIEW, DONE])
         for label, state in zip(choices, LocalTaskState):
             self.assertEqual(client.post(self.url, json={'state': label}).status_code, 200)
             self.assertEqual(self.store.get(task_id).state, state)
@@ -507,9 +512,13 @@ class RunningAgentsTests(unittest.TestCase):
 _MOVE_CALLS = frozenset({
     'move_task_to_in_progress', 'move_task_to_review', 'move_task_to_open',
     'move_task_to_done', 'move_task_to_state', 'move_issue_to_state',
+    'finish_task_planning_session', '_press_done', '_start_review_loop', 'parked_task_listener',
 })
 #: The ONLY files allowed to call them — the mover, and the layers beneath it.
 _ALLOWED = {
+    # Automatic Done must pass the split-parent check before it reaches the publisher.
+    'kato_core_lib/data_layers/service/agent_service.py': {'finish_task_planning_session', 'parked_task_listener'},
+    'kato_core_lib/data_layers/service/autopilot_finish.py': {'_press_done', '_start_review_loop'},
     'kato_core_lib/data_layers/service/task_moves.py': {
         'move_task_to_in_progress', 'move_task_to_review', 'move_task_to_open', 'move_task_to_done',
     },
@@ -519,11 +528,11 @@ _ALLOWED = {
 _SCANNED = ('kato_core_lib', 'webserver/kato_webserver')
 
 
-def _move_calls_outside_the_mover() -> list[str]:
+def _move_calls_outside_the_mover(root_dir: Path = REPO_ROOT) -> list[str]:
     found = []
     for root in _SCANNED:
-        for path in sorted((REPO_ROOT / root).rglob('*.py')):
-            relative = path.relative_to(REPO_ROOT).as_posix()
+        for path in sorted((root_dir / root).rglob('*.py')):
+            relative = path.relative_to(root_dir).as_posix()
             if '/tests/' in f'/{relative}':
                 continue
             tree = ast.parse(path.read_text(encoding='utf-8'), filename=relative)
@@ -559,6 +568,27 @@ class SingleMoverGateTests(unittest.TestCase):
         self.assertIn(call.func.attr, _MOVE_CALLS)
         self.assertFalse(_is_super_call(call.func.value))
         self.assertTrue(_is_super_call(ast.parse('super().move_task_to_open(x)').body[0].value.func.value))
+
+    def test_a_plan_cannot_press_done_directly_when_the_last_step_finishes(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / 'kato_core_lib' / 'plan.py'
+            path.parent.mkdir()
+            path.write_text('def finished(parent):\n    publish.finish_task_planning_session(parent)\n')
+            self.assertEqual(_move_calls_outside_the_mover(root), [
+                'kato_core_lib/plan.py:2 finish_task_planning_session',
+            ])
+
+    def test_chat_cannot_bypass_the_initial_review_check(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / 'kato_core_lib' / 'chat.py'
+            path.parent.mkdir()
+            path.write_text('agent._start_review_loop(task, 5)\nagent.parked_task_listener(task, 5)\n')
+            self.assertEqual(_move_calls_outside_the_mover(root), [
+                'kato_core_lib/chat.py:1 _start_review_loop',
+                'kato_core_lib/chat.py:2 parked_task_listener',
+            ])
 
     def test_the_gate_scans_real_files(self) -> None:
         for relative in _ALLOWED:

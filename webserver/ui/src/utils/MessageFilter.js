@@ -6,11 +6,14 @@
 import { BUBBLE_KIND } from '../constants/bubbleKind.js';
 import { CLAUDE_EVENT, CLAUDE_SYSTEM_SUBTYPE } from '../constants/claudeEvent.js';
 import { ENTRY_SOURCE } from '../constants/entrySource.js';
+import { isLocalCommandScaffolding } from './localCommandEnvelope.js';
 import { messageContentText } from './messageContent.js';
 
 const HEARTBEAT_MESSAGE_PREFIX = 'Idle · next scan in';
 const RATE_LIMIT_TEXT_PREFIX = "You've hit your limit";
 const TASK_NOTIFICATION_PREFIX = '<task-notification>';
+// Claude sends the resize instructions as a separate user event or alongside the photo.
+const IMAGE_RESIZE_NOTE = /^\[Image: original \d+x\d+, displayed at \d+x\d+\. Multiply coordinates by \d+(?:\.\d+)? to map to original image\.\]$/gm;
 
 // Wire-protocol events kato never wants to render as chat bubbles.
 // `stream_event` is incremental token streaming — pre-render noise.
@@ -66,11 +69,16 @@ export class MessageFilter {
     return HIDDEN_CHAT_EVENT_TYPES.has(eventType);
   }
 
+  static userMessageText(raw) {
+    const message = raw?.message;
+    const content = message?.content;
+    const text = typeof content === 'string' ? content.trim() : messageContentText(message);
+    const visible = text.includes('[Image: original ') ? text.replace(IMAGE_RESIZE_NOTE, '').trim() : text;
+    return isLocalCommandScaffolding(visible) ? '' : visible;
+  }
+
   static hideInternalTaskNotifications(entries) {
-    return (entries || []).filter((entry) => {
-      if (!_isServerUserEntry(entry)) { return true; }
-      return !_isInternalTaskNotificationText(_userEventText(entry));
-    });
+    return (entries || []).filter((entry) => !isTaskNotificationEvent(entry));
   }
 
   // Collapse SDK rate-limit retry loops to a single visible cycle.
@@ -135,7 +143,7 @@ export class MessageFilter {
     const result = [];
     for (const entry of entries) {
       if (_isServerUserEntry(entry)) {
-        const serverText = _userEventText(entry);
+        const serverText = MessageFilter.userMessageText(entry.raw);
         if (serverText && _hasMatchingLocalUser(result, serverText, LOOKBACK)) {
           continue;
         }
@@ -196,16 +204,6 @@ function _isServerUserEntry(entry) {
   return !!raw && raw.type === CLAUDE_EVENT.USER;
 }
 
-function _userEventText(entry) {
-  const message = entry?.raw?.message || {};
-  // String content short-circuits; array content goes through the
-  // shared text-block filter+join.
-  if (typeof message.content === 'string') {
-    return message.content.trim();
-  }
-  return messageContentText(message);
-}
-
 function _isInternalTaskNotificationText(text) {
   return String(text || '').trim().startsWith(TASK_NOTIFICATION_PREFIX);
 }
@@ -216,7 +214,7 @@ function _isInternalTaskNotificationText(text) {
 // re-deriving "what is a task notification" a second time.
 export function isTaskNotificationEvent(entry) {
   return _isServerUserEntry(entry) && _isInternalTaskNotificationText(
-    _userEventText(entry),
+    MessageFilter.userMessageText(entry.raw),
   );
 }
 

@@ -29,7 +29,7 @@ export const PLAN_STATUS_TEXT = {
   approved: 'Approved — press Run to start',
   running: 'Running',
   paused: 'Paused',
-  finished: 'Finished — every task is done',
+  finished: 'Finished — the main task has its own review',
   cancelled: 'Stopped',
 };
 

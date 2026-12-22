@@ -702,7 +702,8 @@ says what it shows, collapsed too, with ✕ back to all). Each row's `ticket_sta
 `data_layers/service/ticket_states.py` `TicketStates`: one `get_issues_status` batch (YouTrack / Jira) for every
 workspace task, local tasks from their store, at most once a minute and NEVER on the tab list's own 5s poll (`states()`
 answers the last read and starts one background read when it is a minute old). No tracker that can say → "No status".
-The filter is pure functions in `utils/ticketStateFilter.js`; the dropdown reuses the shared capsule `.pill-select`
+The menu shows the whole family when any member matches, including the active task's family.
+Counts and bulk deletion use the individual matches from `utils/ticketStateFilter.js`. The dropdown reuses the shared capsule `.pill-select`
 (the Files tab's repo picker). The hover card shows it as "Ticket".
 **Each task's open tabs survive a reload — ONE module, `utils/rememberedFileTabs.js`** (`rememberFileTabs` /
 `rememberedFileTabs` / `forgetFileTabs`), on `createPreferenceStore` like the selected task (`lastActiveTask`). Memory
@@ -772,11 +773,12 @@ override (`repository_service.py`'s `_pr_description_from_task_folder`, resolved
 execution)` computes as the structured DEFAULT, used when the agent wrote no override.
 
 ### Review loop (from the review loop view, or a `kato:review-loop` ticket tag)
-**The tag:** `kato:review-loop` (default rounds) or `kato:review-loop:<n>` on a task kato runs by itself starts
-the loop once the task parks (`AgentService._start_review_loop_if_tagged`, the last step of
-`_pause_for_push_approval`). No tag, no loop, and no setting: it spends tokens, so it is asked for per ticket.
-A loop that cannot start is logged and the task stays parked. Only tasks that park get it: wait-planning and
-other chats return before the park (a chat has no single finished moment), and auto-push publishes instead.
+**One automatic review per task.** `kato:review-loop` (default rounds) or `kato:review-loop:<n>` requests an
+initial loop. `AutopilotFinisher._review_or_wait` handles both a task parking after tests and the done token
+from an Auto-wait or Autopilot chat. It checks the saved loop history before starting. Any recorded loop
+counts, including a manual run, a stopped or failed run, and a run that found nothing to review.
+Follow-up edits wait for the operator to start another review or press Done. A refusal before a loop
+starts leaves no history. Deleting the task also clears its loop history.
 The agent service reaches the webserver's diffs through `parked_task_listener`, set twice on purpose: when the
 routes register, and in `main._mark_webserver_configured`, because in setup mode the service does not exist yet.
 ```
@@ -951,8 +953,9 @@ spawn: plan_mode_store.unpicked_task_mode → Auto (bypassPermissions) unless th
        helpers/autopilot_guidance_utils.py → "print <KATO_TASK_DONE> when done" in the system prompt
 "the work is finished" → data_layers/service/autopilot_finish.py AutopilotFinisher:
    chat: the done token (finish_from_done_marker) — kato's own run in flight? wait for its park
-   kato's own run: the park after tests (_pause_for_push_approval, after the tag's review loop starts)
-   → kato:review-loop tag? the loop first; its end (build_review_loop_service on_finished) → CLEAN only
+   kato's own run: the park after tests (_pause_for_push_approval)
+   → kato:review-loop tag? a previous loop leaves Done to the operator, otherwise start the initial loop
+   → a new loop's end (build_review_loop_service on_finished) → CLEAN only
    → publish.finish_task_planning_session(task, by_operator=True)   ← THE Done button's call
 ```
 **Done is the operator's own Done — nothing of its own.** Push, PR, the ticket's move (a plan sub-task to Done),
@@ -968,11 +971,7 @@ has a `kato:review-loop` tag — the review loop (`AgentService._review_loop_rou
 a loop, for every level; auto-wait used to default to 5 rounds and an untagged Auto task ran five reviews nobody asked
 for, 2026-11-30 — do not bring the default back), and then the task waits for the operator's own Done: never a push, a
 PR or a ticket move of its own, whatever the loop says (`AutopilotFinisher` asks the level; only `autopilot` presses).
-Its done token never publishes (in a tagged chat it starts the loop — ONCE per task: the agent prints the token after every later request too, and each one started a whole new loop,
-"whenever I tell him a prompt to fix something he will start the review loops again … wastes tokens". A task that already
-had a loop, any ending but `nothing_to_review`, the operator's own included — `AgentService._task_was_reviewed`, read from
-the loop store, so deleting the task resets it — gets none; the loop button starts another. A tagged autopilot task still reviews every
-time: its token pushes), and `KATO_AUTO_PUSH_ENABLED` does not skip its park (`_should_pause_for_push_approval`). With both tags auto-wait
+Its done token never publishes, and `KATO_AUTO_PUSH_ENABLED` does not skip its park (`_should_pause_for_push_approval`). With both tags auto-wait
 wins — not pressing Done is the stricter statement. ONE store holds the level: `helpers/autopilot_store.py`
 (`automation_level` → `'autopilot' | 'auto-wait' | ''`, `~/.kato/autopilot_tasks.json` as `{task: level}`; an older file —
 a plain list — still reads as autopilot), set from the tags by `kato_tag_utils.automation_level_from_tags`; Auto mode and
@@ -1223,7 +1222,7 @@ task, never as its name, and a rename edits only the name (`subtaskLabel.js`, pi
 `step_footer.subtask_summary` by a test).
 **Sub-task rows are grouped under their main task** in the tasks menu (`utils/subtaskTabs.js`
 `groupSubtaskTabs`, used by `TabList`): indented under it, each with `deriveAgentStatus`'s own dot. A pinned
-one keeps its place among the pins; one whose main task has no row here is a row of its own; a loop of
+one sorts first under its main task. One whose main task has no row here is a row of its own. A loop of
 parents groups nothing. Tab / Ctrl+Tab walk the menu's order (each task, then its sub-tasks). The parent comes from `plan_parent` on
 the tab list (`PlanQueueService.step_task_sources`, any plan state, previous task ids too — local steps
 are titled `UNA-1 · Task n:` and have no "Subtask of" to read), else the ticket's "Subtask of X:" title.
@@ -1234,7 +1233,9 @@ any more — so to a check that only reads the tracker's assigned/review lists t
 `TaskCleanupService`'s done-sweep did exactly that: it flipped such a workspace to `done` (grey tab, and its
 card left in Waiting while its tab sat in the working tasks). It now also treats
 `PlanQueueService.live_task_codes()` — the parent and every step not yet satisfied/cancelled, lower-cased —
-as live (wired through `AgentService._live_plan_task_codes`); if the plans cannot be read the sweep skips
+as live (wired through `AgentService._live_plan_task_codes`). Once the plan finishes, cleanup keeps the main task
+until `TicketStates` confirms its own completion. The main task waits for its own header's Done button
+even with auto-push or autopilot enabled. If the plans cannot be read the sweep skips
 the cycle rather than guess "unowned". Anything else asking "is this task still wanted?" asks the queue by
 code too. A restart still pauses every running plan (press Run), so a handed-back card says
 "paused — press Run to hand it over again" while paused — `stepNote(step, planStatus)`; the server's

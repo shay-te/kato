@@ -199,7 +199,7 @@ describe('PlanQueueTabBadge — the split on its task\'s row, done or not', () =
 
   test('a finished plan is done; no plan shows nothing', () => {
     const { container, rerender } = render(<PlanQueueTabBadge finished />);
-    expect(screen.getByRole('img', { name: 'Split plan: Finished — every task is done' })).toHaveClass('is-good');
+    expect(screen.getByRole('img', { name: 'Split plan: Finished — the main task has its own review' })).toHaveClass('is-good');
     rerender(<PlanQueueTabBadge />);
     expect(container.querySelector('.tab-plan-queue-badge')).toBeNull();
   });

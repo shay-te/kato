@@ -4,11 +4,14 @@ import { hasTicketStates, ticketStateOptions } from '../utils/ticketStateFilter.
 // Jira / local), each with how many tasks are in it. Used by the tasks menu and the Delete tasks dialog —
 // ``className`` places it in each.
 export default function TicketStateFilter({
-  sessions, value, onChange, className = 'tabs-state-filter', disabled = false,
+  sessions, value, onChange, className = 'tabs-state-filter', disabled = false, showFamilies = false,
 }) {
   const available = hasTicketStates(sessions, value);
+  const hint = showFamilies
+    ? 'Counts show matches. Each match includes its main task and all subtasks.'
+    : 'Show only the tasks whose ticket is in one status (YouTrack / Jira), or all of them';
   const tooltip = available
-    ? 'Show only the tasks whose ticket is in one status (YouTrack / Jira), or all of them'
+    ? hint
     : 'Ticket statuses are unavailable. All tasks are shown.';
   const choices = ticketStateOptions(sessions, value).map((option) => {
     return (

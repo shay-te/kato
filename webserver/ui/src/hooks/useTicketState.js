@@ -5,6 +5,18 @@ import { ticketStateOf } from '../utils/ticketStateFilter.js';
 import { useBusyAction } from './useBusyAction.js';
 import { usePickerData } from './usePickerData.js';
 
+// Keys are the tracker's move targets. Display names are configurable per workflow.
+const STAGES = new Map([
+  ['open', { icon: 'status-backlog', description: 'This task is queued for work.' }],
+  ['in progress', { icon: 'status-in-progress', description: 'Work is underway.' }],
+  ['in review', { icon: 'status-in-review', description: 'The work is ready for review or verification.' }],
+  ['done', { icon: 'status-done', description: 'The task is marked complete.' }],
+]);
+
+const STATUS_HELP = 'Changing status updates any linked ticket immediately and keeps the task in Kato. '
+  + 'It never pushes or merges code. '
+  + 'Use the green Done button to push changes and open a pull request.';
+
 function blockedReason(taskId, busy, loading, error, reason, choices) {
   if (!taskId) { return 'Select a task to change its status.'; }
   if (busy) { return 'Kato is updating the task status.'; }
@@ -35,9 +47,19 @@ export function useTicketState(session, onChanged) {
     await onChanged?.();
   }, { scope: gitActionKey(taskId, 'ticket-state') });
   const reason = blockedReason(taskId, busy, loading, error, data?.reason, choices);
+  const options = choices.map((state) => {
+    return { value: state, label: state, ...STAGES.get(data.targets?.[state]) };
+  });
+  const selected = options.find((option) => option.value === current);
+  if (!selected) {
+    options.unshift({
+      value: current, label: current || 'Status', disabled: true,
+      description: current ? 'This is the current status. It is outside the configured workflow.' : 'Choose a status below.',
+    });
+  }
+  const meaning = selected?.description;
   return {
-    current, choices, change, busy, disabled: !!reason,
-    tooltip: reason || 'Change the task status. This keeps the task in Kato and does not publish any code.',
-    showCurrent: !choices.includes(current),
+    current, options, change, busy, disabled: !!reason,
+    tooltip: reason || (meaning ? `${meaning} ${STATUS_HELP}` : STATUS_HELP),
   };
 }

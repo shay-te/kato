@@ -4,7 +4,6 @@ import logging
 import threading
 
 from core_lib.data_layers.service.service import Service
-from review_loop_core_lib.review_loop_core_lib.data.state import ReviewLoopStatus
 
 from kato_core_lib.data_layers.service.agent_state_registry import AgentStateRegistry
 from kato_core_lib.data_layers.service.connection_health import report_startup_step
@@ -368,10 +367,11 @@ class AgentService(MissionStepLoggerMixin, Service):
             ),
             read_task=lambda task_id: self._task_service.get_task(task_id),
             review_rounds=lambda task: self._review_loop_rounds(task),
-            start_review_loop=lambda task: self._start_review_loop_if_tagged(task),
+            start_review_loop=self._start_review_loop,
             already_reviewed=self._task_was_reviewed,
             holds_push=self._task_has_wait_before_push_tag,
             runner_in_flight=self._runner_in_flight,
+            is_plan_source=self._is_plan_source,
             logger=later(self, 'logger'),
         )
 
@@ -557,9 +557,15 @@ class AgentService(MissionStepLoggerMixin, Service):
 
     @property
     def _live_plan_task_codes(self) -> set[str]:
-        """The task codes the plan queue still owns — see ``live_task_codes``."""
+        """Keep a finished board's main task until its own ticket is done."""
         queue = getattr(self, '_plan_queue_service', None)
-        return queue.live_task_codes() if queue is not None else set()
+        if queue is None:
+            return set()
+        codes = queue.live_task_codes()
+        finished = set(queue.finished_sources())
+        if finished:
+            codes.update(self.ticket_states.without_confirmed_done(finished))
+        return codes
 
     @property
     def plan_queue(self):
@@ -1087,7 +1093,7 @@ class AgentService(MissionStepLoggerMixin, Service):
         )
         if not testing_succeeded:
             return testing_result
-        if self._should_pause_for_push_approval(task):
+        if self._should_pause_for_push_approval(task) or self._is_plan_source(task.id):
             return self._pause_for_push_approval(task, prepared_task, execution)
         return self.publish.publish_execution(task, prepared_task, execution)
 
@@ -1146,6 +1152,12 @@ class AgentService(MissionStepLoggerMixin, Service):
         task_id = str(task.id)
         with self._pending_publish_lock:
             self._pending_publish[task_id] = (task, prepared_task, execution)
+        parked = {
+            StatusFields.STATUS: 'awaiting_push_approval',
+            'task_id': task_id,
+        }
+        if self._autopilot.requires_manual_done(task_id):
+            return parked
         # Name the reason that actually applies. The tag used to be the only
         # way to get here, so the comment hard-coded it; now the default is a
         # pause and most parked tasks carry no tag at all.
@@ -1186,28 +1198,13 @@ class AgentService(MissionStepLoggerMixin, Service):
         self.logger.info(
             'task %s implementation complete; awaiting push approval', task_id,
         )
-        self._start_review_loop_if_tagged(task)
-        parked = {
-            StatusFields.STATUS: 'awaiting_push_approval',
-            'task_id': task_id,
-        }
-        # ``kato:autopilot`` with no review loop: Done is pressed now.
         autopilot = self._autopilot.task_parked(task)
         if autopilot is not None:
             parked['autopilot'] = autopilot
         return parked
 
-    def _start_review_loop_if_tagged(self, task: Task) -> None:
-        """Start the review loop a parked task's ``kato:review-loop`` tag asks for.
-
-        Runs after the park, so the task waits for the operator either way: a
-        loop that cannot start (a chat in Plan mode, one already running, no
-        webserver) is logged and changes nothing about the finished task.
-        """
-        rounds = self._review_loop_rounds(task)
-        if not rounds:
-            return
-        task_id = str(task.id)
+    def _start_review_loop(self, task_id: str, rounds: int) -> None:
+        """Hand the initial review to the webserver, leaving a refused start parked."""
         if self.parked_task_listener is None:
             self.logger.warning(
                 'task %s asked for a review loop but no webserver is running', task_id,
@@ -1219,16 +1216,8 @@ class AgentService(MissionStepLoggerMixin, Service):
             self.logger.exception('could not start the review loop for task %s', task_id)
 
     def _task_was_reviewed(self, task_id: str) -> bool:
-        """Has a review loop already read this task's change?
-
-        Any loop the task has had counts, however it ended (the operator's own
-        too: Resume or the loop button is theirs to press), except one that
-        found nothing to review — that one read nothing. Deleting the task
-        deletes its loops (``ReviewLoopService.forget``), so a task added again
-        starts unreviewed.
-        """
-        state = self._review_loop_service.state(str(task_id or ''))
-        return state is not None and state.status is not ReviewLoopStatus.NOTHING_TO_REVIEW
+        """Any recorded loop counts, including manual starts and empty diffs."""
+        return self._review_loop_service.state(task_id) is not None
 
     def _review_loop_rounds(self, task: Task) -> int:
         """The rounds the task's ``kato:review-loop`` tags ask for; 0 means no loop.

@@ -364,12 +364,19 @@ class AgentServiceTests(_Isolated):
                 self.assertTrue(any('this task already had its review loop, so none starts again' in line
                                     for line in logs.output))
 
-    def test_a_loop_that_found_nothing_to_review_read_nothing_so_the_next_done_token_reviews(self) -> None:
-        set_automation_level('UNA-1', AUTO_WAIT)
-        self._had_a_loop('UNA-1', ReviewLoopStatus.NOTHING_TO_REVIEW)
-        agent = self._agent(Task(id='UNA-1', tags=REVIEWED))
-        self.assertIsNone(agent.finish_from_done_marker('UNA-1'))
-        self.assertEqual(self.loops.calls, [('UNA-1', DEFAULT_MAX_ROUNDS)])
+    def test_follow_up_edits_after_restart_never_repeat_a_loop_or_press_done(self) -> None:
+        for level, tag in ((AUTO_WAIT, TaskTags.AUTO_WAIT), (AUTOPILOT, TaskTags.AUTOPILOT)):
+            for status in (ReviewLoopStatus.CLEAN, ReviewLoopStatus.NOTHING_TO_REVIEW, ReviewLoopStatus.FAILED):
+                with self.subTest(level=level, status=status):
+                    set_automation_level('UNA-1', level)
+                    self._had_a_loop('UNA-1', status)
+                    task = Task(id='UNA-1', tags=[tag, TaskTags.REVIEW_LOOP])
+                    agent = self._agent(task)
+                    agent.finish_from_done_marker(task.id)
+                    agent.finish_from_done_marker(task.id)
+                    self._park(agent, task)
+                    self.assertEqual(self.loops.calls, [])
+                    self.assertEqual(self.done.calls, [])
 
     def test_another_task_s_loop_does_not_count(self) -> None:
         set_automation_level('UNA-1', AUTO_WAIT)

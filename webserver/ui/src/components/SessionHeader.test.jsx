@@ -7,7 +7,10 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 
 vi.mock('../api.js', () => ({
-  fetchTicketStateChoices: vi.fn().mockResolvedValue({ choices: ['Open', 'In Progress', 'To Verify', 'Done'] }),
+  fetchTicketStateChoices: vi.fn().mockResolvedValue({
+    choices: ['Open', 'In Progress', 'To Verify', 'Done'],
+    targets: { Open: 'open', 'In Progress': 'in progress', 'To Verify': 'in review', Done: 'done' },
+  }),
   changeTicketState: vi.fn(),
   // The header's Hand over asks once per task; hidden here.
   fetchHandoverAvailability: vi.fn().mockResolvedValue({ available: false, reason: '' }),
@@ -965,8 +968,41 @@ describe('SessionHeader — task status', () => {
   }
 
   function picker() {
-    return screen.getByRole('combobox', { name: 'Task status' });
+    return screen.getByRole('button', { name: 'Task status' });
   }
+
+  function statusItem(name) {
+    return screen.getByRole('menuitemradio', { name });
+  }
+
+  test('explains the current status and uses the configured workflow roles for the icons', async () => {
+    fetchTicketStateChoices.mockResolvedValueOnce({
+      choices: ['Pull Request', 'Queued', 'Working', 'Shipped'],
+      targets: { 'Pull Request': 'in review', Queued: 'open', Working: 'in progress', Shipped: 'done' },
+    });
+    render(header('Working'));
+    const control = picker();
+    await waitFor(() => expect(control).toBeEnabled());
+    expect(control.querySelector('img')).toHaveAttribute('data-icon', 'status-in-progress');
+    const help = control.dataset.tooltip;
+    expect(control).toHaveAccessibleDescription('Working ' + help);
+    expect(help).toMatch(/work is underway/i);
+    expect(help).toMatch(/linked ticket/i);
+    expect(help).toMatch(/never pushes or merges/i);
+    expect(help).toMatch(/green Done button.*push.*pull request/i);
+    fireEvent.keyDown(control, { key: 'ArrowDown' });
+    expect(statusItem('Working')).toHaveFocus();
+    expect(statusItem('Working')).toHaveAttribute('aria-checked', 'true');
+    expect(control).not.toHaveAttribute('data-tooltip');
+    for (const [name, icon] of [['Queued', 'backlog'], ['Working', 'in-progress'],
+      ['Pull Request', 'in-review'], ['Shipped', 'done']]) {
+      expect(statusItem(name).querySelector('img')).toHaveAttribute('data-icon', 'status-' + icon);
+      expect(statusItem(name).title).toBeTruthy();
+    }
+    fireEvent.keyDown(statusItem('Working'), { key: 'Escape' });
+    expect(control).toHaveFocus();
+    expect(screen.queryByRole('menu', { name: 'Task status' })).toBeNull();
+  });
 
   test('changes To Verify to Done or Open and follows the refreshed session', async () => {
     const refresh = vi.fn();
@@ -974,20 +1010,25 @@ describe('SessionHeader — task status', () => {
     const select = picker();
     expect(select.closest('#session-header')).toBeInTheDocument();
     expect(select).toBeDisabled();
-    expect(select.title).toMatch(/loading/i);
+    expect(select.dataset.tooltip).toMatch(/loading/i);
     await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue('To Verify');
+    expect(select).toHaveTextContent('To Verify');
+    expect(select.dataset.tooltip).toMatch(/ready for review/i);
+    expect(select.querySelector('img')).toHaveAttribute('data-icon', 'status-in-review');
     expect(fetchTicketStateChoices).toHaveBeenCalledWith('UNA-3596');
-    expect(Array.from(select.options, (option) => option.text)).toEqual(['Open', 'In Progress', 'To Verify', 'Done']);
     for (const state of ['Done', 'Open']) {
       changeTicketState.mockResolvedValueOnce({ ok: true, body: { ticket_state: state } });
-      fireEvent.change(select, { target: { value: state } });
+      fireEvent.click(select);
+      expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent))
+        .toEqual(['Open', 'In Progress', 'To Verify', 'Done']);
+      fireEvent.click(statusItem(state));
       expect(select).toBeDisabled();
-      expect(select.title).toMatch(/updating/i);
+      expect(select.dataset.tooltip).toMatch(/updating/i);
       await waitFor(() => expect(select).toBeEnabled());
       expect(changeTicketState).toHaveBeenLastCalledWith('UNA-3596', state);
       rerender(header(state, refresh));
-      expect(select).toHaveValue(state);
+      expect(select).toHaveTextContent(state);
+      expect(select.querySelector('img')).toHaveAttribute('data-icon', state === 'Done' ? 'status-done' : 'status-backlog');
     }
     expect(refresh).toHaveBeenCalledTimes(2);
   });
@@ -998,10 +1039,13 @@ describe('SessionHeader — task status', () => {
     render(header('Waiting Deploy', refresh));
     const select = picker();
     await waitFor(() => expect(select).toBeEnabled());
-    expect(screen.getByRole('option', { name: 'Waiting Deploy' })).toBeDisabled();
-    fireEvent.change(select, { target: { value: 'Open' } });
+    expect(select.querySelector('img')).toBeNull();
+    fireEvent.click(select);
+    expect(statusItem('Waiting Deploy')).toBeDisabled();
+    expect(statusItem('Open')).toHaveFocus();
+    fireEvent.click(statusItem('Open'));
     await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue('Waiting Deploy');
+    expect(select).toHaveTextContent('Waiting Deploy');
     expect(refresh).not.toHaveBeenCalled();
     expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error', message: 'Transition denied' }));
   });
@@ -1009,19 +1053,20 @@ describe('SessionHeader — task status', () => {
   test('missing and unavailable statuses never suggest the task is Open', async () => {
     const { rerender } = render(header(''));
     await waitFor(() => expect(picker()).toBeEnabled());
-    expect(picker()).toHaveDisplayValue('Status');
+    expect(picker()).toHaveTextContent('Status');
+    expect(picker().querySelector('img')).toBeNull();
     fetchTicketStateChoices.mockResolvedValueOnce({ choices: [], reason: 'Tracker disconnected.' });
     rerender(header('Done', null, 'OLD-1'));
-    await waitFor(() => expect(picker().title).toContain('Tracker disconnected.'));
+    await waitFor(() => expect(picker().dataset.tooltip).toContain('Tracker disconnected.'));
     expect(picker()).toBeDisabled();
-    expect(picker()).toHaveValue('Done');
+    expect(picker()).toHaveTextContent('Done');
     fetchTicketStateChoices.mockRejectedValueOnce(new Error('Server unreachable'));
     rerender(header('', null, 'OLD-2'));
-    await waitFor(() => expect(picker().title).toContain('Server unreachable'));
+    await waitFor(() => expect(picker().dataset.tooltip).toContain('Server unreachable'));
     expect(picker()).toBeDisabled();
     rerender(<SessionHeaderPlaceholder />);
     expect(picker()).toBeDisabled();
-    expect(picker().title).toMatch(/select a task/i);
+    expect(picker().dataset.tooltip).toMatch(/select a task/i);
   });
 });
 
@@ -1046,7 +1091,7 @@ describe('SessionHeaderPlaceholder — persistent no-task bar', () => {
     const { container } = render(<SessionHeaderPlaceholder />);
     expect(container.querySelector('#session-header.is-empty'))
       .toBeInTheDocument();
-    expect(screen.getByText(/select a task/i)).toBeInTheDocument();
+    expect(container.querySelector('#session-task-summary')).toHaveTextContent(/^Select a task$/);
   });
 
   test('renders the action buttons but every one is disabled', () => {

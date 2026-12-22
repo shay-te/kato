@@ -1449,7 +1449,7 @@ class TaskPublishService(object):
         """Finalize a wait-planning chat task in one call.
 
         ``by_operator``: the operator pressed Done (or a plan board card's
-        Done — the same call). A plan's sub-task then goes to the tracker's
+        Done — the same call). A plan's leaf sub-task then goes to the tracker's
         DONE, not In Review: its board counts it finished once its pull
         request is merged into the main task's branch, and the tasks after it
         start then. The agent's ``<KATO_TASK_DONE>`` never closes a ticket.
@@ -1492,7 +1492,7 @@ class TaskPublishService(object):
         else:
             moves = TaskMoves(self._task_state_service, logger=self.logger)
             try:
-                if by_operator and self._is_plan_subtask(normalized):
+                if by_operator and self._is_plan_subtask(normalized) and not self._is_plan_source(normalized):
                     # The one move to done — every observer of "done" hears it
                     # (release notes, Slack, containers, the plan board).
                     moves.move(normalized, DONE, OPERATOR_PRESSED_DONE)

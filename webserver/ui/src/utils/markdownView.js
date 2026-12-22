@@ -28,13 +28,11 @@ function hasExtension(path, extensions) {
   return extensions.some((ext) => lower.endsWith(ext));
 }
 
-// Internal to this module — the exported vocabulary is ``isImagePath`` and
-// ``canToggleView``. Exporting these too was surface nobody imported.
 function isSvgPath(path) {
   return hasExtension(path, ['.svg']);
 }
 
-function isRasterImagePath(path) {
+export function isRasterImagePath(path) {
   return hasExtension(path, RASTER_EXTENSIONS);
 }
 

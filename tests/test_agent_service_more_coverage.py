@@ -1705,6 +1705,16 @@ class FinishTaskPlanningSessionTests(unittest.TestCase):
         task_state.move_task_to_review.assert_not_called()
         self.assertEqual((result['finished'], result['moved_to_done'], result['moved_to_review']), (True, True, False))
 
+    def test_a_main_tasks_own_done_goes_to_review_even_if_it_was_also_a_step(self) -> None:
+        from tests.test_plan_queue_wiring import agent_with_finished_plan
+
+        service = agent_with_finished_plan(self, 'T1')
+        service._repository_service = SimpleNamespace(plan_merge_branch=lambda task_id: 'ROOT-1')
+        result = self._finish_as(service, by_operator=True)
+        self.assertTrue(result['moved_to_review'], result)
+        self.assertFalse(result['moved_to_done'])
+        self.assertEqual(service._task_service.subtask_tracker().issues['T1']['state'], 'In Review')
+
     def test_the_agents_done_marker_never_closes_a_ticket(self) -> None:
         task_state = MagicMock()
         repo = MagicMock()

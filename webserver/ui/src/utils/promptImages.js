@@ -1,3 +1,5 @@
+import { isRasterImagePath } from './markdownView.js';
+
 // The images of a "You asked" prompt, as the chat can draw them.
 //
 // A prompt's image blocks reach the chat two ways. The operator's own just-sent
@@ -40,9 +42,21 @@ export function localImageRefs(images) {
   ));
 }
 
-// The refs that can be drawn: bytes here, or a record to fetch them by (only
-// with a task to ask). None drawable → the prompt says "(2 images attached)"
-// as it always did.
-export function drawablePromptImages(refs, { hasTask = false } = {}) {
-  return (Array.isArray(refs) ? refs : []).filter((ref) => ref && (ref.src || (hasTask && ref.record)));
+// Ticket screenshots are named in task_attachments_block, outside the ticket text.
+const TICKET_IMAGES = /^Images attached to the ticket, downloaded into this task:\r?\n((?:- [^\r\n]+(?:\r?\n|$))+)/m;
+
+export function drawablePromptImages(refs, { hasTask = false, text = '' } = {}) {
+  const images = (Array.isArray(refs) ? refs : []).filter((ref) => ref && (ref.src || (hasTask && ref.record)));
+  const list = hasTask && TICKET_IMAGES.exec(text);
+  if (!list) { return images; }
+  const paths = new Set();
+  for (const line of list[1].trimEnd().split(/\r?\n/)) {
+    const path = line.slice(2).trim();
+    const normalized = path.replaceAll('\\', '/');
+    if (!/^(?:[a-z]:)?\/.*\/attachments\/[^/]+$/i.test(normalized)) { continue; }
+    if (normalized.includes('/../') || !isRasterImagePath(path) || paths.has(path)) { continue; }
+    paths.add(path);
+    images.push({ path });
+  }
+  return images;
 }

@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from kato_core_lib.data_layers.data.fields import StatusFields
+from kato_core_lib.data_layers.data.fields import StatusFields, TaskTags
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.service.agent_service import AgentService
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
@@ -490,6 +490,26 @@ class ParkedTaskStartsItsLoopTests(_RoutesBase):
         self.assertIn('# CHANGED', reviewer.prompts[0])
         self.assertIn('Email + password.', reviewer.prompts[0])
         self.assertEqual(self.loops.state('T-1').max_rounds, 7)
+
+    def test_follow_up_diff_waits_for_a_manual_review_even_with_the_tag(self) -> None:
+        reviewer = FakeReviewer(reply())
+        app = self.app(reviewer)
+        agent = app.config['AGENT_SERVICE']
+        self.park(agent, TaskTags.REVIEW_LOOP)
+        self.wait_finished()
+        initial = self.loops.state('T-1').loop_id
+        first_calls = len(reviewer.prompts)
+        self.assertGreater(first_calls, 0)
+        (self.repo / 'app.py').write_text('def run():\n    return 3  # FOLLOW UP\n')
+        self.park(agent, TaskTags.REVIEW_LOOP)
+        self.wait_finished()
+        self.assertEqual(self.loops.state('T-1').loop_id, initial)
+        self.assertEqual(len(reviewer.prompts), first_calls)
+        response = app.test_client().post('/api/sessions/T-1/review-loop', json={})
+        self.assertEqual(response.status_code, 202)
+        self.wait_finished()
+        self.assertNotEqual(self.loops.state('T-1').loop_id, initial)
+        self.assertIn('# FOLLOW UP', reviewer.prompts[first_calls])
 
     def test_it_runs_the_stages_the_views_checkboxes_start_at(self) -> None:
         agent = self.app(FakeReviewer(reply())).config['AGENT_SERVICE']

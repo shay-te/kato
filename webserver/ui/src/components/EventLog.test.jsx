@@ -1355,6 +1355,41 @@ describe('EventLog — a prompt\'s images are thumbnails that open larger', () =
   });
   const thumbnails = (container) => [...container.querySelectorAll('.chat-prompt-image img')];
 
+  const resizeNote = '[Image: original 3350x1626, displayed at 2576x1250. Multiply coordinates by 1.30 to map to original image.]';
+
+  test('ticket photos stay with the original prompt when Claude reports image dimensions', () => {
+    const files = ['/work/UNA-3693/attachments/one.png', '/work/UNA-3693/attachments/two #1.jpg'];
+    const prompt = [
+      'Implement task UNA-3693.', '',
+      '<UNTRUSTED_WORKSPACE_FILE source="task:UNA-3693">', 'See screenshots', '</UNTRUSTED_WORKSPACE_FILE>', '',
+      'Images attached to the ticket, downloaded into this task:',
+      ...files.map((file) => '- ' + file),
+      'Open them if the task refers to a screenshot.',
+    ].join('\n');
+    const entries = [
+      { source: ENTRY_SOURCE.HISTORY, raw: { type: CLAUDE_EVENT.USER, message: { content: prompt } } },
+      _server({ type: CLAUDE_EVENT.USER, message: { content: [{ type: 'tool_result', tool_use_id: 'read' }] } }),
+      _server({ type: CLAUDE_EVENT.USER, isMeta: true, turnCompanion: true, message: { content: resizeNote } }),
+    ];
+    const { container } = render(<EventLog agentName="Claude" taskId="UNA-3693" entries={entries} />);
+    expect(container.querySelectorAll('.chat-sticky-prompt')).toHaveLength(1);
+    expect(container).not.toHaveTextContent(resizeNote);
+    const urls = files.map((file) => '/api/sessions/UNA-3693/file/raw?path=' + encodeURIComponent(file));
+    expect(thumbnails(container).map((img) => img.getAttribute('src'))).toEqual(urls);
+    fireEvent.click(screen.getByRole('button', { name: 'Show full prompt' }));
+    expect(thumbnails(container)).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 2 larger' }));
+    expect(screen.getByRole('dialog').querySelector('.image-preview-full')).toHaveAttribute('src', urls[1]);
+  });
+
+  test('resize notes alongside pasted photos leave the actual words and photos intact', () => {
+    const entry = replayed();
+    entry.raw.message.content.push({ type: 'text', text: 'Please check this.' }, { type: 'text', text: resizeNote });
+    const { container } = render(<EventLog taskId="LOCAL-1" entries={[entry]} />);
+    expect(container.querySelector('.chat-sticky-prompt-text')).toHaveTextContent(/^Please check this\.$/);
+    expect(thumbnails(container)).toHaveLength(2);
+  });
+
   test('a replayed prompt draws each image from the task\'s transcript, by record and place', () => {
     const { container } = render(<EventLog agentName="Claude" taskId="LOCAL-1" entries={[replayed()]} />);
     expect(thumbnails(container).map((img) => img.getAttribute('src'))).toEqual([

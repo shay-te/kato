@@ -1,9 +1,10 @@
 import { subtaskParent } from '../components/planQueue/subtaskLabel.js';
+import { filterByTicketState } from './ticketStateFilter.js';
 
 // A split plan can open a dozen sub-task tabs at once. In the tasks menu (a
 // vertical list, utils + TabList) each sub-task is drawn UNDER its main task,
 // indented, so a plan reads as one group instead of a dozen loose rows. A
-// pinned sub-task keeps its own place among the pins. A sub-task whose main
+// pinned sub-task sorts first among its siblings. A sub-task whose main
 // task has no tab here (another kato's plan, or a main task deleted) is a row
 // of its own.
 
@@ -23,21 +24,28 @@ export function parentOfTab(session) {
 //               it). A main task with none has no entry.
 //   order       what Tab / Ctrl+Tab walks: each outer row, then its sub-tasks
 //               — the order the eye reads down the menu.
-// ``keep(session)``: a sub-task never grouped (one the operator pinned).
-export function groupSubtaskTabs(sessions, { keep = () => false } = {}) {
+export function groupSubtaskTabs(sessions, { stateFilter = '', activeTaskId = '' } = {}) {
   const list = sessions || [];
   const byKey = new Map(list.map((session) => [key(session.task_id), session]));
   const childrenOf = new Map();
   const grouped = new Set();
   for (const session of list) {
-    if (keep(session)) { continue; }
     const parent = mainTaskOf(session, byKey);
     if (!parent) { continue; }
     if (!childrenOf.has(parent.task_id)) { childrenOf.set(parent.task_id, []); }
     childrenOf.get(parent.task_id).push(session);
     grouped.add(session.task_id);
   }
-  const top = list.filter((session) => !grouped.has(session.task_id));
+  // A status selects whole families in the menu. Bulk actions still use exact matches.
+  const matches = stateFilter && new Set(filterByTicketState(list, stateFilter, { keep: activeTaskId }));
+  const top = list.filter((session) => {
+    if (grouped.has(session.task_id)) { return false; }
+    if (!matches || matches.has(session)) { return true; }
+    const children = childrenOf.get(session.task_id);
+    if (children?.some((child) => matches.has(child))) { return true; }
+    childrenOf.delete(session.task_id);
+    return false;
+  });
   const order = top.flatMap((session) => [session, ...(childrenOf.get(session.task_id) || [])]);
   return { top, childrenOf, order };
 }

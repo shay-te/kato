@@ -803,12 +803,12 @@ describe('TabList — sub-tasks are grouped under their main task', () => {
     expect(group().querySelector('li[data-task-id="LOCAL-4"]')).toHaveClass('needs-attention');
   });
 
-  test('a pinned sub-task keeps its place among the pins and is not drawn twice', () => {
+  test('a pinned sub-task stays first under its parent without a duplicate row', () => {
     window.localStorage.setItem(PINNED_TABS_STORAGE_KEY, JSON.stringify(['UNA-7']));
     try {
       const { container } = render(<TabList sessions={SESSIONS} activeTaskId="UNA-1" onSelect={() => {}} />);
-      expect(outerIds(container)).toEqual(['UNA-7', 'UNA-1', 'B-2']);
-      expect(ids(group().querySelectorAll('li.tab'))).toEqual(['LOCAL-4']);
+      expect(outerIds(container)).toEqual(['UNA-1', 'B-2']);
+      expect(ids(group().querySelectorAll('li.tab'))).toEqual(['UNA-7', 'LOCAL-4']);
     } finally {
       window.localStorage.removeItem(PINNED_TABS_STORAGE_KEY);
     }
@@ -822,12 +822,12 @@ describe('TabList — sub-tasks are grouped under their main task', () => {
     expect(group()).toBeNull();
   });
 
-  test('pinning a sub-task, then unpinning it, puts it back under its main task', () => {
+  test('pinning and unpinning a sub-task reorders it within the group', () => {
     const { container } = render(<TabList sessions={SESSIONS} activeTaskId="UNA-7" onSelect={() => {}} />);
     fireEvent.click(group().querySelector('li[data-task-id="UNA-7"] .tab-pin-btn'));
-    expect(outerIds(container)).toEqual(['UNA-7', 'UNA-1', 'B-2']);
-    expect(ids(group().querySelectorAll('li.tab'))).toEqual(['LOCAL-4']);
-    fireEvent.click(container.querySelector('#tab-list > li[data-task-id="UNA-7"] .tab-pin-btn'));
+    expect(outerIds(container)).toEqual(['UNA-1', 'B-2']);
+    expect(ids(group().querySelectorAll('li.tab'))).toEqual(['UNA-7', 'LOCAL-4']);
+    fireEvent.click(group().querySelector('li[data-task-id="UNA-7"] .tab-pin-btn'));
     expect(outerIds(container)).toEqual(['UNA-1', 'B-2']);
     expect(ids(group().querySelectorAll('li.tab'))).toEqual(['LOCAL-4', 'UNA-7']);
   });
@@ -1129,6 +1129,30 @@ describe('TabList — filter the tasks by their ticket\'s status', () => {
     expect(ids()).toEqual([]);
     expect(document.querySelector('#empty-state')).toBeNull();
     expect(document.querySelector('.tabs-filter-note').textContent).toContain('Done');
+  });
+
+  test('a status match on the parent or any child shows the entire family in keyboard order', () => {
+    const sessions = [
+      _session('UNA-1', { ticket_state: 'In Progress', plan_queue_finished: true }),
+      _session('UNA-2', { plan_parent: 'una-1', ticket_state: 'Pull Request' }),
+      _session('UNA-3', { task_summary: 'Subtask of UNA-1: API', ticket_state: 'Done' }),
+      _session('UNA-4', { plan_parent: 'UNA-2', ticket_state: '' }),
+      _session('UNA-5', { ticket_state: 'Open' }),
+    ];
+    const onVisibleOrderChange = vi.fn();
+    render(<TabList sessions={sessions} onVisibleOrderChange={onVisibleOrderChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the 3 sub-tasks of UNA-1' }));
+    for (const value of ['Pull Request', 'In Progress', 'Done']) {
+      fireEvent.change(dropdown(), { target: { value } });
+      const family = ['UNA-1', 'UNA-2', 'UNA-3', 'UNA-4'];
+      expect(ids()).toEqual(family);
+      expect(screen.getByRole('list', { name: 'Sub-tasks of UNA-1' }).querySelectorAll('li.tab')).toHaveLength(3);
+      expect(onVisibleOrderChange).toHaveBeenLastCalledWith(family);
+    }
+    fireEvent.change(dropdown(), { target: { value: 'Open' } });
+    expect(ids()).toEqual(['UNA-5']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+    expect(ids()).toEqual(['UNA-1', 'UNA-5']);
   });
 
   test('the dropdown stays in place and re-enables when ticket statuses arrive', () => {

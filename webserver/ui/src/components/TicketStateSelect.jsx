@@ -1,24 +1,18 @@
 import { useTicketState } from '../hooks/useTicketState.js';
+import SettingsChoice from './settings/SettingsChoice.jsx';
 
 export default function TicketStateSelect({ session, onChanged }) {
-  const { current, choices, change, busy, disabled, tooltip, showCurrent } = useTicketState(session, onChanged);
-  const label = current || 'Status';
-  const placeholder = showCurrent && <option disabled value={current}>{label}</option>;
-  const options = choices.map((state) => {
-    return <option key={state} value={state}>{state}</option>;
-  });
+  const { current, options, change, busy, disabled, tooltip } = useTicketState(session, onChanged);
   return (
-    <select
-      className="pill-select"
-      aria-label="Task status"
-      aria-busy={busy}
-      title={tooltip}
+    <SettingsChoice
+      label="Task status"
+      triggerClassName="pill-select"
+      options={options}
       value={current}
+      busy={busy}
       disabled={disabled}
-      onChange={(event) => change(event.target.value)}
-    >
-      {placeholder}
-      {options}
-    </select>
+      tooltip={tooltip}
+      onChange={change}
+    />
   );
 }

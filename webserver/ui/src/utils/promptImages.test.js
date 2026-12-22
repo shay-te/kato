@@ -63,3 +63,22 @@ test('no images, nothing to draw', () => {
   assert.deepEqual(promptImageRefs({ message: { content: 'plain text' } }), []);
   assert.deepEqual(promptImageRefs(null), []);
 });
+
+test('only local ticket images are added, once, in prompt order on both platforms', () => {
+  const windows = 'C:\\My work\\UNA-1\\attachments\\login screen.PNG';
+  const posix = '/work/UNA-1/attachments/screen #2.webp';
+  const text = [
+    'Images attached to the ticket, downloaded into this task:',
+    '- ' + windows, '- ' + posix, '- ' + windows,
+    '- /work/UNA-1/attachments/text.txt', '- /work/UNA-1/attachments/icon.svg',
+    '- https://example.org/attachments/remote.png', '- /work/UNA-1/logos/other.png',
+    '- /work/../attachments/other.png', '- /work/UNA-1/attachments/../other.png',
+    'Next section', '- /work/UNA-1/attachments/ignored.png',
+  ].join('\r\n');
+  const refs = localImageRefs([{ media_type: 'image/jpeg', data: 'AAAA' }]);
+  assert.deepEqual(drawablePromptImages(refs, { hasTask: true, text }), [
+    ...refs, { path: windows }, { path: posix },
+  ]);
+  assert.deepEqual(drawablePromptImages(refs, { text }), refs);
+  assert.deepEqual(drawablePromptImages([], { hasTask: true, text: '- ' + posix }), []);
+});

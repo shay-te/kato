@@ -160,6 +160,8 @@ function Tab({
     onToggleSubtasks(session.task_id);
   }
   const subtasksNoun = subtaskCount === 1 ? 'sub-task' : 'sub-tasks';
+  const pinTarget = nested ? 'Pin to the top of this group' : 'Pin task to the top';
+  const pinTitle = pinned ? 'Unpin task' : pinTarget;
   const subtasksToggleLabel = `${subtasksShown ? 'Hide' : 'Show'} the ${subtaskCount} ${subtasksNoun} of ${session.task_id}${
     subtasksWaiting ? ` — ${subtasksWaiting} waiting for you` : ''}`;
   function handleTogglePin(event) {
@@ -386,7 +388,7 @@ function Tab({
           className={cx('tab-pin-btn', pinned && 'is-pinned')}
           aria-label={pinned ? 'Unpin this task' : 'Pin this task'}
           aria-pressed={pinned}
-          title={pinned ? 'Unpin task' : 'Pin task to the top'}
+          title={pinTitle}
           onClick={handleTogglePin}
         >
           <Icon name="pin" />

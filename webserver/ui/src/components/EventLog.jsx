@@ -30,8 +30,6 @@ import { cx } from '../utils/cx.js';
 import { countNoun, withImageCountSuffix } from '../utils/pluralize.js';
 import { drawablePromptImages, localImageRefs, promptImageRefs } from '../utils/promptImages.js';
 import PromptImages from './PromptImages.jsx';
-import { messageContentText } from '../utils/messageContent.js';
-import { isLocalCommandScaffolding } from '../utils/localCommandEnvelope.js';
 import { parseTaskLaunchPrompt } from './taskLaunchPrompt.js';
 import {
   TOOL_DETAILS_COLLAPSE_THRESHOLD,
@@ -867,26 +865,6 @@ function assistantBubbles(raw, index, onOpenFile, tools, taskId) {
   ];
 }
 
-// The operator-visible text of a USER envelope — array content blocks
-// and/or a raw string, joined. Shared by the bubble renderer and the
-// comment-run detection so both read the prompt identically.
-function userMessageText(raw) {
-  const message = raw?.message || {};
-  const rawContent = message.content;
-  const pieces = [];
-  const arrayText = messageContentText(message);
-  if (arrayText) { pieces.push(arrayText); }
-  if (typeof rawContent === 'string' && rawContent.trim()) { pieces.push(rawContent); }
-  const text = pieces.join('\n');
-  // Claude Code writes its own local-command scaffolding into the transcript
-  // as `user` turns (`<local-command-caveat>`, `<command-name>/context…`).
-  // Reported as "he sends these messages to the chat automatically in the
-  // middle of the run" — every `/context` left two bogus "YOU ASKED" bubbles.
-  // Reporting them as no-text here is the single choke point: the sticky
-  // header, the bubble, and the turn-boundary window all read this.
-  return isLocalCommandScaffolding(text) ? '' : text;
-}
-
 // A server USER entry whose text is a kato comment-run prompt → its
 // parsed ``{ file, line }``, else null. The chat uses this to decide
 // whether to fetch live comment statuses at all (an ordinary transcript
@@ -895,7 +873,7 @@ function entryCommentRunPrompt(entry) {
   if (!entry || entry.source === ENTRY_SOURCE.LOCAL) { return null; }
   const raw = entry.raw;
   if (!raw || raw.type !== CLAUDE_EVENT.USER) { return null; }
-  return parseCommentRunPrompt(userMessageText(raw));
+  return parseCommentRunPrompt(MessageFilter.userMessageText(raw));
 }
 
 // True when an entry renders as a ``StickyPrompt`` (a "YOU ASKED" turn
@@ -913,7 +891,7 @@ function isPromptEntry(entry) {
   }
   const raw = entry.raw;
   if (!raw || raw.type !== CLAUDE_EVENT.USER) { return false; }
-  if (userMessageText(raw)) { return true; }
+  if (MessageFilter.userMessageText(raw)) { return true; }
   const content = Array.isArray(raw.message?.content) ? raw.message.content : [];
   return content.some((block) => block && block.type === 'image');
 }
@@ -921,7 +899,7 @@ function isPromptEntry(entry) {
 function userBubbles(raw, index, onOpenFile, epoch = 0) {
   const rawContent = (raw.message || {}).content;
   const content = Array.isArray(rawContent) ? rawContent : [];
-  const text = userMessageText(raw);
+  const text = MessageFilter.userMessageText(raw);
   // Show image-bearing user envelopes too — surface the image count
   // inline so the operator can confirm their attachment landed.
   const imageCount = content.filter((b) => b && b.type === 'image').length;
@@ -991,8 +969,8 @@ export function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, ep
   const promptTime = formatPromptTime(epoch);
   const commentStatusMap = useContext(CommentStatusContext);
   const taskId = useContext(ChatTaskContext);
-  const drawable = drawablePromptImages(images, { hasTask: !!taskId });
   const originalText = String(text || '');
+  const drawable = drawablePromptImages(images, { hasTask: !!taskId, text: originalText });
   const taskLaunch = useMemo(() => parseTaskLaunchPrompt(originalText), [originalText]);
   const displayText = taskLaunch && !showFullPrompt ? taskLaunch.text : originalText;
   const promptText = drawable.length ? displayText : withImageCountSuffix(displayText, imageCount);

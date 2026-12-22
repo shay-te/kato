@@ -32,12 +32,13 @@ test('Tab walks each main task, then its sub-tasks — the order read down the m
   assert.deepEqual(ids(order), ['UNA-9', 'UNA-1', 'LOCAL-4', 'UNA-7']);
 });
 
-test('a pinned sub-task keeps its own place, and is not drawn twice', () => {
-  const keep = (session) => session.task_id === 'LOCAL-4';
-  const { top, childrenOf, order } = groupSubtaskTabs([LOCAL_STEP, MAIN, TRACKER_STEP], { keep });
-  assert.deepEqual(ids(top), ['LOCAL-4', 'UNA-1']);
-  assert.deepEqual(ids(childrenOf.get('UNA-1')), ['UNA-7']);
-  assert.deepEqual(ids(order), ['LOCAL-4', 'UNA-1', 'UNA-7']);
+test('a selected sub-task keeps the entire group through an unrelated filter', () => {
+  const list = [LOCAL_STEP, MAIN, TRACKER_STEP, OTHER];
+  const { top, childrenOf, order } = groupSubtaskTabs(list, { stateFilter: 'Done', activeTaskId: 'LOCAL-4' });
+  assert.deepEqual(ids(top), ['UNA-1']);
+  assert.deepEqual(ids(childrenOf.get('UNA-1')), ['LOCAL-4', 'UNA-7']);
+  assert.deepEqual(ids(order), ['UNA-1', 'LOCAL-4', 'UNA-7']);
+  assert.equal(groupSubtaskTabs(list, { stateFilter: 'Done' }).childrenOf.size, 0);
 });
 
 test('a sub-task whose main task has no tab here is a row of its own', () => {

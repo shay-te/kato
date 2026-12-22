@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { chatImageUrl } from '../api.js';
+import { chatImageUrl, fileRawUrl } from '../api.js';
 import { countNoun } from '../utils/pluralize.js';
 import ImagePreviewModal from './ImagePreviewModal.jsx';
 
@@ -9,7 +9,10 @@ import ImagePreviewModal from './ImagePreviewModal.jsx';
 // transcript record to fetch by — loaded only once the thumbnail is drawn.
 export default function PromptImages({ images, taskId = '' }) {
   const [openIndex, setOpenIndex] = useState(null);
-  const sources = (images || []).map((ref) => ref.src || chatImageUrl(taskId, ref.record, ref.index));
+  const sources = (images || []).map((ref) => {
+    if (ref.path) { return fileRawUrl(taskId, ref.path); }
+    return ref.src || chatImageUrl(taskId, ref.record, ref.index);
+  });
   if (sources.length === 0) { return null; }
   const openSource = openIndex == null ? '' : sources[openIndex] || '';
   return (

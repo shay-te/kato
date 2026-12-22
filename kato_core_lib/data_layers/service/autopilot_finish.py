@@ -19,19 +19,14 @@ it is the stricter statement. Whatever autopilot decides, it says so in the
 task's status feed.
 
 ``kato:auto-wait`` takes the same road and stops before Done: the work, then
-— only when the ticket also has a ``kato:review-loop`` tag — the review loop
-(kato's park starts it, ``AgentService._review_loop_rounds``), then the
-operator's own Done. Neither level implies a loop: auto-wait used to default to
+— only when the ticket also has a ``kato:review-loop`` tag — the review loop,
+then the operator's own Done. Neither level implies a loop: auto-wait used to default to
 the full rounds, and an untagged Auto task ran five review rounds nobody asked
 for (2026-11-30). Its done token never publishes, whatever the loop says. With
 both tags, auto-wait wins (``helpers/autopilot_store.py``).
 
-A tagged auto-wait task is reviewed ONCE, at its first finish. The agent prints the done
-token after every request the operator makes later too (its prompt tells it to
-finish by itself), and each one started a whole new loop: "whenever I tell him
-a prompt to fix something he will start the review loops again … wastes
-tokens" (2026-11-17). So a task that already had a loop (``already_reviewed``)
-gets none from a done token; the loop view's button starts another.
+The tag requests one initial loop. Later edits wait for the operator to
+start another review or press Done, even with autopilot enabled.
 """
 
 from __future__ import annotations
@@ -39,7 +34,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from kato_core_lib.helpers.autopilot_store import AUTO_WAIT, automation_level, is_autopilot
+from kato_core_lib.helpers.autopilot_store import AUTO_WAIT, AUTOPILOT, automation_level
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.mission_logging_utils import log_mission_step
 
@@ -66,80 +61,95 @@ class AutopilotFinisher(object):
         press_done: Callable[[str], dict],
         read_task: Callable[[str], object],
         review_rounds: Callable[[object], int],
-        start_review_loop: Callable[[object], None],
+        start_review_loop: Callable[[str, int], None],
         already_reviewed: Callable[[str], bool],
         holds_push: Callable[[object], bool],
         runner_in_flight: Callable[[str], bool],
         logger,
+        is_plan_source: Callable[[str], bool] = lambda task_id: False,
         run_in_background: Callable[[Callable[[], object], str], None] = _run_in_thread,
     ) -> None:
         self._press_done = press_done
         self._read_task = read_task
         self._review_rounds = review_rounds
         self._start_review_loop = start_review_loop
+        self._review_start_lock = threading.Lock()
         self._already_reviewed = already_reviewed
         self._holds_push = holds_push
         self._runner_in_flight = runner_in_flight
+        self._is_plan_source = is_plan_source
         self._get_logger = provider_for(logger)
         self._background = run_in_background
+
+    def requires_manual_done(self, task_id: str) -> bool:
+        """Sub-task merges collect on a separate branch the operator still needs to review."""
+        if not self._is_plan_source(task_id):
+            return False
+        self._say(task_id, 'The main task waits for you to press Done in its header.')
+        return True
 
     def agent_said_done(self, task_id: object) -> bool:
         """The agent printed the done token. True when autopilot took it over,
         and the caller must not publish by itself."""
         task_id = _norm(task_id)
+        if self.requires_manual_done(task_id):
+            return True
         level = automation_level(task_id)
         if not level:
             return False
         if self._runner_in_flight(task_id):
-            # A task kato runs by itself still has its tests to pass; it
-            # parks after them, and that is where Done is pressed — or, on
-            # auto-wait, where its review loop starts.
-            self._say(task_id, (
-                'auto-wait: the agent is done; kato\'s own run parks next (its review loop '
-                'runs then, if the ticket asks for one)'
-                if level == AUTO_WAIT
-                else 'autopilot: the agent is done; Done is pressed once kato\'s own run parks'
-            ))
-            return True
-        if level == AUTO_WAIT:
-            self._review_then_wait(task_id)
+            self._say(task_id, f"{level}: the agent is done; kato's own run parks next after tests")
             return True
         try:
             task = self._read_task(task_id)
         except Exception:
-            self._get_logger().exception('autopilot: could not read task %s', task_id)
+            self._get_logger().exception('%s: could not read task %s', level, task_id)
             task = None
         if task is None:
-            # Without the task its review-loop and push tags are unknown, and
-            # guessing could push work the operator asked to see first.
-            self._say(task_id, 'autopilot: could not read the task, so Done was not pressed — press it yourself')
+            self._say(task_id, (
+                'auto-wait: could not read the task, so its review loop did not start'
+                if level == AUTO_WAIT
+                else 'autopilot: could not read the task, so Done was not pressed — press it yourself'
+            ))
             return True
-        if self._leaves_push_to_operator(task_id, task):
+        if level == AUTOPILOT and self._leaves_push_to_operator(task_id, task):
             return True
-        if self._review_rounds(task):
-            self._say(task_id, 'autopilot: the agent is done; the review loop runs before Done')
-            self._start_review_loop(task)
-            return True
-        self.press(task_id)
+        if not self._review_or_wait(task, level):
+            self.press(task_id)
         return True
 
     def task_parked(self, task) -> dict | None:
-        """A task kato ran by itself parked after its tests. Its review loop
-        (if tagged) was started by the park. The Done result, or None."""
+        """Handle the initial review or Done after the task passes its tests."""
         task_id = _norm(getattr(task, 'id', ''))
-        if automation_level(task_id) == AUTO_WAIT:
-            self._say(task_id, (
-                'auto-wait: the review loop runs; Done is yours once it is over'
-                if self._review_rounds(task)
-                else _NO_LOOP_ASKED
-            ))
+        level = automation_level(task_id)
+        if self._review_or_wait(task, level):
             return None
-        if not is_autopilot(task_id) or self._leaves_push_to_operator(task_id, task):
-            return None
-        if self._review_rounds(task):
-            self._say(task_id, 'autopilot: Done is pressed once the review loop is clean')
+        if level != AUTOPILOT or self._leaves_push_to_operator(task_id, task):
             return None
         return self.press(task_id)
+
+    def _review_or_wait(self, task, level: str) -> bool:
+        """A tagged task never falls through to Done on an earlier review's verdict."""
+        task_id = _norm(task.id)
+        rounds = self._review_rounds(task)
+        if not rounds:
+            if level == AUTO_WAIT:
+                self._say(task_id, _NO_LOOP_ASKED)
+            return level == AUTO_WAIT
+        # A park and a chat finish can arrive together. Only the start is synchronous.
+        with self._review_start_lock:
+            if self._already_reviewed(task_id):
+                self._say(task_id, (
+                    'this task already had its review loop, so none starts again — '
+                    'use the review loop button for another review or press Done yourself'
+                ))
+                return True
+            if level == AUTO_WAIT:
+                self._say(task_id, 'auto-wait: the review loop runs; Done is yours once it is over')
+            elif level == AUTOPILOT:
+                self._say(task_id, 'autopilot: starting the initial review loop')
+            self._start_review_loop(task_id, rounds)
+        return True
 
     def review_loop_finished(self, task_id: object, status: object) -> None:
         """A review loop ended. A clean one presses Done (in the background:
@@ -166,6 +176,8 @@ class AutopilotFinisher(object):
 
     def press(self, task_id: str) -> dict | None:
         """Press Done — the button's own call — and say how it went."""
+        if self.requires_manual_done(task_id):
+            return None
         self._say(task_id, 'autopilot: pressing Done (push, pull request, ticket)')
         try:
             result = self._press_done(task_id) or {}
@@ -180,31 +192,6 @@ class AutopilotFinisher(object):
             why = str(result.get('move_error') or result.get('error') or 'nothing was published')
             self._say(task_id, f'autopilot: Done did not finish the task: {why}')
         return result
-
-    def _review_then_wait(self, task_id: str) -> None:
-        """Auto-wait's done token from a chat: its review loop starts — only
-        when the ticket's ``kato:review-loop`` tag asks for one, and not when
-        the task had one already — and nothing is pushed: whatever the loop
-        says, Done stays the operator's."""
-        if self._already_reviewed(task_id):
-            self._say(task_id, (
-                'auto-wait: the agent is done; this task already had its review loop, so none '
-                'starts again — start one from the review loop button if you want another'
-            ))
-            return
-        try:
-            task = self._read_task(task_id)
-        except Exception:
-            self._get_logger().exception('auto-wait: could not read task %s', task_id)
-            task = None
-        if task is None:
-            self._say(task_id, 'auto-wait: could not read the task, so its review loop did not start')
-            return
-        if not self._review_rounds(task):
-            self._say(task_id, _NO_LOOP_ASKED)
-            return
-        self._say(task_id, 'auto-wait: the agent is done; the review loop runs, then Done is yours')
-        self._start_review_loop(task)
 
     def _leaves_push_to_operator(self, task_id: str, task) -> bool:
         if not self._holds_push(task):
