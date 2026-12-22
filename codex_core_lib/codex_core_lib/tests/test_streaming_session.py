@@ -166,6 +166,56 @@ class QueuedMessageTests(_SessionHarness):
         self.assertIn('third', self.calls[1]['prompt'])
 
 
+class NativeReviewTests(unittest.TestCase):
+    def test_review_and_regular_turns_keep_separate_threads(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        # Python runs the file named exec, so the real argv and stdin reach the probe on every OS.
+        Path(folder.name, 'exec').write_text(textwrap.dedent('''
+            import json, sys, time
+            args = sys.argv[1:]
+            text = sys.stdin.read()
+            time.sleep(0.08)
+            thread = 'temporary' if 'review' in args else 'original'
+            print(json.dumps({'type': 'thread.started', 'thread_id': thread}))
+            print(json.dumps({'type': 'item.completed', 'item': {
+                'type': 'agent_message', 'text': json.dumps([args, text])}}))
+            print(json.dumps({'type': 'turn.completed'}))
+        '''), encoding='utf-8')
+        session = StreamingCodexSession(
+            task_id='T1', cwd=folder.name, model='test-model', binary=sys.executable,
+            git_access_source=lambda: 'local',
+        )
+        self.addCleanup(session.terminate)
+        messages = ['/code-review', 'first', '/review --base main', 'second',
+                    '/review focus on the parser', '/review --commit abc123', '/review --uncommitted']
+        for message in messages:
+            session.send_user_message(message)
+        self.assertTrue(_wait_until(lambda: sum(e.is_terminal for e in session.recent_events()) == len(messages)))
+        events = session.recent_events()
+        self.assertEqual(session.agent_session_id, 'original')
+        self.assertEqual([e.raw['thread_id'] for e in events if e.event_type == 'thread.started'],
+                         ['original', 'original'])
+        turns = [json.loads(e.raw['item']['text']) for e in events if e.event_type == 'item.completed']
+        self.assertEqual(turns[0][0][-1], '--uncommitted')
+        self.assertNotIn('resume', turns[1][0])
+        self.assertIn('first', turns[1][1])
+        self.assertEqual(turns[2][0][-1], '--base=main')
+        self.assertEqual(turns[3][0][:2], ['resume', 'original'])
+        self.assertEqual(turns[3][1], 'second')
+        self.assertEqual(turns[4][1], 'focus on the parser')
+        self.assertEqual(turns[5][0][-1], '--commit=abc123')
+        self.assertEqual(turns[6][0][-1], '--uncommitted')
+        for index in (0, 2, 4, 5, 6):
+            argv, stdin = turns[index]
+            self.assertIn('review', argv)
+            self.assertIn('read-only', argv)
+            self.assertIn('--json', argv)
+            self.assertIn('test-model', argv)
+            self.assertNotIn('resume', argv)
+            self.assertNotIn('/review', stdin)
+
+
 class FailureTests(_SessionHarness):
     def test_a_turn_that_crashes_still_produces_a_terminal_event(self) -> None:
         # Otherwise the UI's in-flight indicator spins forever on a crash.

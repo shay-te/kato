@@ -19,7 +19,9 @@ import json
 import os
 from typing import Any
 
+from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
 from agent_core_lib.agent_core_lib.helpers.command_floor import GIT_ACCESS_LOCAL
+from agent_core_lib.agent_core_lib.helpers.native_review import native_review_args
 from agent_core_lib.agent_core_lib.session.per_turn_session import PerTurnCliSession
 from agent_core_lib.agent_core_lib.session.turn_events import TurnEvent as SessionEvent
 from codex_core_lib.codex_core_lib.session.wire_protocol import translate_event
@@ -71,6 +73,23 @@ class StreamingCodexSession(PerTurnCliSession):
             if git_dir and os.path.isdir(git_dir) and git_dir not in roots:
                 roots.append(git_dir)
         return roots
+
+    def _standalone_turn(self, message: str) -> tuple[list[str], str] | None:
+        """Run a native read-only review without replacing the conversation's resume id."""
+        target = native_review_args(message, AgentBackend.CODEX)
+        if target is None:
+            return None
+        command = [self._binary, 'exec', '--sandbox', 'read-only']
+        if self._model:
+            command.extend(['-m', self._model])
+        command.extend(['review', '--json', '--skip-git-repo-check', '--ephemeral'])
+        if target in ('', '--uncommitted'):
+            return [*command, '--uncommitted'], ''
+        parts = target.split()
+        if len(parts) == 2 and parts[0] in ('--base', '--commit'):
+            return [*command, f'{parts[0]}={parts[1]}'], ''
+        # Free-form review instructions are data, never CLI switches.
+        return [*command, '-'], target
 
     def _default_command(self, *, prompt: str, resume_id: str) -> list[str]:
         """``codex exec [resume <id>] --json`` for one turn."""

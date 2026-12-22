@@ -7,6 +7,7 @@
 // exact transport:
 //
 //   work        /compact  /clear  /context  /cost  /usage
+//   2.1.353     /code-review (also /review)
 //   refuse      /status /help /model /memory /agents /mcp /rewind
 //               /permissions /output-style /config /export /doctor
 //               /add-dir /vim /bug
@@ -18,7 +19,29 @@
 //
 // Custom project commands (`.claude/commands/*.md`) still work — type them.
 
-export const CLAUDE_COMMANDS = [
+const CLAUDE_REVIEW = {
+  command: '/code-review',
+  description: 'Ask Claude Code to review the current diff once. Type /code-review followed by a branch, path or PR number to change the target.',
+};
+const CODEX_REVIEW = {
+  command: '/review',
+  description: 'Run one read-only Codex review of staged, unstaged and untracked changes. Type /review --base main to compare branches.',
+};
+
+export function isNativeReview(text) {
+  const command = text.split(/\s+/, 1)[0];
+  return command === CLAUDE_REVIEW.command || command === CODEX_REVIEW.command;
+}
+
+export function commandsForBackend(agentBackend) {
+  const backend = String(agentBackend || '').trim().toLowerCase();
+  if (backend === 'codex') { return [CODEX_REVIEW, ...SESSION_COMMANDS]; }
+  if (!backend || backend === 'claude') { return CLAUDE_COMMANDS; }
+  const reason = 'Native code review is available in Claude and Codex chats. Switch to one of those tabs to review changes.';
+  return [{ ...CLAUDE_REVIEW, disabledReason: reason }, ...SESSION_COMMANDS];
+}
+
+const SESSION_COMMANDS = [
   {
     command: '/compact',
     label: 'Compact',
@@ -50,3 +73,5 @@ export const CLAUDE_COMMANDS = [
     destructive: true,
   },
 ];
+
+export const CLAUDE_COMMANDS = [CLAUDE_REVIEW, ...SESSION_COMMANDS];

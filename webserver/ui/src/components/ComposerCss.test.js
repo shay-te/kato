@@ -68,6 +68,12 @@ test('both composer triggers get hover feedback', () => {
   assertDeclaration(body, 'border-color', '#737373');
 });
 
+test('the review command remains reachable when the actions menu is tall', () => {
+  const body = ruleBodyContaining('.composer-actions-popover', 'max-height');
+  assertDeclaration(body, 'max-height', '60vh');
+  assertDeclaration(body, 'overflow-y', 'auto');
+});
+
 test('the composer capsule sits an even 8px inside the chat panel', () => {
   const body = ruleBody('#message-form');
   assertDeclaration(body, 'bottom', '8px');

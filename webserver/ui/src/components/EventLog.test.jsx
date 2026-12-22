@@ -372,6 +372,22 @@ describe('EventLog — server event rendering', () => {
     ).toHaveTextContent('restart prompt');
   });
 
+  test('native Claude review shows the request and findings without the internal reviewer prompt', () => {
+    const entries = [
+      _server({ type: 'user', message: { content: '/code-review high main' } }),
+      _server({
+        type: 'user', parent_tool_use_id: 'forked-command-code-review',
+        message: { content: [{ type: 'text', text: 'Internal review instructions' }] },
+      }),
+      _server({ type: 'assistant', message: { content: [{ type: 'text', text: 'One finding' }] } }),
+      _server({ type: 'result', local_command: 'code_review', result: 'One finding' }),
+    ];
+    render(<EventLog agentName="Claude" entries={entries} />);
+    expect(screen.getByText('/code-review high main')).toBeInTheDocument();
+    expect(screen.getByText('One finding')).toBeInTheDocument();
+    expect(screen.queryByText('Internal review instructions')).toBeNull();
+  });
+
   test('USER task-notification content is hidden from prompts', () => {
     const { container } = render(<EventLog agentName="Claude" entries={[
       _server({

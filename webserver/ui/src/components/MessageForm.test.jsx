@@ -189,6 +189,30 @@ describe('MessageForm — draft persistence (operator scenario)', () => {
     expect(onSubmit).toHaveBeenCalledWith('ultracode\n\naudit the cascade', []);
   });
 
+  test.each([
+    ['claude', '/code-review'], ['codex', '/review'],
+  ])('%s runs a native review from Actions and keeps the draft', (agentBackend, command) => {
+    const { onSubmit } = renderForm({ agentBackend });
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'unfinished draft' } });
+    openActions();
+    fireEvent.click(screen.getByText(command));
+    expect(onSubmit).toHaveBeenCalledWith(command, []);
+    expect(textarea).toHaveValue('unfinished draft');
+  });
+
+  test.each([
+    ['claude', '/code-review high main'], ['codex', '/review --base main'],
+    ['codex', '/code-review'], ['claude', '/review'],
+  ])('%s keeps a typed %s intact with ultracode on', (agentBackend, message) => {
+    const { onSubmit } = renderForm({ agentBackend });
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: message } });
+    fireEvent.click(ultracodeToggle());
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith(message, []);
+  });
+
   test('ultracode toggle is hidden when the CLI does not support workflows', () => {
     _agentVer.value = { supports_workflows: false };
     try {

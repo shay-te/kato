@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CLAUDE_COMMANDS } from '../constants/claudeCommands.js';
+import { commandsForBackend } from '../constants/claudeCommands.js';
+import { cx } from '../utils/cx.js';
 import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutsidePointerOrEscape.js';
 
 /**
@@ -16,6 +17,7 @@ import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutside
  * its current value on the right — the same shape Claude Code uses.
  */
 export default function ComposerActionsMenu({
+  agentBackend = '',
   onRun,
   disabled = false,
   models = [],
@@ -49,6 +51,27 @@ export default function ComposerActionsMenu({
   }
 
   const hasModelRow = models.length > 0 || effortLevels.length > 0;
+  const commands = open && commandsForBackend(agentBackend).map((entry) => {
+    const armed = confirming === entry.command;
+    const name = cx('composer-actions-item', entry.destructive && 'is-destructive', armed && 'is-confirming');
+    const description = armed
+      ? 'Click again to confirm — this erases the conversation.'
+      : entry.disabledReason || entry.description;
+    return (
+      <button
+        key={entry.command}
+        type="button"
+        role="menuitem"
+        className={name}
+        disabled={!!entry.disabledReason}
+        data-tooltip={entry.disabledReason}
+        onClick={() => { pick(entry); }}
+      >
+        <span className="composer-actions-item-name">{entry.command}</span>
+        <span className="composer-actions-item-desc">{description}</span>
+      </button>
+    );
+  });
 
   return (
     <div className="composer-actions-menu" ref={rootRef}>
@@ -57,7 +80,7 @@ export default function ComposerActionsMenu({
         className={`composer-actions-trigger tooltip-above tooltip-start ${open ? 'is-open' : ''}`}
         data-tooltip={modelIsNonDefault
           ? 'Actions — this task is pinned to a model that is NOT your default.'
-          : 'Actions — Claude commands, model, reasoning effort, and Remote Control.'}
+          : 'Actions — commands, model, reasoning effort, and Remote Control.'}
         aria-label="Actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -72,24 +95,7 @@ export default function ComposerActionsMenu({
       {open && (
         <div className="composer-actions-popover" role="menu">
           <div className="composer-actions-section">Commands</div>
-          {CLAUDE_COMMANDS.map((entry) => (
-            <button
-              key={entry.command}
-              type="button"
-              role="menuitem"
-              className={`composer-actions-item${
-                entry.destructive ? ' is-destructive' : ''
-              }${confirming === entry.command ? ' is-confirming' : ''}`}
-              onClick={() => pick(entry)}
-            >
-              <span className="composer-actions-item-name">{entry.command}</span>
-              <span className="composer-actions-item-desc">
-                {confirming === entry.command
-                  ? 'Click again to confirm — this erases the conversation.'
-                  : entry.description}
-              </span>
-            </button>
-          ))}
+          {commands}
 
           {hasModelRow && (
             <>

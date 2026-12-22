@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import PureWindowsPath
 from dataclasses import dataclass, replace
 
+from agent_core_lib.agent_core_lib.helpers.native_review import native_review_args
 from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
     read_session_id_from,
@@ -352,11 +353,11 @@ class PlanningSessionRunner(object):
         never heard of and the chat would not start. Public because the
         webserver's model picker must show the model a spawn will actually use.
         """
-        if not self._task_runs_on_claude(task_id):
+        if self._task_backend(task_id) != AgentBackend.CLAUDE:
             return ''
         return task_model_tag(task_id)
 
-    def _task_runs_on_claude(self, task_id: str) -> bool:
+    def _task_backend(self, task_id: str) -> AgentBackend | None:
         resolver = getattr(self._session_manager, 'backend_for', None)
         if callable(resolver):
             try:
@@ -364,13 +365,13 @@ class PlanningSessionRunner(object):
             except Exception:
                 backend = ''
             if backend:
-                return backend == AgentBackend.CLAUDE.value
+                return AgentBackend.parse(backend)
         # No answer from the manager: the configured backend's own binary.
         # PureWindowsPath: it reads both ``\`` and ``/`` separators, so the
         # same line is right for ``C:\bin\claude.exe`` and ``/usr/bin/claude``
         # whichever OS kato runs on.
         binary = PureWindowsPath(str(self._defaults.binary or ''))
-        return binary.stem.lower() == AgentBackend.CLAUDE.value
+        return AgentBackend.parse(binary.stem)
 
     @property
     def session_manager(self) -> ClaudeSessionManager:
@@ -425,7 +426,8 @@ class PlanningSessionRunner(object):
         # still reframe the message as an answer-only turn.
         permission_mode = held_permission_mode(normalized_task_id, permission_mode)
         explain_spawn = resolve_explain_spawn(permission_mode)
-        if explain_spawn['permission_mode']:
+        native_review = native_review_args(normalized_message, self._task_backend(normalized_task_id)) is not None
+        if explain_spawn['permission_mode'] and not native_review:
             # Re-sent on EVERY explain turn, resumed or not: the tool denial is
             # baked into the subprocess, but the "answer, don't plan" framing
             # is per-message — a session that switched into Explain mid-chat
@@ -456,7 +458,10 @@ class PlanningSessionRunner(object):
             else None
         )
         resume_session_id = read_session_id_from(existing_record)
-        if resume_session_id:
+        if native_review:
+            # CLI commands must be the whole message. The spawn still applies the task sandbox and tool restrictions.
+            initial_prompt = normalized_message
+        elif resume_session_id:
             # The task FOLDER goes in the reminder too, not just the repo
             # list. A resumed session that has lost track of where it is
             # cannot recover it from a list of repo paths alone — observed:

@@ -36,6 +36,15 @@ describe('ComposerActionsMenu', () => {
     }
   });
 
+  test('unsupported chats explain why native review is disabled', () => {
+    const onRun = open({ agentBackend: 'grok' });
+    const review = screen.getByRole('menuitem', { name: /code-review/i });
+    expect(review).toBeDisabled();
+    expect(review.getAttribute('data-tooltip')).toMatch(/Claude.*Codex/);
+    fireEvent.click(review);
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
   test('offers no command the transport rejects', () => {
     // These answer "isn't available in this environment" over stream-json;
     // listing them would read as kato being broken.

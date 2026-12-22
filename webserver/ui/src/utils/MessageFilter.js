@@ -70,6 +70,8 @@ export class MessageFilter {
   }
 
   static userMessageText(raw) {
+    // Claude labels its private reviewer instructions as a second user turn.
+    if (raw?.parent_tool_use_id === 'forked-command-code-review') { return ''; }
     const message = raw?.message;
     const content = message?.content;
     const text = typeof content === 'string' ? content.trim() : messageContentText(message);

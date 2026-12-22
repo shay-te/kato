@@ -119,6 +119,19 @@ class FlowMultiTurnContinuityTests(unittest.TestCase):
             session_factory=_make_stub_session(recorded, fresh_id=fresh_id),
         )
 
+    def test_native_review_survives_first_spawn_and_resume(self):
+        recorded = {}
+        manager = self._make_manager(recorded)
+        runner = self._make_runner(manager)
+        for message in ('/code-review high main', '/review'):
+            runner.resume_session_for_chat(
+                task_id='T1', message=message, cwd='/tmp/T1/repo',
+                workspace_root='/tmp/T1', task_summary='Check the feature',
+                additional_dirs=['/tmp/T1/other'],
+            )
+            self.assertEqual(recorded['starts'][-1], message)
+            manager.terminate_session('T1')
+
     def test_flow_multi_turn_end_to_end_three_messages_share_one_session(self) -> None:
         # A → Z: three operator messages on one tab. Spawns 2 and 3 MUST
         # resume the session id captured during spawn 1.

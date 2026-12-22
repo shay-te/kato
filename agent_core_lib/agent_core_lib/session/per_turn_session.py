@@ -136,7 +136,7 @@ class PerTurnCliSession(object):
         # Messages that arrived mid-turn. There is no stdin to interrupt, so
         # they wait rather than being dropped — dropping an operator's message
         # is the one outcome worse than a delay.
-        self._pending_messages: list[str] = []
+        self._pending_messages: list[tuple[str, tuple[list[str], str] | None]] = []
         self._session_id_correction_callback = None
 
     # ----- hooks the concrete transport MUST provide ---------------------
@@ -148,6 +148,10 @@ class PerTurnCliSession(object):
     def _translate_event(self, raw: dict[str, Any]) -> list[dict[str, Any]]:
         """The CLI's own event, as zero or more events in the shared vocabulary."""
         raise NotImplementedError('transport must implement _translate_event')
+
+    def _standalone_turn(self, message: str) -> tuple[list[str], str] | None:
+        """Optional CLI command with its own argv and stdin, outside the chat thread."""
+        return None
 
     # ----- identity -------------------------------------------------------
 
@@ -220,14 +224,15 @@ class PerTurnCliSession(object):
                 raise RuntimeError(
                     f'chat for task {self._task_id} has been terminated'
                 )
-            if self.is_working:
-                self._pending_messages.append(message)
+            standalone = self._standalone_turn(message)
+            if self._proc is not None:
+                self._pending_messages.append((message, standalone))
                 self.logger.info(
                     'task %s: turn in flight; queued the message (%d waiting)',
                     self._task_id, len(self._pending_messages),
                 )
                 return
-            self._start_turn_locked(message)
+            self._start_turn_locked(message, standalone)
 
     def terminate(self, grace_seconds: float = 1.0) -> None:
         """End the chat and kill any in-flight turn. Safe to call twice."""
@@ -293,23 +298,26 @@ class PerTurnCliSession(object):
         """
         self._append_event(user_message(message))
 
-    def _start_turn_locked(self, message: str) -> None:
+    def _start_turn_locked(self, message: str, standalone: tuple[list[str], str] | None) -> None:
         if self.PROMPT_ON_STDIN is None:
             raise NotImplementedError('transport must set PROMPT_ON_STDIN')
         # The transcript keeps what the operator typed; the git rules, when the
         # level changed since the agent was last told, travel in front of it.
         self._record_user_message(message)
-        self._turn_git_access = self._current_git_access()
-        notice = git_access_change_text(self._turn_git_access, self._told_git_access)
-        self._told_git_access = self._turn_git_access
-        delivered = f'{notice}\n{message}' if notice else message
-        command = self._build_command(
-            prompt=delivered, resume_id=self._agent_session_id,
-        )
+        if standalone:
+            command, delivered = standalone
+        else:
+            self._turn_git_access = self._current_git_access()
+            notice = git_access_change_text(self._turn_git_access, self._told_git_access)
+            self._told_git_access = self._turn_git_access
+            delivered = f'{notice}\n{message}' if notice else message
+            command = self._build_command(
+                prompt=delivered, resume_id=self._agent_session_id,
+            )
         self.logger.info(
             'task %s: starting a %s %s turn',
             self._task_id,
-            'resumed' if self._agent_session_id else 'fresh',
+            'standalone' if standalone else ('resumed' if self._agent_session_id else 'fresh'),
             self.DISPLAY_NAME,
         )
         try:
@@ -337,12 +345,12 @@ class PerTurnCliSession(object):
             return
         self._proc = proc
         self._turn_thread = threading.Thread(
-            target=self._run_turn, args=(proc, delivered), daemon=True,
+            target=self._run_turn, args=(proc, delivered, bool(standalone)), daemon=True,
             name=f'{self.DISPLAY_NAME.lower()}-turn-{self._task_id}',
         )
         self._turn_thread.start()
 
-    def _run_turn(self, proc: subprocess.Popen, message: str) -> None:
+    def _run_turn(self, proc: subprocess.Popen, message: str, standalone: bool = False) -> None:
         """Feed the prompt (when it goes on stdin), stream events until exit."""
         try:
             if self.PROMPT_ON_STDIN and proc.stdin is not None:
@@ -359,7 +367,7 @@ class PerTurnCliSession(object):
             saw_terminal = False
             if proc.stdout is not None:
                 for line in proc.stdout:
-                    if any(event.is_terminal for event in self._append_json_line(line)):
+                    if any(event.is_terminal for event in self._append_json_line(line, standalone)):
                         saw_terminal = True
             returncode = proc.wait()
             if not saw_terminal and returncode == 0 and self.CLEAN_EXIT_ENDS_TURN:
@@ -378,9 +386,7 @@ class PerTurnCliSession(object):
                 })
             stderr_thread.join(timeout=1.0)
         finally:
-            if self._proc is proc:
-                self._proc = None
-            self._drain_pending_messages()
+            self._drain_pending_messages(proc)
 
     def _turn_env(self) -> dict[str, str] | None:
         """The environment one turn runs with (``None`` inherits the host's).
@@ -410,19 +416,19 @@ class PerTurnCliSession(object):
                 return text
         return f'the {self._binary} process exited with code {returncode}'
 
-    def _drain_pending_messages(self) -> None:
-        """Send whatever arrived mid-turn, as one follow-up turn."""
+    def _drain_pending_messages(self, proc: subprocess.Popen) -> None:
+        """Batch adjacent prose, keeping each standalone command in its own turn."""
         with self._turn_lock:
-            if self._terminated or not self._pending_messages:
-                return
-            queued = self._pending_messages
-            self._pending_messages = []
-            # Joined rather than run one per turn: the operator typed them as
-            # consecutive thoughts, and separate turns would bill (and confuse)
-            # each one on its own.
-            self._start_turn_locked('\n\n'.join(queued))
+            if self._proc is proc:
+                self._proc = None
+            while not self._terminated and self._pending_messages and self._proc is None:
+                message, standalone = self._pending_messages.pop(0)
+                batch = [message]
+                while not standalone and self._pending_messages and not self._pending_messages[0][1]:
+                    batch.append(self._pending_messages.pop(0)[0])
+                self._start_turn_locked('\n\n'.join(batch), standalone)
 
-    def _append_json_line(self, line: str) -> list[TurnEvent]:
+    def _append_json_line(self, line: str, standalone: bool = False) -> list[TurnEvent]:
         text = str(line or '').strip()
         if not text:
             return []
@@ -434,7 +440,10 @@ class PerTurnCliSession(object):
             return []
         if not isinstance(raw, dict):
             return []
-        return [self._append_event(event) for event in self._translate_event(raw)]
+        return [
+            self._append_event(event) for event in self._translate_event(raw)
+            if not standalone or event.get('type') != TURN_EVENT_SESSION_STARTED
+        ]
 
     def _append_event(self, raw: dict[str, Any]) -> TurnEvent:
         event = TurnEvent(raw=raw)

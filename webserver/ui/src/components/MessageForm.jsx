@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { backendLabel } from './AgentBackendChip.jsx';
+import { isNativeReview } from '../constants/claudeCommands.js';
 import { useAgentVersion } from '../hooks/useAgentVersion.js';
 import { useFileSelection } from '../hooks/useFileSelection.js';
 import { useTaskTree } from '../stores/taskCache/index.js';
@@ -364,7 +365,7 @@ const MessageForm = forwardRef(function MessageForm({
     // Prepend the ultracode keyword only when the toggle is on, the CLI
     // actually supports workflows, and there's text — so a stale localStorage
     // toggle never injects an inert keyword on an unsupported CLI.
-    const outgoing = ultracode && supportsWorkflows && trimmed
+    const outgoing = ultracode && supportsWorkflows && trimmed && !isNativeReview(trimmed)
       ? `ultracode\n\n${trimmed}`
       : trimmed;
     // Clear the composer IMMEDIATELY: the message is already shown in the
@@ -797,6 +798,7 @@ const MessageForm = forwardRef(function MessageForm({
           </button>
           <input {...inputProps} />
           <ComposerActionsMenu
+            agentBackend={agentBackend}
             onRun={runCommand}
             disabled={disabled}
             models={availableModels}

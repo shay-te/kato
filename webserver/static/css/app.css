@@ -13618,6 +13618,16 @@ button.agent-map-card:not(:last-child)::after {
   left: auto;
 }
 
+.composer-actions-popover {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.composer-actions-item:disabled {
+  color: #a3a3a3;
+  cursor: not-allowed;
+}
+
 .composer-mode-popover-title {
   padding: 6px 8px 3px;
   color: #a3a3a3;

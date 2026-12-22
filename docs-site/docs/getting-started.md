@@ -63,6 +63,21 @@ Use **Review loop** to run another review, or click **Done** when you're
 ready to publish. Autopilot waits for you on follow-up edits because the
 earlier review covered a different version of the code.
 
+## Run a native code review in chat
+
+Open **/ (Actions)** in any Claude or Codex task chat, or type the command
+in the message box. The menu runs one review and leaves your draft in place.
+It does not start Kato's Review Loop or publish changes.
+
+| Chat | Menu command | What it reviews |
+| --- | --- | --- |
+| Claude Code | `/code-review` | Claude's current diff. Type `/code-review high main` to specify effort and a branch. |
+| Codex | `/review` | Staged, unstaged and untracked changes in the chat's current repository. Type `/review --base main` for a branch comparison or `/review --commit <sha>` for one commit. |
+
+Codex also accepts `/code-review` in Kato. The review runs in a separate,
+read-only process. Findings appear in the chat, and your next message resumes
+the original conversation. Quote the findings you want Codex to act on.
+
 ## Finish a split task
 
 Subtasks merge into the main task's branch. A finished Plan board means the
