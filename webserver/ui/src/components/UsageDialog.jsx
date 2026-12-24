@@ -85,7 +85,7 @@ export default function UsageDialog({ onClose }) {
             {data ? (
               <label
                 className="usage-deleted-filter"
-                title={deletedCount > 0
+                data-tooltip={deletedCount > 0
                   ? 'Tasks you deleted. Their conversations are gone; only their totals were kept.'
                   : 'No deleted task is on record yet. From now on, deleting a task keeps its totals here.'}
               >
@@ -176,7 +176,7 @@ function Tile({ label, value, hint, tone = '' }) {
   return (
     <div className={`usage-tile${tone ? ` usage-tile--${tone}` : ''}`}>
       <span className="usage-tile-label">{label}</span>
-      <strong className="usage-tile-value" title={formatCount(value)}>{formatTokens(value)}</strong>
+      <strong className="usage-tile-value" data-tip-title={label} data-tooltip={formatCount(value)}>{formatTokens(value)}</strong>
       <span className="usage-tile-hint">{hint}</span>
     </div>
   );
@@ -193,7 +193,7 @@ function ModelChips({ chips }) {
           {index > 0 ? <span className="usage-model-arrow" aria-hidden="true">→</span> : null}
           <span
             className="usage-model-chip"
-            title={`${model.id || 'unknown'} · ${formatCount(model.turns)} turns`}
+            data-tooltip={`${model.id || 'unknown'} · ${formatCount(model.turns)} turns`}
           >
             {model.label}
           </span>
@@ -246,13 +246,14 @@ function UsageRow({ task, maxTotal, grandTotal, open, onToggle }) {
           <code className="usage-row-id">{task.task_id}</code>
           <span className="usage-row-summary">{task.summary || 'No summary'}</span>
         </span>
-        <span className="usage-row-total" title={`${formatCount(tokens.total)} tokens`}>
+        <span className="usage-row-total" data-tooltip={`${formatCount(tokens.total)} tokens`}>
           {formatTokens(tokens.total)}
         </span>
         <span
           className="usage-bar"
+          data-tip-title={task.task_id}
           aria-hidden="true"
-          title={
+          data-tooltip={
             `${formatCount(tokens.total)} tokens — ${usageShare(usage, grandTotal)} of everything`
             + ` counted, ${Math.round(percent)}% of the biggest task`
           }
@@ -269,13 +270,13 @@ function UsageRow({ task, maxTotal, grandTotal, open, onToggle }) {
           <span>{formatTokens(tokens.cacheRead)} cache read</span>
           <span>{formatCount(usage.turns)} turns</span>
           {deleted ? (
-            <span className="usage-row-deleted" title={`Deleted ${task.deleted_at}`}>
+            <span className="usage-row-deleted" data-tooltip={`Deleted ${task.deleted_at}`}>
               deleted {deleted}
             </span>
           ) : null}
           {!deleted && task.status ? <span>{task.status}</span> : null}
-          {created ? <span title={task.created_at || usage.first_at}>created {created}</span> : null}
-          {when ? <span title={usage.last_at}>last used {when}</span> : null}
+          {created ? <span data-tip-title="Created" data-tooltip={task.created_at || usage.first_at}>created {created}</span> : null}
+          {when ? <span data-tip-title="Last used" data-tooltip={usage.last_at}>last used {when}</span> : null}
         </span>
       </button>
       {open ? (
@@ -299,7 +300,7 @@ function UsageRow({ task, maxTotal, grandTotal, open, onToggle }) {
               <tbody>
                 {models.map((model) => (
                   <tr key={model.id}>
-                    <th scope="row" title={model.id || 'unknown'}>
+                    <th scope="row" data-tooltip={model.id || 'unknown'}>
                       {model.label}
                       {priced && !model.priced
                         ? <span className="usage-unpriced">no price</span> : null}

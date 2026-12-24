@@ -104,7 +104,7 @@ describe('UsageDialog', () => {
     expect(screen.getByText('Big refactor')).toBeInTheDocument();
     const [big, small] = screen.getAllByRole('listitem');
     // 1.477B reads as billions, not "1477M"; the exact count is on hover.
-    expect(within(big).getByText('1.5B')).toHaveAttribute('title', '1,477,040,000 tokens');
+    expect(within(big).getByText('1.5B')).toHaveAttribute('data-tooltip', '1,477,040,000 tokens');
     expect(within(small).getByText('10k')).toBeInTheDocument();
   });
 
@@ -191,7 +191,7 @@ describe('UsageDialog', () => {
     expect(head).toHaveAttribute('aria-expanded', 'true');
     const table = screen.getByRole('table');
     // The person-readable name, with the model's own id on hover.
-    expect(within(table).getByRole('rowheader', { name: 'Opus 5' })).toHaveAttribute('title', 'claude-opus-5');
+    expect(within(table).getByRole('rowheader', { name: 'Opus 5' })).toHaveAttribute('data-tooltip', 'claude-opus-5');
     expect(within(table).getByText('$1,313')).toBeInTheDocument();
     // …and the task's cost, itemised, above it.
     const cost = document.querySelector('.usage-cost');
@@ -282,9 +282,9 @@ describe('UsageDialog', () => {
 
   test('hovering the bar gives the exact count and both shares', async () => {
     const { container } = await open([BIG, SMALL]);
-    const title = container.querySelectorAll('.usage-bar')[0].getAttribute('title');
+    const title = container.querySelectorAll('.usage-bar')[0].getAttribute('data-tooltip');
     expect(title).toBe('1,477,040,000 tokens — 100% of everything counted, 100% of the biggest task');
-    const small = container.querySelectorAll('.usage-bar')[1].getAttribute('title');
+    const small = container.querySelectorAll('.usage-bar')[1].getAttribute('data-tooltip');
     expect(small).toBe('10,000 tokens — <1% of everything counted, 0% of the biggest task');
   });
 
@@ -332,7 +332,7 @@ describe('UsageDialog', () => {
     expect(chips).toEqual(['Opus 5.5', 'Sonnet 5.5']);
     expect(container.querySelector('.usage-model-arrow')).toBeInTheDocument();
     // The raw id and the turns are on hover, not on the row.
-    expect(screen.getByText('Opus 5.5')).toHaveAttribute('title', 'claude-opus-5-5 · 420 turns');
+    expect(screen.getByText('Opus 5.5')).toHaveAttribute('data-tooltip', 'claude-opus-5-5 · 420 turns');
   });
 
   test('the table shows each model, when it ran, how much it did and what that cost', async () => {
@@ -497,8 +497,8 @@ describe('UsageDialog', () => {
     await open([dated]);
     const row = screen.getByRole('listitem');
     // The creation day is absolute; the last use is how long ago, with the exact stamp on hover.
-    expect(within(row).getByText('created 2026-09-01')).toHaveAttribute('title', '2026-09-01T08:30:00Z');
-    expect(within(row).getByText('last used 2020-01-05')).toHaveAttribute('title', '2020-01-05T00:00:00Z');
+    expect(within(row).getByText('created 2026-09-01')).toHaveAttribute('data-tooltip', '2026-09-01T08:30:00Z');
+    expect(within(row).getByText('last used 2020-01-05')).toHaveAttribute('data-tooltip', '2020-01-05T00:00:00Z');
   });
 
   test('a task from a server that sends no creation date shows its first turn instead', async () => {
@@ -563,7 +563,7 @@ describe('UsageDialog', () => {
     expect(rowOrder()).toEqual(['UNA-1', 'UNA-40']);
     const gone = screen.getAllByRole('listitem')[1];
     expect(gone).toHaveTextContent('Deleted long ago');
-    expect(within(gone).getByText('deleted 2026-10-10')).toHaveAttribute('title', 'Deleted 2026-10-10T12:00:00Z');
+    expect(within(gone).getByText('deleted 2026-10-10')).toHaveAttribute('data-tooltip', 'Deleted 2026-10-10T12:00:00Z');
     expect(gone).toHaveTextContent('created 2026-09-01');
     expect(gone).toHaveTextContent('last used 2026-09-09');
     // A deleted task's status is no longer a live one — it says "deleted" instead.
@@ -571,7 +571,7 @@ describe('UsageDialog', () => {
     const tiles = container.querySelectorAll('.usage-tile');
     expect(tiles[0].textContent).toContain('2 tasks (1 deleted)');
     // 1,477,040,000 + 100,000 — the server's total with them, not one summed here.
-    expect(tiles[0].querySelector('.usage-tile-value')).toHaveAttribute('title', '1,477,140,000');
+    expect(tiles[0].querySelector('.usage-tile-value')).toHaveAttribute('data-tooltip', '1,477,140,000');
     expect(document.querySelector('.usage-tile-hint')).toHaveTextContent('2 tasks (1 deleted)');
   });
 
@@ -610,7 +610,7 @@ describe('UsageDialog', () => {
     expect(toggle()).toBeDisabled();
     expect(toggle()).not.toBeChecked();
     expect(screen.getByText('Include deleted tasks (0)').closest('label')).toHaveAttribute(
-      'title', expect.stringContaining('No deleted task is on record yet'),
+      'data-tooltip', expect.stringContaining('No deleted task is on record yet'),
     );
   });
 

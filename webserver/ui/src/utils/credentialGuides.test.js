@@ -103,6 +103,6 @@ describe('fieldInfo uses the guide as its single source of truth', () => {
   test('a token key with no guide still reads sensibly', () => {
     const info = fieldInfo('ACME_API_TOKEN');
     assert.ok(info.includes('account settings'));
-    assert.ok(info.endsWith('Environment variable: ACME_API_TOKEN'));
+    assert.doesNotMatch(info, /ACME_API_TOKEN/);
   });
 });

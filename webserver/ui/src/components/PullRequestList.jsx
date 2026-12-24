@@ -84,13 +84,14 @@ export default function PullRequestList({
     </div>
   ) : null;
 
+  const tooltip = open ? undefined : button.tooltip;
   return (
     <div className="pull-request-list-wrap" ref={rootRef}>
       <button
         id="session-open-pull-request"
         type="button"
         className="session-action pull-request-list-toggle"
-        data-tooltip={button.tooltip}
+        data-tooltip={tooltip}
         aria-label={`Pull requests: ${openCount} of ${total} open`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -151,7 +152,7 @@ function PullRequestRow({ repository }) {
 function rowStatus(pullRequest, lookupFailed, onHost) {
   if (pullRequest) {
     const label = pullRequestLabel(pullRequest);
-    return <span className="pull-request-list-title" title={label}>{label}</span>;
+    return <span className="pull-request-list-title" data-tooltip={label}>{label}</span>;
   }
   if (lookupFailed) {
     return (

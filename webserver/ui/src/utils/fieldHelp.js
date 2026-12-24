@@ -158,8 +158,7 @@ export function fieldPlaceholder(key) {
   return rule ? rule[1](key) : '';
 }
 
-// The ⓘ tooltip body: what the field is, then — on its own line — the
-// environment-variable name (its ONLY home in the UI).
+// The shared field card displays the key separately from its help.
 export function fieldInfo(key, extra = '') {
   const exact = EXACT_RULES[String(key).toUpperCase()];
   const rule = exact ? null : ruleFor(key);
@@ -167,6 +166,5 @@ export function fieldInfo(key, extra = '') {
   if (exact) { parts.push(exact[1]); }
   if (rule) { parts.push(rule[2](key)); }
   if (extra) { parts.push(extra); }
-  parts.push(`Environment variable: ${key}`);
   return parts.join('\n\n');
 }

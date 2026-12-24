@@ -1,5 +1,6 @@
 // Update source for ONE repository: "I need to verify a small client change,
 // but it pulls the backend too, which I don't want — Docker is building from it".
+import TooltipLayer from './TooltipLayer.jsx';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -51,6 +52,7 @@ describe('RepoUpdateSourceButton', () => {
       </div>,
     );
     const button = screen.getByRole('button', { name: 'Update the api source only' });
+    render(<TooltipLayer />);
     await userEvent.setup().hover(button);
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip).toHaveTextContent('Update source — only api');
@@ -63,6 +65,7 @@ describe('RepoUpdateSourceButton', () => {
   test('shows the tooltip on keyboard focus and dismisses it on blur', async () => {
     render(<RepoUpdateSourceButton taskId="UNA-1" repoId="api" heading="api" />);
     const user = userEvent.setup();
+    render(<TooltipLayer />);
     await user.tab();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Update source — only api');
     await user.tab();

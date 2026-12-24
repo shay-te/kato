@@ -25,7 +25,7 @@ export default function TicketStateFilter({
       className={`pill-select ${className}`}
       disabled={disabled || !available}
       aria-label="Show the tasks in one status"
-      title={tooltip}
+      data-tooltip={tooltip}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >

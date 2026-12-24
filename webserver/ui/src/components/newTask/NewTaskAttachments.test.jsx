@@ -46,7 +46,7 @@ describe('NewTaskAttachments', () => {
     const files = [textFile('a.csv'), textFile('b.pdf'), textFile('a.csv')];
     const onChange = vi.fn();
     render(<NewTaskAttachments files={files} onChange={onChange} />);
-    fireEvent.click(screen.getAllByTitle('Remove')[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove b.pdf' }));
     expect(onChange.mock.calls[0][0].map((f) => f.name)).toEqual(['a.csv', 'a.csv']);
   });
 

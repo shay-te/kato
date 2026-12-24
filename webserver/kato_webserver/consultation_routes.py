@@ -33,6 +33,13 @@ def register_consultation_routes(app):
         body = request.get_json(silent=True)
         return body if isinstance(body, dict) else {}
 
+    @app.get('/api/agents/<backend>/plan-limits')
+    def agent_plan_limits_route(backend):
+        # Shown under a model the Consultant could not use because of a usage limit:
+        # how much is left and when it resets, where the agent says.
+        from kato_core_lib.helpers.agent_plan_limits import agent_plan_limits
+        return jsonify(agent_plan_limits(backend))
+
     @app.get(prefix)
     def get_consultation(task_id):
         return dispatch(task_id, lambda service: service.state(task_id))

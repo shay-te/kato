@@ -6,7 +6,7 @@ export default function ReviewLoopModelName({ model }) {
   const choice = useReviewerModelChoice();
   const name = reviewerModelName(model, choice);
   return (
-    <span className="review-loop-model" title="The model this loop's reviews run on">
+    <span className="review-loop-model" data-tooltip="The model this loop's reviews run on">
       {`Reviewed by ${name}`}
     </span>
   );

@@ -17,6 +17,13 @@ export function consultationModelLabel({ backend, model }) {
   return model ? `${label} · ${model}` : label;
 }
 
+export function consultationQuestionBlock({ workspaceReady, busy, state }, question) {
+  if (!workspaceReady) { return 'Prepare the task workspace before asking a question.'; }
+  if (busy || state.running) { return 'Wait for the current request to finish before asking another question.'; }
+  if (!question.trim()) { return 'Enter a question to consult the models.'; }
+  return '';
+}
+
 export function consultationSetupReason(rows, backends) {
   if (rows.length < 2) { return 'Add at least two models.'; }
   if (rows.some((row) => !backends.includes(row.backend))) { return 'Choose an agent for each model.'; }

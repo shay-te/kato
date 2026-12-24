@@ -132,9 +132,11 @@ class ReadinessAndRunnerTests(unittest.TestCase):
         from kato_core_lib.helpers.agent_version_utils import binary_for_backend, upgrade_allowed
         self.assertEqual(binary_for_backend('grok', {}), 'grok')
         self.assertEqual(binary_for_backend('opencode', {'KATO_OPENCODE_BINARY': '/x/oc'}), '/x/oc')
-        allowed, reason = upgrade_allowed({}, 'grok')
+        # Grok is not on npm: kato installs it with xAI's own installer.
+        self.assertEqual(upgrade_allowed({}, 'grok'), (True, ''))
+        allowed, reason = upgrade_allowed({}, 'openhands')
         self.assertFalse(allowed)
-        self.assertIn('npm', reason)
+        self.assertIn('in-app install supports only', reason)
 
 
 if __name__ == '__main__':

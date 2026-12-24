@@ -1,4 +1,5 @@
 import { SchemaField } from '../SchemaSettingsPanel.jsx';
+import PromptInstructions from './PromptInstructions.jsx';
 import SettingsActions from './SettingsActions.jsx';
 import SettingsSectionHead from './SettingsSectionHead.jsx';
 import RestartBanner from './RestartBanner.jsx';
@@ -21,14 +22,11 @@ export default function SchemaFieldsBlock({
       const disabledReason = dependencyChanged
         ? `Save the ${dependency.label.toLowerCase()} to check whether this option is available.`
         : field.disabled_reason;
+      const Control = field.prompt_preview ? PromptInstructions : SchemaField;
+      const value = draft[field.key] ?? '';
+      const onChange = (next) => { setField(field.key, next); };
       return (
-        <SchemaField
-          key={field.key}
-          field={field}
-          value={draft[field.key] ?? ''}
-          onChange={(value) => setField(field.key, value)}
-          disabledReason={disabledReason}
-        />
+        <Control key={field.key} field={field} value={value} onChange={onChange} disabledReason={disabledReason} />
       );
     });
     if (!title) {

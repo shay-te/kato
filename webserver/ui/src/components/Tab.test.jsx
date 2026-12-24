@@ -3,6 +3,7 @@
 // onSelect fires on click; onForget fires on X click (after a
 // window.confirm). The active prop drives styling.
 
+import TooltipLayer from './TooltipLayer.jsx';
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
@@ -356,6 +357,7 @@ describe('Tab', () => {
         />,
       );
       const li = container.querySelector('li');
+      render(<TooltipLayer />);
       fireEvent.mouseEnter(li);
       // Nothing before the hover delay elapses.
       expect(document.querySelector('.tab-tooltip')).toBeNull();
@@ -382,6 +384,7 @@ describe('Tab', () => {
         <Tab session={_session()} onSelect={() => {}} />,
       );
       const li = container.querySelector('li');
+      render(<TooltipLayer />);
       fireEvent.mouseEnter(li);
       fireEvent.mouseLeave(li);
       act(() => { vi.advanceTimersByTime(400); });
@@ -578,6 +581,7 @@ describe('Tab — a plan\'s tasks', () => {
       );
       expect(screen.getByRole('img', { name: 'Split plan: Running · 3/17 done' }))
         .toHaveClass('tab-plan-queue-badge', 'is-running');
+      render(<TooltipLayer />);
       fireEvent.mouseEnter(container.querySelector('li'));
       act(() => { vi.advanceTimersByTime(400); });
       expect(document.querySelector('.tab-tooltip')).toHaveTextContent('Split planRunning · 3/17 done');

@@ -129,6 +129,13 @@ class TaskConsultationTests(unittest.TestCase):
         self.assertIn('**Consensus** — Add verification (2 support', plan.read_text())
         self.assertNotIn('Added verification.', plan.read_text())
 
+    def test_plan_limits_route_says_what_each_agent_can_tell(self):
+        client = create_app(fallback_state_dir=str(self.root / 'sessions')).test_client()
+        grok = client.get('/api/agents/grok/plan-limits')
+        self.assertEqual(grok.status_code, 200)
+        self.assertIsNone(grok.json['limits'])
+        self.assertIn('/usage', grok.json['note'])
+
     def test_unconfigured_server_explains_unavailable(self):
         client = create_app(fallback_state_dir=str(self.root / 'sessions')).test_client()
         self.assertEqual(client.get(self.URL).status_code, 503)

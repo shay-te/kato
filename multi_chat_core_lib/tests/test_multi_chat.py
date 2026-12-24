@@ -5,7 +5,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, selection
+from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, _ask, selection
 from multi_chat_core_lib.multi_chat_core_lib.service import ConsultationConflict, MultiChatService
 
 MODELS = [{'backend': 'a', 'model': 'a-1'}, {'backend': 'a', 'model': 'a-2'}, {'backend': 'b', 'model': ''}]
@@ -66,7 +66,7 @@ class MultiChatTests(unittest.TestCase):
             first = self.completed(service)
             self.assertEqual(first['answer'], 'Combined plan.')
             self.assertEqual(first['master'], MODELS[1])
-            self.assertEqual(first['replies'][2]['error'], 'The provider reported a usage or rate limit.')
+            self.assertEqual(first['replies'][2]['error'], 'The provider reported a usage or rate limit. The agent said: provider rate limit')
             self.assertEqual(len(calls), 4)
             master, synthesis = calls[-1]
             self.assertEqual(master, MODELS[1])
@@ -125,7 +125,7 @@ class MultiChatTests(unittest.TestCase):
         self.assertGreater(turn['asked_at'], 0)
         self.assertEqual(self.service(lambda *args: '').state('task')['name'], 'Named')
 
-    def test_review_runs_one_round_with_the_original_team_and_preserves_the_draft(self):
+    def test_review_runs_one_round_with_the_current_team_and_preserves_the_draft(self):
         calls = []
 
         def investigate(task, model, prompt, cancel):
@@ -133,7 +133,7 @@ class MultiChatTests(unittest.TestCase):
             if 'Facilitate an anonymous Delphi round' in prompt:
                 return '{"decisions":[{"proposal":"Specify how the plan is verified","for":"Catch regressions"}]}'
             if 'Independently assess' in prompt:
-                position = 'oppose' if model == MODELS[2] else 'support'
+                position = 'oppose' if model['backend'] == 'b' else 'support'
                 return '{"votes":[{"id":1,"position":"%s","reason":"Check verification."}]}' % position
             if 'Revise the draft' in prompt:
                 return 'Revised plan.\n<!-- consultation-changes -->\nAdded verification.'
@@ -143,7 +143,7 @@ class MultiChatTests(unittest.TestCase):
         service.configure('task', MODELS, 1)
         service.ask('task', 'Plan the change')
         first = self.completed(service)
-        service.configure('task', MODELS[:2], 0)
+        service.configure('task', [*MODELS[:2], {'backend': 'b', 'model': 'b-2'}], 1)
         with self.assertRaises(ConsultationError):
             service.ask('task', None, review_of='unknown')
         service.ask('task', None, review_of=first['id'])
@@ -154,7 +154,8 @@ class MultiChatTests(unittest.TestCase):
         self.assertEqual(revised['changes'], 'Added verification.')
         self.assertEqual(service.answer('task', first['id']), 'Original plan.')
         self.assertEqual(len(calls), 9)
-        self.assertEqual([reply['model'] for reply in revised['replies']], ['a-1', 'a-2', ''])
+        # The panel set NOW reviews, never the one that wrote the answer (b's model was replaced).
+        self.assertEqual([reply['model'] for reply in revised['replies']], ['a-1', 'a-2', 'b-2'])
         self.assertEqual(revised['decisions'][0]['status'], 'majority')
         self.assertEqual(revised['decisions'][0]['oppose'], 1)
         self.assertIn('Original plan.', calls[4][1])
@@ -359,3 +360,137 @@ class MultiChatTests(unittest.TestCase):
         self.completed(service)
         self.assertIn('Question two', calls[8])
         self.assertNotIn('large answer', calls[8])
+
+
+class SignedOutTests(unittest.TestCase):
+    # A signed-out CLI said "failed to respond, see the server log", hiding its
+    # own one-line fix (Grok: "Not signed in … run: grok login --device-code").
+    def test_a_signed_out_agent_says_so_in_its_own_words(self):
+        never = threading.Event()
+        grok = RuntimeError('Grok CLI exited with status 1: Not signed in. To authenticate without a browser, run:\n'
+                            '  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable.')
+        for exc, expected in [
+            (grok, 'Not signed in. The agent said: Not signed in. To authenticate without a browser, run: '
+                   'grok login --device-code Alternatively, set the XAI_API_KEY environment variable.'),
+            (RuntimeError('Codex CLI exited with status 1: You’ve hit your usage limit. Try again at Dec 27th, 2026 12:27 AM.'),
+             'The provider reported a usage or rate limit. The agent said: '
+             'You’ve hit your usage limit. Try again at Dec 27th, 2026 12:27 AM.'),
+            (RuntimeError('Not logged in · Please run /login'),
+             'Not signed in. The agent said: Not logged in · Please run /login'),
+            (RuntimeError("Grok CLI exited with status 1: Couldn't set model 'grok-4.6': Invalid params: "
+                          "\"unknown model id\". Run 'grok models' to see available models."),
+             "That model is not available. The agent said: Couldn't set model 'grok-4.6': Invalid params: "
+             "\"unknown model id\". Run 'grok models' to see available models."),
+            (RuntimeError('Amazon Bedrock CLI reported an error: Bedrock reached the limit of 60 model rounds.'),
+             'The agent failed to respond. The agent said: Bedrock reached the limit of 60 model rounds.'),
+            (RuntimeError('Codex CLI exited with status 2:   '),
+             'The agent failed to respond. See the server log for details.'),
+        ]:
+            def investigate(task, model, prompt, cancel, exc=exc):
+                raise exc
+
+            with self.subTest(exc=str(exc)), self.assertLogs('multi_chat_core_lib', level='ERROR'):
+                reply = _ask(investigate, 'task', MODELS[2], 'q', never)
+            self.assertEqual(reply['error'], expected)
+        long = RuntimeError('not signed in ' + 'x' * 1000)
+        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            reply = _ask(lambda *args: (_ for _ in ()).throw(long), 'task', MODELS[2], 'q', never)
+        self.assertLessEqual(len(reply['error']), 450)
+
+
+class ProgressTests(unittest.TestCase):
+    def test_round_progress_records_each_model_state_and_time(self):
+        from multi_chat_core_lib.multi_chat_core_lib.progress import PLAIN_STEPS, RoundProgress
+
+        seen = []
+        ticks = iter([10, 25, 40, 55])
+        progress = RoundProgress(seen.append, clock=lambda: next(ticks))
+        progress.plan(PLAIN_STEPS)
+        progress.begin(0, MODELS[:2])
+        progress.working(0, 0)
+        progress.working(0, 1)
+        progress.finished(0, 0)
+        progress.finished(0, 1, 'The agent timed out.')
+        progress.begin(1, MODELS[:1])
+        self.assertEqual(len(seen), 7)
+        self.assertEqual(seen[0], {'step': 0, 'steps': [{'key': 'answers', 'models': []},
+                                                         {'key': 'combined', 'models': []}]})
+        answers = seen[5]['steps'][0]['models']
+        self.assertEqual(answers[0], {'backend': 'a', 'model': 'a-1', 'state': 'done', 'started_at': 10,
+                                      'finished_at': 40, 'error': ''})
+        self.assertEqual((answers[1]['state'], answers[1]['started_at'], answers[1]['error']),
+                         ('failed', 25, 'The agent timed out.'))
+        self.assertEqual(seen[-1]['step'], 1)
+        self.assertEqual(seen[-1]['steps'][1]['models'][0]['state'], 'waiting')
+        RoundProgress().plan(PLAIN_STEPS)  # Nothing to record to is fine.
+
+    def test_a_running_round_shows_which_models_finished_then_drops_the_progress(self):
+        disk = {}
+        release = threading.Event()
+
+        def save(task, state):
+            disk[task] = copy.deepcopy(state)
+
+        def investigate(task, model, prompt, cancel):
+            if model == MODELS[2] and 'Write one answer' not in prompt:
+                release.wait(timeout=3)
+            return 'Reply.'
+
+        service = MultiChatService(backends=BACKENDS, investigate=investigate,
+                                   load=lambda task: copy.deepcopy(disk.get(task)), save=save)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Question')
+        deadline = time.monotonic() + 3
+        states = []
+        while time.monotonic() < deadline:
+            models = service.state('task')['turns'][-1].get('progress', {}).get('steps', [{}])[0].get('models', [])
+            states = [model['state'] for model in models]
+            if states == ['done', 'done', 'working']:
+                break
+            time.sleep(0.005)
+        self.assertEqual(states, ['done', 'done', 'working'])
+        release.set()
+        deadline = time.monotonic() + 3
+        while service.state('task')['running'] and time.monotonic() < deadline:
+            time.sleep(0.005)
+        turn = service.state('task')['turns'][-1]
+        self.assertEqual(turn['answer'], 'Reply.')
+        self.assertNotIn('progress', turn)
+
+    def test_a_review_reports_its_three_steps_and_a_failed_save_does_not_stop_it(self):
+        saved = []
+
+        def investigate(task, model, prompt, cancel):
+            if 'Facilitate an anonymous Delphi round' in prompt:
+                return '{"decisions":[{"proposal":"Verify","for":"Safety"}]}'
+            if 'Independently assess' in prompt:
+                return '{"votes":[{"id":1,"position":"support","reason":"Yes."}]}'
+            return 'Plan.'
+
+        disk = {}
+
+        def save(task, state):
+            progress = state['turns'] and state['turns'][-1].get('progress')
+            if progress:
+                saved.append(progress)
+                if len(saved) == 2:
+                    raise OSError('Disk busy')
+            disk[task] = copy.deepcopy(state)
+
+        service = MultiChatService(backends=BACKENDS, investigate=investigate,
+                                   load=lambda task: copy.deepcopy(disk.get(task)), save=save)
+        service.configure('task', MODELS, 0)
+        service.ask('task', 'Plan')
+        while service.state('task')['running']:
+            time.sleep(0.005)
+        first = service.state('task')['turns'][-1]['id']
+        saved.clear()
+        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            service.ask('task', None, review_of=first)
+            deadline = time.monotonic() + 3
+            while service.state('task')['running'] and time.monotonic() < deadline:
+                time.sleep(0.005)
+        self.assertEqual([step['key'] for step in saved[-1]['steps']], ['agenda', 'votes', 'revision'])
+        self.assertEqual(saved[-1]['step'], 2)
+        self.assertEqual(len(saved[-1]['steps'][1]['models']), 3)
+        self.assertEqual(service.state('task')['turns'][-1]['answer'], 'Plan.')

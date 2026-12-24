@@ -437,10 +437,10 @@ export default function TabList({
   // where the dropdown is out of sight), with the way back to all of them.
   const filterNote = stateFilter ? (
     <p className="tabs-filter-note">
-      <span className="tabs-filter-note-label" title="A matching task shows its main task and all subtasks. The active task stays visible.">
+      <span className="tabs-filter-note-label" data-tooltip="A matching task shows its main task and all subtasks. The active task stays visible.">
         {ticketStateLabel(stateFilter)}
       </span>
-      <button type="button" className="tabs-filter-note-clear" aria-label="Show all tasks" title="Show all tasks"
+      <button type="button" className="tabs-filter-note-clear" aria-label="Show all tasks" data-tooltip="Show all tasks"
         onClick={() => setStateFilter('')}>
         <Icon name="xmark" />
       </button>

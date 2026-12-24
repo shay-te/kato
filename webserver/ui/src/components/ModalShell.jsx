@@ -23,6 +23,7 @@ export default function ModalShell({ ariaLabel, title, extraClass, onClose, chil
             className="adopt-session-close"
             onClick={onClose}
             aria-label="Close"
+            data-tooltip="Close"
           >
             ×
           </button>

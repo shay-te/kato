@@ -1159,7 +1159,7 @@ describe('TabList — filter the tasks by their ticket\'s status', () => {
     const onSelect = () => {};
     const { rerender } = render(<TabList sessions={TASKS.map(({ ticket_state, ...rest }) => rest)} onSelect={onSelect} />);
     expect(dropdown()).toBeDisabled();
-    expect(dropdown()).toHaveAttribute('title', expect.stringContaining('statuses are unavailable'));
+    expect(dropdown()).toHaveAttribute('data-tooltip', expect.stringContaining('statuses are unavailable'));
     rerender(<TabList sessions={TASKS} onSelect={onSelect} />);
     expect(dropdown()).toBeEnabled();
     fireEvent.change(dropdown(), { target: { value: 'In Progress' } });

@@ -208,7 +208,7 @@ export default function GlobalPermissionContainer({
           // is blocked and then having to find it among the tabs is most of
           // the work; this is the point of the control.
           onClick={() => onSelectTask && onSelectTask(row.taskId)}
-          title={
+          data-tooltip={
             row.taskId === activeTaskId
               ? `${row.taskSummary || row.taskId} is waiting for you — you are here`
               : `${row.taskId} is waiting for you. Click to open it.${
@@ -222,7 +222,7 @@ export default function GlobalPermissionContainer({
       {waiting.length > ROSTER_VISIBLE_CHIPS ? (
         <span
           className="permission-roster-more"
-          title={waiting.slice(ROSTER_VISIBLE_CHIPS)
+          data-tooltip={waiting.slice(ROSTER_VISIBLE_CHIPS)
             .map((row) => row.taskId).join(', ')}
         >
           {`+${waiting.length - ROSTER_VISIBLE_CHIPS}`}

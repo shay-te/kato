@@ -252,6 +252,11 @@ The goal is to keep the code:
 
 The planning UI under [`webserver/ui/`](webserver/ui/) is a small Vite + React app. The rules below apply only to JS/JSX files there; they don't apply to Python.
 
+### Tooltips
+
+When adding or changing hover help, use the [Kato tooltips skill](.agents/skills/kato-tooltips/SKILL.md).
+All hints share the same renderer, including task previews and disabled actions.
+
 ### Never hide a button — disable it and say why
 
 **A button that cannot be used here stays on screen, disabled, and its tooltip says WHY** (operator, 2026-11-28:

@@ -114,7 +114,7 @@ export default function AdoptSessionModal({
             </div>
             <div
               className="adopt-session-id"
-              title={`Full session id: ${sessionId}\nMatches the ${agentName} CLI's own session id. Click to copy.`}
+              data-tooltip={`Full session id: ${sessionId}\nMatches the ${agentName} CLI's own session id. Click to copy.`}
               onClick={(e) => {
                 e.stopPropagation();
                 copyTextToClipboard(sessionId).catch(() => {});
@@ -126,7 +126,7 @@ export default function AdoptSessionModal({
               {isInUse && (
                 <span
                   className="adopt-session-badge in-use"
-                  title="Transcript was written to in the last 30 seconds — VS Code may still be holding this session open."
+                  data-tooltip="Transcript was written to in the last 30 seconds — VS Code may still be holding this session open."
                 >
                   in use
                 </span>
@@ -134,7 +134,7 @@ export default function AdoptSessionModal({
               {adoptedBy && (
                 <span
                   className="adopt-session-badge adopted"
-                  title={`Already adopted by kato task ${adoptedBy}.`}
+                  data-tooltip={`Already adopted by kato task ${adoptedBy}.`}
                 >
                   adopted by {adoptedBy}
                 </span>

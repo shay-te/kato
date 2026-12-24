@@ -102,6 +102,37 @@ class UpgradeJobTests(unittest.TestCase):
         self.assertEqual(snap['message'], 'installed — kato uses it right away (2.1.325)')
         self.assertEqual(snap['command'], 'curl -fsSL https://claude.ai/install.sh | bash')
 
+    # xAI's Grok installer, its own lines (to stderr, merged): a silent
+    # download after "Installing Grok <v>...", then "Grok <v> installed.".
+    def test_the_grok_installer_reports_its_own_steps(self):
+        job.upgrade_plan.return_value = {**_ALLOWED_PLAN, 'manager': 'installer',
+                                         'command': 'curl -fsSL https://x.ai/cli/install.sh | bash'}
+        job.installed_version.return_value = None
+        seen = []
+        gate = __import__('threading').Event()
+
+        class SlowInstaller(FakeProcess):
+            def __init__(self):
+                super().__init__([])
+                self.stdout = self._lines()
+
+            def _lines(self):
+                yield 'Installing Grok 0.9.3...\n'
+                seen.append(job.status())
+                gate.wait(5)
+                yield "Grok 0.9.3 installed. Run grok to get started.\n"
+
+        with mock.patch.object(job, 'add_agent_install_dirs_to_path'):
+            job.start(spawner=lambda argv: SlowInstaller(), verifier=lambda env: '0.9.3')
+            deadline = time.monotonic() + 5
+            while not seen and time.monotonic() < deadline:
+                time.sleep(0.01)
+            gate.set()
+            done = _wait_for_finish()
+        self.assertEqual(seen[0]['step'], 'Downloading Grok — about a minute…')
+        self.assertGreaterEqual(seen[0]['percent'], 25)
+        self.assertTrue(done['ok'])
+
     # The installer's own lines, as Anthropic's install.sh prints them: its
     # silent download must read as a download, never as a stuck "Starting…".
     def test_the_native_installer_reports_its_own_steps(self):

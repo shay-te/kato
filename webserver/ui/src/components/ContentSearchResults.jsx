@@ -86,7 +86,7 @@ function ContentFileGroup({ group, onOpenFile }) {
   }
   return (
     <div className="files-content-search-file">
-      <div className="files-content-search-path" title={`${group.repoId}/${group.path}`}>
+      <div className="files-content-search-path" data-tooltip={`${group.repoId}/${group.path}`}>
         <span className="files-content-search-repo">{group.repoId}</span>
         {' / '}
         {group.path}

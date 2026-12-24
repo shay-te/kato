@@ -36,7 +36,7 @@ export default function MaximizePaneButton({ pane }) {
       className="pane-maximize-btn"
       aria-pressed={maximized}
       onClick={toggle}
-      title={title}
+      data-tooltip={title}
       aria-label={label}
     >
       <Icon name={icon} />

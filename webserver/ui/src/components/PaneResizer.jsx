@@ -8,7 +8,7 @@ export default function PaneResizer({ id, onPointerDown }) {
       id={id}
       className="pane-resizer"
       onMouseDown={onPointerDown}
-      title="Drag to resize"
+      data-tooltip="Drag to resize"
     >
       {/* Always-visible dot grip. Without it the gutter between two
           panel cards reads as dead space and the operator has no cue

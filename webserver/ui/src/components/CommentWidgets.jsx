@@ -4,6 +4,7 @@ import { avatarColor, avatarInitials } from '../utils/avatar.js';
 import { renderCommentMarkdown } from '../utils/commentMarkdown.jsx';
 import { commentSubmitLock } from '../stores/commentSubmitLock.js';
 import { readDraftByKey, writeDraftByKey } from '../utils/composerDraft.js';
+import { submitOnShortcut } from '../utils/submitShortcut.js';
 import { toast } from '../stores/toastStore.js';
 import { useAutoSizeTextarea } from '../hooks/useAutoSizeTextarea.js';
 import { useCommentCollapse } from '../hooks/useCommentCollapse.js';
@@ -55,7 +56,7 @@ function CommentAvatar({ name }) {
     <span
       className="diff-file-comment-avatar"
       style={{ backgroundColor: avatarColor(name) }}
-      title={name}
+      data-tooltip={name}
     >
       {avatarInitials(name)}
     </span>
@@ -205,7 +206,7 @@ export function CommentBubble({
       {typeof onReply === 'function' && (
         <button
           type="button" className="diff-file-comment-act"
-          onClick={onReply} aria-label="Reply" title="Reply"
+          onClick={onReply} aria-label="Reply" data-tooltip="Reply"
         >
           <Icon name="reply" />
         </button>
@@ -214,7 +215,7 @@ export function CommentBubble({
         <button
           type="button" className="diff-file-comment-act"
           onClick={startEditing} aria-label="Edit"
-          title="Edit this pending comment. Kato will not pick it up while you are editing."
+          data-tooltip="Edit this pending comment. Kato will not pick it up while you are editing."
         >
           <Icon name="edit" />
         </button>
@@ -223,7 +224,7 @@ export function CommentBubble({
         <button
           type="button" className="diff-file-comment-act"
           onClick={onRetry} aria-label="Retry"
-          title="Re-run this failed comment — kato will pick it up again."
+          data-tooltip="Re-run this failed comment — kato will pick it up again."
         >
           <Icon name="refresh" />
         </button>
@@ -231,7 +232,7 @@ export function CommentBubble({
       {showResolve && (
         <button
           type="button" className="diff-file-comment-act"
-          onClick={onResolve} aria-label="Resolve" title="Resolve this thread"
+          onClick={onResolve} aria-label="Resolve" data-tooltip="Resolve this thread"
         >
           <Icon name="check" />
         </button>
@@ -239,7 +240,7 @@ export function CommentBubble({
       {showReopen && (
         <button
           type="button" className="diff-file-comment-act"
-          onClick={onReopen} aria-label="Reopen" title="Re-open this resolved thread"
+          onClick={onReopen} aria-label="Reopen" data-tooltip="Re-open this resolved thread"
         >
           <Icon name="refresh" />
         </button>
@@ -248,7 +249,7 @@ export function CommentBubble({
         <button
           type="button" className="diff-file-comment-act"
           onClick={onMarkAddressed} aria-label="Mark addressed"
-          title={comment.source === 'remote'
+          data-tooltip={comment.source === 'remote'
             ? 'Mark addressed locally + post the "Kato addressed" reply on the source git platform.'
             : 'Mark this comment as addressed by kato.'}
         >
@@ -258,7 +259,7 @@ export function CommentBubble({
       {showDelete && (
         <button
           type="button" className="diff-file-comment-act danger"
-          onClick={onDelete} aria-label="Delete" title="Delete comment"
+          onClick={onDelete} aria-label="Delete" data-tooltip="Delete comment"
         >
           <Icon name="trash" />
         </button>
@@ -278,7 +279,7 @@ export function CommentBubble({
       <header className="diff-file-comment-head">
         <CommentAvatar name={author} />
         {bodyPreview ? (
-          <span className="diff-file-comment-preview" title={bodyPreview}>
+          <span className="diff-file-comment-preview" data-tooltip={bodyPreview}>
             {bodyPreview}
           </span>
         ) : (
@@ -289,14 +290,14 @@ export function CommentBubble({
             'diff-file-comment-source',
             comment.source === 'remote' ? 'is-remote' : 'is-local',
           ].join(' ')}
-          title={sourceTitle}
+          data-tooltip={sourceTitle}
         >
           {sourceLabel}
         </span>
         {pill && (
           <span
             className={`diff-file-comment-pill ${pill.cls}`}
-            title={describeKatoStatus(comment)}
+            data-tooltip={describeKatoStatus(comment)}
           >
             {pill.label}
           </span>
@@ -305,7 +306,7 @@ export function CommentBubble({
         {collapsed && replyCount > 0 && (
           <span
             className="diff-file-comment-reply-count"
-            title={`${replyCount} repl${replyCount === 1 ? 'y' : 'ies'} hidden — expand to view`}
+            data-tooltip={`${replyCount} repl${replyCount === 1 ? 'y' : 'ies'} hidden — expand to view`}
           >
             {replyCount === 1 ? '1 reply' : `${replyCount} replies`}
           </span>
@@ -322,7 +323,7 @@ export function CommentBubble({
             onClick={toggleCollapsed}
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'Expand comment' : 'Collapse comment'}
-            title={collapsed ? 'Expand comment' : 'Collapse comment'}
+            data-tooltip={collapsed ? 'Expand comment' : 'Collapse comment'}
           >
             {collapsed ? '▸' : '▾'}
           </button>
@@ -559,6 +560,15 @@ export function CommentForm({
     }
   }
 
+  function onKeyDown(event) {
+    if (event.key === 'Escape' && typeof onCancel === 'function') {
+      event.preventDefault();
+      onCancel();
+    } else {
+      submitOnShortcut(event, submit);
+    }
+  }
+
   function onToolbar(kind) {
     const ta = textareaRef.current;
     const { text, caret } = applyMarkdown(ta, draft, kind);
@@ -583,7 +593,7 @@ export function CommentForm({
             className="diff-file-comments-toolbar-btn"
             onClick={() => onToolbar(tool.kind)}
             aria-label={tool.aria}
-            title={tool.aria}
+            data-tooltip={tool.aria}
             style={tool.style}
             disabled={busy || globallyLocked}
           >
@@ -597,15 +607,7 @@ export function CommentForm({
         placeholder={`${placeholder} (Cmd+Enter / Ctrl+Enter to submit)`}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-            e.preventDefault();
-            submit();
-          } else if (e.key === 'Escape' && typeof onCancel === 'function') {
-            e.preventDefault();
-            onCancel();
-          }
-        }}
+        onKeyDown={onKeyDown}
         rows={3}
       />
       <div className="diff-file-comments-form-actions">

@@ -72,7 +72,7 @@ _OPENCODE_NPM_PACKAGE = 'opencode-ai'
 # The npm package each backend's CLI ships as. All are published to the public
 # registry, so "what is the latest version" needs no credential. Grok's CLI
 # ships through xAI's own installer, not npm, so it has no row: no published
-# version to compare, and no in-app npm upgrade.
+# version to compare; kato installs it with that installer (_NATIVE_INSTALLERS).
 _NPM_PACKAGES = {
     'claude': _CLAUDE_NPM_PACKAGE,
     'codex': _CODEX_NPM_PACKAGE,
@@ -512,16 +512,18 @@ def upgrade_plan(env: dict | None = None, backend: str = '') -> dict:
 
     if prefers_npm:
         return _npm_plan(plan, npm, package, backend)
-    if AgentBackend.is_a(backend, AgentBackend.CLAUDE):
-        claude = shutil.which(binary)
-        if claude:
-            plan.update(allowed=True, manager='cli', argv=[claude, 'update'],
+    if backend in _NATIVE_INSTALLERS:
+        # Installed its own way: its own updater (``claude update`` /
+        # ``grok update``) knows how, and where.
+        installed = shutil.which(binary)
+        if installed:
+            plan.update(allowed=True, manager='cli', argv=[installed, 'update'],
                         command=f'{binary} update')
             return plan
     if npm_usable:
         return _npm_plan(plan, npm, package, backend)
-    if AgentBackend.is_a(backend, AgentBackend.CLAUDE) and _is_bare_name(binary):
-        return _native_install_plan(plan)
+    if backend in _NATIVE_INSTALLERS and _is_bare_name(binary):
+        return _native_install_plan(plan, backend)
     plan['reason'] = (
         f'no supported upgrade path for {binary} on this host '
         '(npm not on PATH and the CLI has no self-updater) — use the download page'
@@ -529,37 +531,47 @@ def upgrade_plan(env: dict | None = None, backend: str = '') -> dict:
     return plan
 
 
-# A FIRST install of Claude Code on a host with no npm — a fresh machine has
-# no Node. Anthropic's own native installer (code.claude.com/docs/en/setup):
-# fixed strings, never built from input. It puts the CLI in ~/.local/bin.
-_CLAUDE_INSTALL_POSIX = 'curl -fsSL https://claude.ai/install.sh | bash'
-_CLAUDE_INSTALL_WINDOWS = 'irm https://claude.ai/install.ps1 | iex'
+# A CLI's OWN installer — fixed strings, never built from input:
+# * Claude Code, for a FIRST install on a host with no npm (a fresh machine has
+#   no Node): Anthropic's native installer (code.claude.com/docs/en/setup),
+#   which puts the CLI in ~/.local/bin.
+# * Grok, always: xAI ships it only through its installer (x.ai/cli), which
+#   puts ``grok`` in ~/.grok/bin, asks nothing and needs no sudo; run again it
+#   installs the newest build and keeps the old one if the download fails.
+# (label, macOS/Linux/WSL command, Windows PowerShell command)
+_NATIVE_INSTALLERS = {
+    'claude': ('Claude Code', 'curl -fsSL https://claude.ai/install.sh | bash',
+               'irm https://claude.ai/install.ps1 | iex'),
+    'grok': ('Grok', 'curl -fsSL https://x.ai/cli/install.sh | bash',
+             'irm https://x.ai/cli/install.ps1 | iex'),
+}
 
 
-def _native_install_plan(plan: dict) -> dict:
+def _native_install_plan(plan: dict, backend: str = 'claude') -> dict:
+    label, posix_command, windows_command = _NATIVE_INSTALLERS[backend]
     if os.name == 'nt':
         shell = shutil.which('powershell') or shutil.which('pwsh')
         if not shell:
-            plan['reason'] = 'installing Claude Code needs PowerShell, which is not on PATH'
+            plan['reason'] = f'installing {label} needs PowerShell, which is not on PATH'
             return plan
         plan.update(
-            allowed=True, manager='installer', command=_CLAUDE_INSTALL_WINDOWS,
+            allowed=True, manager='installer', command=windows_command,
             argv=[shell, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-                  '-Command', _CLAUDE_INSTALL_WINDOWS],
+                  '-Command', windows_command],
         )
         return plan
     bash, curl = shutil.which('bash'), shutil.which('curl')
     if not (bash and curl):
         plan['reason'] = (
-            'installing Claude Code needs curl and bash, and this host is missing '
+            f'installing {label} needs curl and bash, and this host is missing '
             + ' and '.join(name for name, found in (('curl', curl), ('bash', bash)) if not found)
         )
         return plan
     # pipefail: a download that fails must fail the install, not hand bash an
     # empty script that "succeeds".
     plan.update(
-        allowed=True, manager='installer', command=_CLAUDE_INSTALL_POSIX,
-        argv=[bash, '-c', f'set -o pipefail; {_CLAUDE_INSTALL_POSIX}'],
+        allowed=True, manager='installer', command=posix_command,
+        argv=[bash, '-c', f'set -o pipefail; {posix_command}'],
     )
     return plan
 
@@ -619,12 +631,18 @@ def other_install_dirs() -> list[Path]:
     the time — with nvm or fnm that is one of several, and the operator's
     current one may be another (``codex`` under Node 20 while Node 22 is in
     use: installed, yet "not found"). Every version is looked at, newest first;
-    then Volta, a custom npm prefix, Homebrew, and OpenCode's own installer.
+    then Volta, a custom npm prefix, Homebrew, and the CLIs' own installers:
+    OpenCode's (``~/.opencode/bin``) and xAI's Grok installer
+    (``x.ai/cli/install.sh``: ``~/.grok/bin``, or ``GROK_BIN_DIR`` when set).
     """
     found: list[Path] = []
+    grok_bin = os.environ.get('GROK_BIN_DIR', '').strip()
+    if grok_bin:
+        found.append(Path(grok_bin).expanduser())
     for home in _homes():
         found += _node_version_bins(home)
-        found += [home / '.volta' / 'bin', home / '.npm-global' / 'bin', home / '.opencode' / 'bin']
+        found += [home / '.volta' / 'bin', home / '.npm-global' / 'bin', home / '.opencode' / 'bin',
+                  home / '.grok' / 'bin']
     found += [Path('/opt/homebrew/bin'), Path('/usr/local/bin')]
     if os.name == 'nt' and os.environ.get('APPDATA'):
         found.append(Path(os.environ['APPDATA']) / 'npm')
@@ -699,11 +717,11 @@ def upgrade_allowed(env: dict | None = None, backend: str = '') -> tuple[bool, s
     if _is_falsy(env.get('KATO_ALLOW_CLI_UPGRADE')):
         return False, 'in-app upgrade is disabled (KATO_ALLOW_CLI_UPGRADE=false)'
     backend = _resolve_backend(env, backend)
-    if backend not in _NPM_PACKAGES:
+    if backend not in _NPM_PACKAGES and backend not in _NATIVE_INSTALLERS:
+        installable = sorted({*_NPM_PACKAGES, *_NATIVE_INSTALLERS})
         return False, (
-            f'in-app upgrade supports only the CLIs published to npm '
-            f'({", ".join(sorted(_NPM_PACKAGES))}; backend is {backend}) — '
-            'use the download page'
+            f'in-app install supports only {", ".join(installable)} '
+            f'(backend is {backend}) — use the download page'
         )
     if _is_truthy(env.get('KATO_CLAUDE_DOCKER')):
         return False, (

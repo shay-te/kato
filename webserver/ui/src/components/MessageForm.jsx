@@ -743,7 +743,7 @@ const MessageForm = forwardRef(function MessageForm({
                 className="message-attachment-open"
                 onClick={() => setPreviewIndex(index)}
                 aria-label={`Preview image ${index + 1}`}
-                title="Click to preview"
+                data-tooltip="Click to preview"
               >
                 <img src={attachment.previewUrl} alt="" />
               </button>
@@ -752,7 +752,7 @@ const MessageForm = forwardRef(function MessageForm({
                 className="message-attachment-remove"
                 onClick={() => removeAttachment(index)}
                 aria-label="Remove attachment"
-                title="Remove"
+                data-tooltip="Remove attachment"
               >
                 ×
               </button>
@@ -774,7 +774,8 @@ const MessageForm = forwardRef(function MessageForm({
           id="message-input"
           placeholder={placeholder}
           rows={1}
-          title="Shift+Enter for newline. Type @ to tag a workspace file. Paste or drop images and files to attach."
+          data-tip-title="Message shortcuts"
+          data-tooltip="Shift+Enter for newline. Type @ to tag a workspace file. Paste or drop images and files to attach."
           value={value || ''}
           disabled={disabled}
           onChange={handleChange}

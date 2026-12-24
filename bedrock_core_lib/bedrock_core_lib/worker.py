@@ -33,6 +33,8 @@ def main():
     parser.add_argument('--directory', action='append', default=[])
     parser.add_argument('--read-only', action='store_true')
     parser.add_argument('--probe', action='store_true')
+    parser.add_argument('--answer-at-limit', action='store_true')
+    parser.add_argument('--answer-within', type=float, default=None)
     options = parser.parse_args()
     model = options.model.strip().removeprefix('bedrock/')
     prompt = sys.stdin.read()
@@ -62,7 +64,8 @@ def main():
                     model=model, messages=messages, workspace=workspace,
                     max_turns=1 if options.probe else options.max_turns, emit=_emit,
                     max_output_tokens=16 if options.probe else None,
-                    checkpoint=checkpoint,
+                    checkpoint=checkpoint, answer_at_limit=options.answer_at_limit,
+                    answer_within=options.answer_within,
                 )
             except ToolRoundLimit as exc:
                 detail = f'{exc}{_RESUME_DETAIL}'
@@ -70,7 +73,17 @@ def main():
                     **turn_events.turn_failed(detail),
                     'subtype': 'tool_round_limit', 'is_error': True, 'result': detail,
                 }
-            except (BedrockTurnInterrupted, BotoCoreError, ClientError) as exc:
+            except BedrockTurnInterrupted as exc:
+                if options.probe and exc.reason == 'max_tokens':
+                    # The probe allows 16 tokens. A model that reasons first (Grok 4.7)
+                    # spends them thinking and is cut off: it still answered, so the
+                    # model ID, region and credentials work.
+                    outcome = turn_events.turn_completed()
+                elif options.probe or len(messages) == start:
+                    raise
+                else:
+                    outcome = turn_events.turn_failed(f'{exc}{_RESUME_DETAIL}')
+            except (BotoCoreError, ClientError) as exc:
                 if options.probe or len(messages) == start:
                     raise
                 outcome = turn_events.turn_failed(f'{exc}{_RESUME_DETAIL}')

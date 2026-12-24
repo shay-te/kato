@@ -4,6 +4,7 @@
 // Drives the real component through the whole flow; only the api module is
 // stubbed (the same seam the app uses to reach the server).
 
+import TooltipLayer from './TooltipLayer.jsx';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -299,8 +300,13 @@ describe('SetupWizard step 2 — ticket system details', () => {
     // ...it lives inside each field's ⓘ info tooltip.
     const icons = screen.getAllByRole('img', { name: 'Field info' });
     expect(icons.length).toBe(5);
+    render(<TooltipLayer />);
     fireEvent.mouseEnter(icons[1]); // API token
-    expect(document.body.textContent).toContain('Environment variable: JIRA_API_TOKEN');
+    const card = await screen.findByRole('tooltip');
+    expect(card.querySelector('strong')).toHaveTextContent('API token');
+    expect(card.querySelector('dt')).toHaveTextContent('Variable');
+    expect(card.querySelector('dd')).toHaveTextContent('JIRA_API_TOKEN');
+    expect(card.querySelector('p')).not.toHaveTextContent('JIRA_API_TOKEN');
     fireEvent.mouseLeave(icons[1]);
     // Inputs carry example-value placeholders.
     const baseUrl = [...document.querySelectorAll('.setup-wizard-input')][0];

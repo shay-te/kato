@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchClaudeModels, fetchModels } from '../../api.js';
+import { useAgentSignedOut } from '../../hooks/useAgentSignedOut.js';
 import { useEscapeKey } from '../../hooks/useEscapeKey.js';
+import { signedOutText } from '../../utils/quickStart.js';
 import { chatAgentIcon } from '../../utils/settingsNavGroups.js';
 import { backendLabel } from '../AgentBackendChip.jsx';
 import Icon from '../Icon.jsx';
@@ -27,10 +29,17 @@ function Participant({ row, agents, number, onUpdate, onRemove, loadModels }) {
     return <option key={id} value={id} label={label} />;
   });
   const removeLabel = `Remove model ${number}`;
+  const { signedOut, loginCommand } = useAgentSignedOut(row.backend, !!row.backend);
+  const signedOutNote = signedOut && signedOutText(row.backend, loginCommand);
+  const warning = signedOutNote && (
+    <span className="consultation-signed-out" role="img" aria-label={signedOutNote} data-tooltip={signedOutNote}>
+      <Icon name="warning" />
+    </span>
+  );
   return (
     <div className="consultation-participant">
       <label className="consultation-field">
-        Agent
+        <span className="consultation-field-label">Agent {warning}</span>
         <SettingsChoice label={`Agent ${number}`} value={row.backend} options={agents}
           onChange={(backend) => onUpdate(row.id, { backend, model: '' })} />
       </label>
@@ -41,7 +50,7 @@ function Participant({ row, agents, number, onUpdate, onRemove, loadModels }) {
           onChange={(event) => onUpdate(row.id, { model: event.target.value })} />
         <datalist id={listId}>{suggestions}</datalist>
       </label>
-      <button type="button" className="consultation-remove" aria-label={removeLabel} title={removeLabel}
+      <button type="button" className="consultation-remove" aria-label={removeLabel} data-tooltip={removeLabel}
         onClick={() => onRemove(row.id)}>
         <Icon name="trash" />
       </button>
@@ -99,12 +108,17 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
   });
   const feedback = error && <p className="consultation-feedback" role="alert">{error}</p>;
   const saveTitle = busy ? 'Saving this consultation.' : reason;
+  const editing = !!state?.participants?.length;
   const title = <span className="consultation-title"><Icon name="chat-line" /> Multi Chat Consultant</span>;
+  const intro = editing
+    ? 'Add, remove or switch the models consulted. Your questions and answers stay; earlier answers keep the models that wrote them.'
+    : 'Choose the models that will answer independently and vote on decisions in Delphi reviews.';
+  const submitLabel = editing ? 'Save models' : 'Save and open chat';
   return createPortal(
     <ModalShell title={title} ariaLabel="Multi Chat Consultant" onClose={onClose} extraClass="consultation-modal">
       <form className="consultation-form" onSubmit={save}>
         <div className="consultation-config">
-          <p className="consultation-intro">Choose the models that will answer independently and vote on decisions in Delphi reviews.</p>
+          <p className="consultation-intro">{intro}</p>
           <div className="consultation-participants">{rowsView}</div>
           <button type="button" className="plan-action" onClick={add}>
             <Icon name="plus" /> Add model
@@ -113,8 +127,8 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
         </div>
         <div className="consultation-actions">
           <p className="consultation-guidance" role="status">{saveTitle}</p>
-          <button type="submit" className="plan-action is-primary" disabled={blocked} title={saveTitle}>
-            <Icon name="check" /> Save and open chat
+          <button type="submit" className="plan-action is-primary" disabled={blocked} data-tooltip={saveTitle}>
+            <Icon name="check" /> {submitLabel}
           </button>
         </div>
       </form>

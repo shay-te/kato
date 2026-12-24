@@ -16,7 +16,7 @@ export default function PlanQueueTabBadge({ plan = null, finished = false }) {
       className={cx('tab-plan-queue-badge', `is-${tone}`)}
       role="img"
       aria-label={`Split plan: ${words}`}
-      title={`Split plan — ${words}`}
+      data-tooltip={`Split plan — ${words}`}
     >
       <Icon name="board" />
     </span>

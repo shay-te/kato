@@ -216,7 +216,8 @@ export default function AgentBackendTabs({
               className="agent-backend-tab-button"
               onClick={() => pickBackend(backend)}
               disabled={switching}
-              title={unready
+              data-tip-title={backendLabel(backend)}
+              data-tooltip={unready
                 ? `${backendLabel(backend)} is not set up on this host — `
                   + 'open the tab for instructions'
                 : active
@@ -244,7 +245,7 @@ export default function AgentBackendTabs({
         conversation you were looking at. */}
     {showChatBar && (
       <div className="agent-chat-bar">
-        <span className="agent-chat-bar-title" title={chatName || 'Chats'}>
+        <span className="agent-chat-bar-title" data-tooltip={chatName || 'Chats'}>
           {chatName || 'Chats'}
         </span>
         <ChatsMenu
@@ -260,7 +261,7 @@ export default function AgentBackendTabs({
         {chatBarSessionId ? (
           <span
             className="agent-chat-bar-sid"
-            title={
+            data-tooltip={
               `${backendLabel(current) || 'Agent'} session id: `
               + `${chatBarSessionId}\n`
               + 'Resumed across restarts. Each agent tab has its own.'

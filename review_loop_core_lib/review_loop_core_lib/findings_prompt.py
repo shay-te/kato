@@ -82,8 +82,9 @@ def build_findings_prompt(
         listed, f'task {task_id} review findings, round {round_number}',
     )
     rules = FIXER_RULES
-    if wording.findings_guidance.strip():
-        rules = f'{rules}\n{wording.findings_guidance.strip()}'
+    guidance = wording.chat_guidance(wording.fixer_guidance)
+    if guidance:
+        rules = f'{rules}\n{guidance}'
     return f'{body}\n\n{rules}\n'
 
 

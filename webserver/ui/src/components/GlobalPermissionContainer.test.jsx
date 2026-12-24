@@ -402,7 +402,7 @@ describe('GlobalPermissionContainer — the header roster stays compact', () => 
     });
     render(<GlobalPermissionContainer activeTaskId="POJ-OTHER" />);
     await screen.findByRole('button', { name: /POJ-1/ });
-    expect(screen.getByText('+1')).toHaveAttribute('title', 'POJ-3');
+    expect(screen.getByText('+1')).toHaveAttribute('data-tooltip', 'POJ-3');
   });
 
   test('clicking a pill opens that task', async () => {

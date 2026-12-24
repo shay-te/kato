@@ -4,7 +4,7 @@
 // rendering (author label, source badge, resolved styling).
 
 import { describe, test, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../stores/toastStore.js', () => ({
   toast: { show: vi.fn() },
@@ -138,7 +138,7 @@ describe('CommentBubble — rendering', () => {
     // The author name moved to the avatar's hover title (the header slot now
     // shows the comment preview instead).
     expect(container.querySelector('.diff-file-comment-avatar'))
-      .toHaveAttribute('title', 'reviewer-bot');
+      .toHaveAttribute('data-tooltip', 'reviewer-bot');
   });
 
   test('falls back to author "operator" in the header when the body is empty', () => {
@@ -272,6 +272,16 @@ describe('CommentBubble — rendering', () => {
 
 
 describe('CommentForm — submit + cancel', () => {
+
+  test('Ctrl+Enter posts a comment once', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    render(<CommentForm placeholder="Reply" onSubmit={onSubmit} />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Review this' } });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('Review this');
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
 
   test('renders the placeholder text', () => {
     render(

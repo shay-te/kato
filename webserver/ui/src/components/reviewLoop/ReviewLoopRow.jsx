@@ -11,7 +11,7 @@ export default function ReviewLoopRow({
 }) {
   const chevron = expanded ? 'chevron-down' : 'chevron-right';
   const duration = timing ? (
-    <span className={`review-loop-round-duration${timing.live ? ' is-live' : ''}`} title={timing.title}>
+    <span className={`review-loop-round-duration${timing.live ? ' is-live' : ''}`} data-tooltip={timing.title}>
       {timing.text}
     </span>
   ) : null;
@@ -22,7 +22,7 @@ export default function ReviewLoopRow({
         <Icon name={chevron} />
         <span className="review-loop-round-name">{name}</span>
         {tag}
-        <span className="review-loop-round-counts" title={typeof summary === 'string' ? summary : undefined}>
+        <span className="review-loop-round-counts" data-tooltip={typeof summary === 'string' ? summary : undefined}>
           {summary}
         </span>
         {duration}

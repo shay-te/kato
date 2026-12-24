@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from time import monotonic
 
 import boto3
 from botocore.config import Config
@@ -193,12 +194,22 @@ class WorkspaceTools(object):
         return contents
 
 
+_ANSWER_NOW = (
+    'You have used every tool round or the time for this request. Do not call any more tools. '
+    'Answer now, completely, from what you have already read, and say what you could not check.'
+)
+
+
 class ToolRoundLimit(RuntimeError):
     """The turn paused at a model-round or repeated-result limit."""
 
 
 class BedrockTurnInterrupted(RuntimeError):
     """The service stopped after completing zero or more tool rounds."""
+
+    def __init__(self, message, reason=''):
+        super().__init__(message)
+        self.reason = reason
 
 
 class BedrockRuntime(object):
@@ -208,7 +219,8 @@ class BedrockRuntime(object):
         self._client = client
 
     def run(self, *, model, messages, workspace=None, max_turns=DEFAULT_MAX_TURNS, emit=None,
-            checkpoint=None, max_output_tokens=None):
+            checkpoint=None, max_output_tokens=None, answer_at_limit=False, answer_within=None,
+            clock=monotonic):
         if not model:
             raise ValueError('A Bedrock model ID or inference profile is required')
         options = {}
@@ -220,7 +232,14 @@ class BedrockRuntime(object):
         context = ConverseContext(messages, {} if checkpoint is None else checkpoint)
         seen_rounds = set()
         repeats = 0
+        started = clock()
         for _ in range(max_turns):
+            if answer_within is not None and workspace is not None and messages[-1].get('role') == 'user' \
+                    and messages[-1]['content'] and 'toolResult' in messages[-1]['content'][-1] \
+                    and clock() - started >= answer_within:
+                # A one-shot question with a deadline: stop reading in time to answer.
+                return self._final_answer(context, model, options, messages, usage, emit,
+                                          f'Bedrock ran out of time after {int(answer_within)} seconds of reading.')
             response = context.request(self._client, model, options)
             for key, aws_key in _USAGE_FIELDS.items():
                 usage[key] += response.get('usage', {}).get(aws_key, 0)
@@ -231,7 +250,7 @@ class BedrockRuntime(object):
             if text and emit:
                 emit(turn_events.agent_message(text))
             if reason not in {'end_turn', 'stop_sequence', 'tool_use'}:
-                raise BedrockTurnInterrupted(f'Bedrock stopped the turn: {reason}')
+                raise BedrockTurnInterrupted(f'Bedrock stopped the turn: {reason}', reason)
             if reason in {'end_turn', 'stop_sequence'}:
                 messages.append(message)
                 return text, usage
@@ -251,7 +270,30 @@ class BedrockRuntime(object):
             if repeats == _MAX_REPEATED_ROUNDS:
                 raise ToolRoundLimit('Bedrock paused after repeated tool calls returned the same results.')
             seen_rounds.add(signature)
+        if answer_at_limit and workspace is not None:
+            return self._final_answer(context, model, options, messages, usage, emit,
+                                      f'Bedrock reached the limit of {max_turns} model rounds.')
         raise ToolRoundLimit(f'Bedrock reached the limit of {max_turns} model rounds.')
+
+    def _final_answer(self, context, model, options, messages, usage, emit, limit):
+        """Out of rounds or time: one last request asking for the answer from what was read.
+
+        A model that keeps reading (Grok 4.7 read for all 60 rounds of a review) would
+        otherwise leave nothing. The tools stay declared (the history holds tool
+        calls), but the model is told not to use them; a tool call anyway still fails.
+        """
+        messages[-1]['content'].append({'text': _ANSWER_NOW})
+        response = context.request(self._client, model, options)
+        for key, aws_key in _USAGE_FIELDS.items():
+            usage[key] += response.get('usage', {}).get(aws_key, 0)
+        message = response['output']['message']
+        text = '\n'.join(block['text'] for block in message['content'] if 'text' in block)
+        if response['stopReason'] not in {'end_turn', 'stop_sequence'} or not text:
+            raise ToolRoundLimit(limit)
+        if emit:
+            emit(turn_events.agent_message(text))
+        messages.append(message)
+        return text, usage
 
     @staticmethod
     def _tool_result(workspace, tool, emit):

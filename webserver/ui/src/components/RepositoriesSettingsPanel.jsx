@@ -5,7 +5,7 @@ import { useNativeFolderDialog } from '../hooks/useNativeFolderDialog.js';
 import { useRestartingSave } from '../hooks/useRestartingSave.js';
 import { useSettingsResource } from '../hooks/useSettingsResource.js';
 import { sourceLabelVerbose } from '../utils/settingsSource.js';
-import { fieldInfo, fieldPlaceholder } from '../utils/fieldHelp.js';
+import { fieldPlaceholder } from '../utils/fieldHelp.js';
 import FieldInfoTip from './settings/FieldInfoTip.jsx';
 import BrowseFolderButton from './BrowseFolderButton.jsx';
 import SettingsPanelBody from './settings/SettingsPanelBody.jsx';
@@ -76,10 +76,9 @@ export default function RepositoriesSettingsPanel({ highlightKey = '' }) {
           <label className="settings-drawer-field">
             <span className="settings-drawer-field-label">
               <span className="settings-drawer-field-name">Folder path</span>
-              <FieldInfoTip text={fieldInfo(
-                'REPOSITORY_ROOT_PATH',
-                'Paste an absolute path, or ~/Projects — kato expands ~ and resolves relative segments on save.',
-              )} />
+              <FieldInfoTip label="Folder path" fieldKey="REPOSITORY_ROOT_PATH"
+                extra="Paste an absolute path, or ~/Projects — kato expands ~ and resolves relative segments on save."
+              />
             </span>
             <span className="settings-drawer-input-row">
               <input

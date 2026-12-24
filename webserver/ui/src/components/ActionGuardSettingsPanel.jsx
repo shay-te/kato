@@ -106,7 +106,7 @@ export default function ActionGuardSettingsPanel() {
                   {locked ? (
                     <span
                       className="settings-drawer-source source-action_guard_secure_default"
-                      title="No legitimate use — always blocked"
+                      data-tooltip="No legitimate use — always blocked"
                     >
                       Always block
                     </span>

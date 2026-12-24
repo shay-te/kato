@@ -14,6 +14,7 @@
 
 import { apiErrorMessage } from '../utils/apiError.js';
 import { countNoun } from '../utils/pluralize.js';
+import { repoReport, repoRow } from './toastReport.js';
 
 // Render the "✓ pushed N repo(s) / • push skipped / ✗ push failed"
 // line that both the ``Done`` and ``Update source`` toasts emit
@@ -60,9 +61,6 @@ export function pushProblemCount(pushed) {
   return skipped.length + (pushed.failed_repositories || []).length;
 }
 
-// Format an arbitrary list of per-repo failure entries — used by
-// both the pull and update-source flows. Each entry is
-// ``{repository_id, error}``. Returns one bullet per entry.
 // The title has to carry the verdict on its own: it is the only part still
 // visible once the toast is glanced at rather than read.
 function updateSourceTitle(anyUpdated, problemCount) {
@@ -93,8 +91,8 @@ function indentDetail(text) {
     .map((line) => `      ${line}`);
 }
 
-export function formatFailedLines(failed) {
-  return (failed || []).map((entry) => `✗ ${entry.repository_id}: ${entry.error}`);
+function formatFailedLines(failed) {
+  return failed.map((entry) => repoRow('error', entry, entry.error || 'failed'));
 }
 
 // Standard "request-level failure" toast (the fetch itself bombed
@@ -231,15 +229,15 @@ export function formatPullResult(result, { chatDelivered = false } = {}) {
   const lines = [];
   for (const entry of pulled) {
     const count = Number(entry.commits_pulled || 0);
-    lines.push(entry.merged
-      ? `✓ ${entry.repository_id}: merged ${count} commit(s) from origin — a merge commit was made here; Push sends it`
-      : `✓ ${entry.repository_id}: pulled ${count} commit(s)`);
+    lines.push(repoRow('success', entry, entry.merged
+      ? `merged ${count} commit(s) from origin — a merge commit was made here; Push sends it`
+      : `pulled ${count} commit(s)`));
   }
   for (const entry of conflicted) {
     const n = (entry.conflicted_files || []).length;
-    lines.push(`⚠ ${entry.repository_id}: merged with ${n} conflicted file${n === 1 ? '' : 's'} — `
+    lines.push(repoRow('warning', entry, `merged with ${n} conflicted file${n === 1 ? '' : 's'} — `
       + (chatDelivered ? 'the agent was asked to resolve them' : 'resolve them')
-      + ', then Push');
+      + ', then Push'));
   }
   for (const entry of skipped) {
     lines.push(formatPullSkipLine(entry));
@@ -252,7 +250,7 @@ export function formatPullResult(result, { chatDelivered = false } = {}) {
   return {
     title: pullTitle(outcome),
     kind: classifyPullKind(outcome),
-    message: lines.join('\n'),
+    ...repoReport(lines),
   };
 }
 
@@ -263,12 +261,12 @@ function formatPullSkipLine(entry) {
   const reason = entry.reason || 'no_change';
   const detail = entry.detail || '';
   if (reason === 'already_in_sync' || reason === 'remote_branch_missing') {
-    return `• ${entry.repository_id}: nothing to pull`;
+    return repoRow('skipped', entry, 'nothing to pull');
   }
   if (reason === 'dirty_working_tree') {
-    return `⚠ ${entry.repository_id}: ${detail || 'dirty working tree'}`;
+    return repoRow('warning', entry, detail || 'dirty working tree');
   }
-  return `• ${entry.repository_id}: ${detail || reason}`;
+  return repoRow('skipped', entry, detail || reason);
 }
 
 function pullTitle({ pulled, conflicted, problems, failed }) {
@@ -560,7 +558,7 @@ export function formatMergeResult(result, taskId = '') {
     const wip = entry.wip_committed
       ? ' (uncommitted work saved as a WIP commit first)'
       : '';
-    okLines.push(`✓ ${entry.repository_id}: merged ${count} commit(s) from ${branch}${wip}`);
+    okLines.push(repoRow('success', entry, `merged ${count} commit(s) from ${branch}${wip}`));
   }
   // A skip is only "already up to date" when the backend SAYS so — every
   // other reason (wrong branch, fetch failure, …) must be shown, not
@@ -568,10 +566,10 @@ export function formatMergeResult(result, taskId = '') {
   // date' forever" bug: the merge was being refused and nobody knew why.
   for (const entry of skipped) {
     if ((entry.reason || '') === 'already_up_to_date') {
-      okLines.push(`• ${entry.repository_id}: already up to date`);
+      okLines.push(repoRow('skipped', entry, 'already up to date'));
     } else {
       const why = String(entry.detail || entry.reason || 'skipped').trim();
-      problemLines.push(`⚠ ${entry.repository_id}: ${why}`);
+      problemLines.push(repoRow('warning', entry, why));
     }
   }
   problemLines.push(...formatFailedLines(failed));
@@ -607,7 +605,7 @@ export function formatMergeResult(result, taskId = '') {
   return {
     title: trimmedTask ? `${title} (${trimmedTask})` : title,
     kind,
-    message: lines.join('\n'),
+    ...repoReport(lines),
   };
 }
 
@@ -662,11 +660,8 @@ export function formatApprovePushResult(result, taskId = '') {
   const created = publish.pull_requests || [];
   const failed = publish.failed_repositories || [];
   const status = String(publish.status || '');
-  const lines = [];
   // Failures first, same rule as every other report — see formatMergeResult.
-  for (const entry of failed) {
-    lines.push(`✗ ${entry.repository_id}: ${entry.error || 'failed'}`);
-  }
+  const lines = formatFailedLines(failed);
   if (created.length) {
     const urls = created.map((r) => r.url || r.repository_id).join(', ');
     lines.push(`✓ opened ${created.length} pull request(s): ${urls}`);
@@ -684,12 +679,12 @@ export function formatApprovePushResult(result, taskId = '') {
     return {
       kind: 'error',
       title: `Pushed with failures${suffix}`,
-      message: lines.join('\n'),
+      ...repoReport(lines),
     };
   }
   if (status === 'ready_for_review') {
     lines.push('✓ ticket moved to In Review');
-    return { kind: 'success', title: `Pushed${suffix}`, message: lines.join('\n') };
+    return { kind: 'success', title: `Pushed${suffix}`, ...repoReport(lines) };
   }
   // An outcome this UI does not recognise. Report it as unfinished rather
   // than assuming the happy path — a wrong green is what sends an operator
@@ -697,9 +692,7 @@ export function formatApprovePushResult(result, taskId = '') {
   return {
     kind: 'warning',
     title: `Push finished${suffix}`,
-    message: lines.length
-      ? lines.join('\n')
-      : `• kato reported an unrecognised outcome: ${status || 'none'}`,
+    ...repoReport(lines.length ? lines : [`• kato reported an unrecognised outcome: ${status || 'none'}`]),
   };
 }
 
@@ -716,19 +709,16 @@ export function formatCreatePullRequestResult(result, taskId = '') {
   const created = body.created_pull_requests || [];
   const skipped = body.skipped_existing || [];
   const failed = body.failed_repositories || [];
-  const lines = [];
-  for (const entry of failed) {
-    lines.push(`✗ ${entry.repository_id}: ${entry.error || 'failed'}`);
-  }
+  const lines = formatFailedLines(failed);
   for (const entry of created) {
-    lines.push(`✓ ${entry.repository_id}: ${entry.url || 'opened'}`);
+    lines.push(repoRow('success', entry, entry.url || 'opened'));
   }
   for (const entry of skipped) {
     // A skip has two very different causes and the operator needs to tell
     // them apart: a PR that already exists is fine, an empty diff means the
     // repo has nothing to review.
     const why = String(entry.reason || '').trim();
-    lines.push(`• ${entry.repository_id}: ${why || 'PR already open'}`);
+    lines.push(repoRow('skipped', entry, why || 'PR already open'));
   }
   if (failed.length) {
     return {
@@ -736,22 +726,20 @@ export function formatCreatePullRequestResult(result, taskId = '') {
       title: created.length
         ? `Pull requests opened with failures${suffix}`
         : `Pull request failed${suffix}`,
-      message: lines.join('\n'),
+      ...repoReport(lines),
     };
   }
   if (created.length) {
     return {
       kind: 'success',
       title: `Opened ${created.length} pull request(s)${suffix}`,
-      message: lines.join('\n'),
+      ...repoReport(lines),
     };
   }
   return {
     kind: 'info',
     title: `No pull request opened${suffix}`,
-    message: lines.length
-      ? lines.join('\n')
-      : '• no repositories needed a pull request',
+    ...repoReport(lines.length ? lines : ['• no repositories needed a pull request']),
   };
 }
 
@@ -782,6 +770,8 @@ export function formatPushResult(result, taskId = '') {
   const suffix = trimmedTask ? ` (${trimmedTask})` : '';
 
   const lines = [];
+  const problems = pushProblemCount(body);
+  const nothingToPush = !pushed.length && !problems;
   // Repos the push pulled in from the task's tags on its way here (a
   // repo added mid-task). Worth its own line: the operator added it
   // somewhere else entirely and this is the confirmation it is now part
@@ -794,14 +784,14 @@ export function formatPushResult(result, taskId = '') {
     lines.push(`✓ pushed ${pushed.length} repo(s)${onBranch}: ${pushed.join(', ')}`);
   }
   for (const entry of skipped) {
-    const marker = entry.problem ? '✗' : '•';
-    lines.push(`${marker} ${entry.repository_id}: ${entry.reason || 'nothing to push'}`);
+    const reason = String(entry.reason || 'nothing to push');
+    const detail = nothingToPush ? reason.replace(/^nothing to push — (?=.)/, '') : reason;
+    lines.push(repoRow(entry.problem ? 'error' : 'skipped', entry, detail));
   }
   lines.push(...formatFailedLines(failed));
 
   // Title + kind reflect what actually happened — never claim "Pushed"
   // when nothing moved (the misleading original).
-  const problems = pushProblemCount(body);
   let title;
   let kind;
   if (pushed.length) {
@@ -817,7 +807,7 @@ export function formatPushResult(result, taskId = '') {
       lines.push('• all repos already in sync — nothing to push');
     }
   }
-  return { title, kind, message: lines.join('\n') };
+  return { title, kind, ...repoReport(lines) };
 }
 
 function formatPullRequestStepLine(pr) {

@@ -28,7 +28,7 @@ vi.mock('../api.js', () => ({
 // the drawer's own schema/index behaviour and not the panels'.
 for (const name of [
   'ActionGuardSettingsPanel', 'ChatSettingsPanel',
-  'ClaudePermissionsSettingsPanel', 'PromptsSettingsPanel',
+  'ClaudePermissionsSettingsPanel', 'PromptsSettingsPanel', 'ReviewLoopSettingsPanel',
   'GitProvidersSettingsPanel', 'NotificationsSettingsPanel',
   'RepositoriesSettingsPanel', 'SchemaSettingsPanel', 'TaskProviderSettingsPanel',
 ]) {
@@ -238,9 +238,9 @@ describe('SettingsDrawer — tab tooltips', () => {
   test('a bespoke tab says what it holds', async () => {
     render(<SettingsDrawer open onClose={() => {}} />);
     await waitFor(() => expect(_state.calls).toBe(1));
-    expect(tab('Permissions').getAttribute('title'))
+    expect(tab('Permissions').getAttribute('data-tooltip'))
       .toMatch(/remembered .*Allow always/i);
-    expect(tab('Chat').getAttribute('title')).toMatch(/ultracode/i);
+    expect(tab('Chat').getAttribute('data-tooltip')).toMatch(/ultracode/i);
   });
 
   test('a schema tab uses the SCHEMA\'s own description', async () => {
@@ -253,7 +253,7 @@ describe('SettingsDrawer — tab tooltips', () => {
     render(<SettingsDrawer open onClose={() => {}} />);
     await waitFor(() => expect(_state.calls).toBe(1));
     await waitFor(() => {
-      expect(tab('General').getAttribute('title'))
+      expect(tab('General').getAttribute('data-tooltip'))
         .toBe('Core orchestration knobs — backend, logging, scan cadence.');
     });
   });
@@ -264,7 +264,7 @@ describe('SettingsDrawer — tab tooltips', () => {
     render(<SettingsDrawer open onClose={() => {}} />);
     await waitFor(() => expect(_state.calls).toBe(1));
     await waitFor(() => expect(tab('General')).toBeInTheDocument());
-    expect(tab('General').hasAttribute('title')).toBe(false);
+    expect(tab('General').hasAttribute('data-tooltip')).toBe(false);
   });
 
   test('navigation uses branded icons and gives new sections a fallback icon', async () => {
@@ -298,10 +298,10 @@ describe('SettingsDrawer — tab tooltips', () => {
     render(<SettingsDrawer open onClose={() => {}} />);
     await waitFor(() => expect(_state.calls).toBe(1));
     for (const label of [
-      'Repositories', 'Permissions', 'Action Guard', 'Prompts',
+      'Repositories', 'Permissions', 'Action Guard', 'Prompts', 'Review loop',
       'Task provider', 'Git provider', 'Notifications', 'Chat',
     ]) {
-      expect(tab(label).getAttribute('title'), label).toBeTruthy();
+      expect(tab(label).getAttribute('data-tooltip'), label).toBeTruthy();
     }
   });
 });

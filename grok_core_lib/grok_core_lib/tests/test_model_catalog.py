@@ -52,6 +52,15 @@ class DiscoverModelsTests(unittest.TestCase):
                 with patch(_RUN, **kwargs):
                     self.assertEqual(discover_models(), [dict(m) for m in FALLBACK_MODELS])
 
+    # Before ``grok login``, ``grok models`` fails: the fallback was cached for
+    # 5 minutes, so the picker kept offering ids the account did not have.
+    def test_a_fallback_is_never_cached_so_a_sign_in_shows_the_real_list(self) -> None:
+        signed_out = subprocess.CompletedProcess([], 1, '', 'Not signed in')
+        signed_in = subprocess.CompletedProcess([], 0, 'Available models:\n  * grok-4.7 (default)\n', '')
+        with patch(_RUN, side_effect=[signed_out, signed_in]):
+            self.assertEqual(discover_models(), [dict(m) for m in FALLBACK_MODELS])
+            self.assertEqual(discover_models(), [{'id': 'grok-4.7', 'label': 'Grok 4.7', 'default': True}])
+
     def test_the_binary_comes_from_the_host_when_named(self) -> None:
         with patch.dict('os.environ', {model_catalog._BINARY_ENV_KEY: '/opt/grok'}), \
                 patch(_RUN, return_value=subprocess.CompletedProcess([], 0, _OUTPUT, '')) as run:

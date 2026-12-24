@@ -13,7 +13,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { parse } from '@babel/parser';
+import { traverseFast } from '@babel/types';
 
 const css = readFileSync(
   new URL('../../../static/css/app.css', import.meta.url),
@@ -84,4 +86,29 @@ test('no second scrollbar theme — the global one styles the bar', () => {
     css, /\.toast-message::-webkit-scrollbar/,
     'reuse the global scrollbar theme instead of re-declaring it',
   );
+});
+
+test('repository names and details align across rows and stack on narrow screens', () => {
+  assertDeclaration(ruleBody('.toast-report'), 'display', 'grid');
+  assertDeclaration(ruleBody('.toast-repo'), 'grid-template-columns', 'subgrid');
+  assert.match(ruleBody('.toast-repo strong'), /font-weight:\s*[6-9]\d\d/);
+  assert.match(css, /@media \(max-width: 35rem\)\s*\{[^@]*?\.toast-detail\s*\{\s*grid-column: 2;/);
+});
+
+test('only the shared toast renderer and store consume repository report rows', () => {
+  const root = new URL('../', import.meta.url);
+  const violations = [];
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!/\.jsx?$/.test(file) || file.includes('.test.')) { continue; }
+    const path = file.replaceAll('\\', '/');
+    if (['components/ToastContainer.jsx', 'stores/toastStore.js', 'components/toastReport.js'].includes(path)) { continue; }
+    const source = readFileSync(new URL(path, root), 'utf8');
+    if (!source.includes('repoRows')) { continue; }
+    traverseFast(parse(source, { sourceType: 'module', plugins: ['jsx'] }), (node) => {
+      if (node.type === 'Identifier' && node.name === 'repoRows') {
+        violations.push(`${path}:${node.loc.start.line}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, [], 'Use repoReport and toastResult. Direct access at ' + violations.join(', '));
 });

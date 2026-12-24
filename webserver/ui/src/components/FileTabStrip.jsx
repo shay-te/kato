@@ -213,16 +213,16 @@ export default function FileTabStrip({
 // "Review loop of"): its id alone did not say which task it was.
 function ReviewLoopFileTab({ taskId, tone, active, groupStart, onSelect, onClose, card = null }) {
   const hover = useHoverCard();
+  const cardRef = card ? hover.ref : undefined;
+  const tooltip = card && hover.anchor && <TabTooltip anchor={hover.anchor} model={card} placement="below" />;
   return (
     <li
-      ref={hover.ref}
+      ref={cardRef}
       className={cx('file-tab', 'is-review-loop', active && 'active', groupStart && 'is-group-start')}
       data-review-loop-task={taskId}
-      title={card ? undefined : `Review loop — ${taskId}`}
+      data-tooltip={card ? undefined : `Review loop — ${taskId}`}
       aria-label={`Review loop — ${taskId}`}
-      onClick={() => { hover.close(); onSelect(taskId); }}
-      onMouseEnter={card ? hover.open : undefined}
-      onMouseLeave={hover.close}
+      onClick={() => { onSelect(taskId); }}
     >
       <span className={cx('file-tab-loop-icon', `is-${tone || 'idle'}`)} aria-hidden="true">
         <Icon name="loop" />
@@ -232,11 +232,12 @@ function ReviewLoopFileTab({ taskId, tone, active, groupStart, onSelect, onClose
         type="button"
         className="file-tab-close-btn"
         aria-label={`Close the ${taskId} review loop tab`}
-        onClick={(event) => { event.stopPropagation(); hover.close(); onClose(taskId); }}
+        data-tooltip="Close this view and keep the review loop running."
+        onClick={(event) => { event.stopPropagation(); onClose(taskId); }}
       >
         <Icon name="xmark" />
       </button>
-      {card && hover.anchorRect && <TabTooltip anchorRect={hover.anchorRect} model={card} placement="below" />}
+      {tooltip}
     </li>
   );
 }
@@ -250,7 +251,7 @@ function ActivityFileTab({ active, groupStart, onSelect, onClose }) {
     <li
       className={cx('file-tab', 'is-activity', active && 'active', groupStart && 'is-group-start')}
       data-activity-tab=""
-      title="Orchestrator activity — what kato is doing: scans, task moves, warnings"
+      data-tooltip="Orchestrator activity — what kato is doing: scans, task moves, warnings"
       onClick={onSelect}
     >
       <Icon name="history" />
@@ -259,6 +260,7 @@ function ActivityFileTab({ active, groupStart, onSelect, onClose }) {
         type="button"
         className="file-tab-close-btn"
         aria-label="Close the orchestrator activity tab"
+        data-tooltip="Activity keeps recording after you close the tab."
         onClick={(event) => { event.stopPropagation(); onClose(); }}
       >
         <Icon name="xmark" />
@@ -282,13 +284,13 @@ function NewTaskFileTab({ tab, onSelect, onClose }) {
     <li
       className={cx('file-tab', 'is-new-task', tab.active && 'active', tab.groupStart && 'is-group-start')}
       data-new-task-tab=""
-      title="New task — not created yet"
+      data-tooltip="New task — not created yet"
       onClick={onSelect}
     >
       <span className="file-tab-new-task-icon" aria-hidden="true"><Icon name="edit" /></span>
       <span className="file-tab-label">{tab.label}</span>
       {dirtyDot}
-      <button type="button" className="file-tab-close-btn" aria-label="Close the new task" onClick={close}>
+      <button type="button" className="file-tab-close-btn" aria-label="Close the new task" data-tooltip="Close the new task" onClick={close}>
         <Icon name="xmark" />
       </button>
     </li>
@@ -470,7 +472,9 @@ function FileTab({
         dragging && 'dragging',
         dropTarget && 'drop-target',
       )}
-      title={title}
+      aria-label={title}
+      data-tip-title={name}
+      data-tooltip={title}
       draggable
       onMouseDownCapture={handleMouseDownCapture}
       onClick={handleSelect}
@@ -529,6 +533,7 @@ function FileTab({
         type="button"
         className="file-tab-close-btn"
         aria-label={`Close ${name}`}
+        data-tooltip="Close file tab"
         onClick={handleClose}
       >
         <Icon name="xmark" />

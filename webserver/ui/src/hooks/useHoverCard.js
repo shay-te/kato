@@ -1,26 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { registerHoverCard } from '../utils/tooltipController.js';
 
-// Delay before a hover card appears — long enough that running the pointer
-// across a row of tabs doesn't flash a card on every one it passes.
-export const HOVER_CARD_DELAY_MS = 350;
-
-// A hover card's open/close: ``ref`` goes on the trigger; ``anchorRect`` is a
-// frozen snapshot of its viewport rect, taken when the card opens (TabTooltip
-// places itself off it). The tasks menu rows and a review loop's tab share it.
-export function useHoverCard(delayMs = HOVER_CARD_DELAY_MS) {
-  const ref = useRef(null);
-  const timerRef = useRef(null);
-  const [anchorRect, setAnchorRect] = useState(null);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-  function open() {
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (ref.current) { setAnchorRect(ref.current.getBoundingClientRect()); }
-    }, delayMs);
-  }
-  function close() {
-    clearTimeout(timerRef.current);
-    setAnchorRect(null);
-  }
-  return { ref, anchorRect, open, close };
+// Rich cards keep their live React data local. The shared controller decides
+// which trigger is active, including buttons nested inside a task row.
+export function useHoverCard() {
+  const [anchor, setAnchor] = useState(null);
+  const unregister = useRef(null);
+  const ref = useCallback((node) => {
+    unregister.current?.();
+    unregister.current = node && registerHoverCard(node, setAnchor);
+  }, []);
+  return { ref, anchor };
 }

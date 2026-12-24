@@ -24,7 +24,7 @@ export default function PromptImages({ images, taskId = '' }) {
           className="chat-prompt-image"
           onClick={() => setOpenIndex(index)}
           aria-label={`Open image ${index + 1} larger`}
-          title="Click to see it larger"
+          data-tooltip="Click to see it larger"
         >
           <img src={src} alt="" loading="lazy" />
         </button>

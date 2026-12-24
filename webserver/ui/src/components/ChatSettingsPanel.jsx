@@ -61,7 +61,7 @@ export default function ChatSettingsPanel() {
 
         <label
           className="chat-settings-option"
-          title="Hold each message in the per-task queue and deliver it when the current turn ends. You can edit, reorder, or click Steer to send one mid-turn."
+          data-tooltip="Hold each message in the per-task queue and deliver it when the current turn ends. You can edit, reorder, or click Steer to send one mid-turn."
         >
           <input
             type="radio"
@@ -82,7 +82,7 @@ export default function ChatSettingsPanel() {
 
         <label
           className="chat-settings-option"
-          title="Deliver the message to Claude immediately, mid-turn — just like Claude Code in VS Code. Claude reads it on its next pump while it's still working."
+          data-tooltip="Deliver the message to Claude immediately, mid-turn — just like Claude Code in VS Code. Claude reads it on its next pump while it's still working."
         >
           <input
             type="radio"
@@ -109,7 +109,7 @@ export default function ChatSettingsPanel() {
 
           <label
             className="chat-settings-option"
-            title="Start the composer's ultracode chip switched on for tasks you haven't toggled it on yourself. Tasks where you already chose keep your choice."
+            data-tooltip="Start the composer's ultracode chip switched on for tasks you haven't toggled it on yourself. Tasks where you already chose keep your choice."
           >
             <input
               type="checkbox"

@@ -9,10 +9,12 @@ must see the change at once.
   whether kato can install it here (the in-app upgrade's own plan: npm when the
   host has it, Anthropic's native installer for Claude Code) and ``help`` is the
   CLI's own words for doing it by hand (its transport's install text).
-* Signed in: only Claude Code can say (``claude auth status``), and kato runs
-  its sign-in from the screen. For the others ``login_command`` names their own
-  sign-in (``codex login`` …); kato cannot tell whether it was done, so an
-  installed one counts as ready and the CLI itself asks at the first message.
+* Signed in: Claude Code can say (``claude auth status``), and kato runs its
+  sign-in from the screen. Grok's sign-in is read from its own files
+  (``~/.grok/auth.json``, ``XAI_API_KEY``). For every agent but Claude Code
+  ``login_command`` names their own sign-in (``grok login`` …); Codex and
+  OpenCode cannot tell whether it was done, so an installed one counts as
+  ready and the CLI itself asks at the first message.
   ``logged_in`` None is "cannot tell" — never read as signed out.
 """
 
@@ -31,6 +33,7 @@ from kato_core_lib.helpers.agent_version_utils import (
 from kato_core_lib.helpers.chat_agent_utils import INSTALLABLE_CHAT_AGENTS
 
 CLAUDE = 'claude'
+GROK = 'grok'
 LOGIN_COMMANDS = {
     'codex': 'codex login',
     'grok': 'grok login',
@@ -46,6 +49,7 @@ def agent_status(
     login_status: Callable[[str], dict] | None = None,
     plan_for: Callable[..., dict] = upgrade_plan,
     readiness: Callable[[str, str], str] = readiness_error,
+    grok_login: Callable[[dict], dict] | None = None,
 ) -> dict:
     """``{agent, installed, version, logged_in, binary, install, help,
     login_command, download}``."""
@@ -70,6 +74,8 @@ def agent_status(
         status['logged_in'] = (login_status or _login_status)(binary)['logged_in']
     else:
         status['login_command'] = LOGIN_COMMANDS.get(agent, '')
+        if agent == GROK:
+            status['logged_in'] = (grok_login or _grok_login_status)(env)['logged_in']
     return status
 
 
@@ -81,3 +87,10 @@ def all_agents_status(env: dict, **options) -> dict:
 def _login_status(binary: str) -> dict:
     from claude_core_lib.claude_core_lib.helpers.auth_status import claude_login_status
     return claude_login_status(binary)
+
+
+def _grok_login_status(env: dict) -> dict:
+    import os
+
+    from grok_core_lib.grok_core_lib.helpers.auth_status import grok_login_status
+    return grok_login_status({**os.environ, **{k: v for k, v in env.items() if v}})

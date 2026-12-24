@@ -200,10 +200,28 @@ class AgentCheckTests(unittest.TestCase):
     def test_the_other_agents_name_their_own_sign_in_and_kato_cannot_tell(self) -> None:
         for agent, login in (('codex', 'codex login'), ('grok', 'grok login'), ('opencode', 'opencode auth login')):
             with self.subTest(agent=agent):
-                status = agent_check.agent_status(agent, {}, version_of=lambda env, backend: '1.2.3')
+                status = agent_check.agent_status(agent, {}, version_of=lambda env, backend: '1.2.3',
+                                                  grok_login=lambda env: {'logged_in': None})
                 self.assertEqual((status['installed'], status['logged_in'], status['login_command']), (True, None, login))
                 self.assertEqual(status['binary'], agent)
                 self.assertTrue(status['download'].startswith('https://'))
+
+    # Grok CAN say: its sign-in is ~/.grok/auth.json (``grok login``) or an
+    # XAI_API_KEY. Signed out, it answered every message "Not signed in".
+    def test_grok_says_whether_it_is_signed_in(self) -> None:
+        for answer in (False, True):
+            with self.subTest(logged_in=answer):
+                status = agent_check.agent_status('grok', {}, version_of=lambda env, backend: '1.0.116',
+                                                  grok_login=lambda env, answer=answer: {'logged_in': answer})
+                self.assertEqual((status['logged_in'], status['login_command']), (answer, 'grok login'))
+        # A key kato was given (settings) counts, wherever Grok's files are.
+        self.assertTrue(agent_check._grok_login_status({'XAI_API_KEY': 'xai-1'})['logged_in'])
+        with mock.patch.dict('os.environ', {'XAI_API_KEY': '', 'GROK_DEPLOYMENT_KEY': ''}), \
+                tempfile.TemporaryDirectory() as home, \
+                mock.patch('pathlib.Path.home', return_value=Path(home)):
+            self.assertFalse(agent_check._grok_login_status({})['logged_in'])
+        status = agent_check.agent_status('grok', {}, version_of=lambda env, backend: None)
+        self.assertIsNone(status['logged_in'])  # not installed: nothing asked
 
     def test_a_missing_codex_without_npm_gets_its_own_install_words(self) -> None:
         refused = {'allowed': False, 'command': '', 'reason': 'no supported upgrade path for codex'}

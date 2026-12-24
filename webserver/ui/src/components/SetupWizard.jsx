@@ -12,7 +12,7 @@ import {
   loadAllSettings,
 } from '../stores/allSettingsStore.js';
 import { isSecretKey } from '../utils/providerFields.js';
-import { humanizeFieldKey, fieldPlaceholder, fieldInfo } from '../utils/fieldHelp.js';
+import { humanizeFieldKey, fieldPlaceholder } from '../utils/fieldHelp.js';
 import { credentialGuideFor } from '../utils/credentialGuides.js';
 import FieldInfoTip from './settings/FieldInfoTip.jsx';
 import CredentialGuide from './settings/CredentialGuide.jsx';
@@ -629,7 +629,7 @@ function WizardField({ label, envKey, type = 'text', value, onChange, placeholde
       <span className="setup-wizard-field-label">
         {label}
         {optional && <span className="setup-wizard-field-optional">optional</span>}
-        <FieldInfoTip text={fieldInfo(envKey)} />
+        <FieldInfoTip label={label} fieldKey={envKey} />
       </span>
       <input
         type={type}

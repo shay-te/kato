@@ -51,13 +51,14 @@ export function formatGitActionTime(epochMs) {
   });
 }
 
-// The " · Last <pastVerb>: <time>" suffix appended to a ready button's
-// tooltip (or a "not … from here yet" note). ``pastVerb`` is the past tense
-// ("pushed" / "pulled" / "merged"). Kept here so the component stays
-// logic-free.
-export function lastActionSuffix(taskId, action, pastVerb) {
+const ACTION_LABELS = { push: 'Last pushed', pull: 'Last pulled', merge: 'Last merged' };
+
+export function gitActionTooltip(taskId, action, description, blockedReason) {
+  if (blockedReason) { return { 'data-tooltip': blockedReason }; }
   const when = formatGitActionTime(getLastGitActionAt(taskId, action));
-  return when
-    ? ` · Last ${pastVerb}: ${when}`
-    : ` · Not ${pastVerb} from here yet`;
+  return {
+    'data-tooltip': description,
+    'data-tip-label': ACTION_LABELS[action],
+    'data-tip-value': when || 'Never from this browser',
+  };
 }

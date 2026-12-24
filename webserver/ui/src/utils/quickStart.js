@@ -19,7 +19,7 @@ export function agentLabel(id) {
 
 export const AGENT_STATE = Object.freeze({
   MISSING: 'missing',        // not installed
-  SIGNED_OUT: 'signed-out',  // installed, and it says it is not signed in (Claude Code only)
+  SIGNED_OUT: 'signed-out',  // installed, and it says it is not signed in (Claude Code, Grok)
   READY: 'ready',            // installed and signed in
   INSTALLED: 'installed',    // installed; it cannot say whether it is signed in
 });
@@ -58,7 +58,7 @@ export function initialFolder(screen) {
 
 // Why Start is not offered yet ('' = it is). One reason, the first that holds.
 // Signing in is NOT one: the operator may sign in later — kato's main screen
-// asks again (ClaudeSignInBanner) — so a signed-out agent never holds kato back.
+// asks again (AgentSignInBanner) — so a signed-out agent never holds kato back.
 export function startBlocker({ agent, checks, folder }) {
   if (!agent) { return 'Pick the agent you use.'; }
   if (!checks) { return 'Checking this computer…'; }
@@ -73,16 +73,22 @@ export function allChecksPass(checks) {
   return Boolean(checks) && agentUsable(checks.agent) && Boolean(checks.git?.installed);
 }
 
-// Whether the main screen asks about Claude Code's sign-in (ClaudeSignInBanner):
-// out of setup, and Claude Code is the agent in front — the open task's, else
-// the one new tasks start on ('' = the default, Claude Code).
-export function claudeSignInNeeded(configStatus, activeBackend = '') {
-  if (!configStatus || configStatus.setup_mode) { return false; }
-  return (activeBackend || configStatus.chat_agent || 'claude') === 'claude';
+// The agent the main screen asks about the sign-in of (AgentSignInBanner): the
+// agent tab in front, else the agent new tasks start on — '' before setup is done.
+export function agentInFront(configStatus, activeBackend = '') {
+  if (!configStatus || configStatus.setup_mode) { return ''; }
+  return activeBackend || configStatus.chat_agent || 'claude';
 }
 
-// kato's config check says "missing required agent env var: JIRA_API_TOKEN";
-// the screen says which setting, and the variable it is kept under.
+// What a signed-out agent needs, in one sentence: every surface says it the same.
+export function signedOutText(agent, loginCommand = '') {
+  const label = agentLabel(agent);
+  const how = loginCommand
+    ? ` Run ${loginCommand} in a terminal (it opens your browser), then try again.`
+    : '';
+  return `${label} is not signed in — it cannot answer until you sign in.${how}`;
+}
+
 export function missingSettingText(problem) {
   const text = String(problem || '').trim();
   const match = /^missing required (?:agent )?env var: (\S+)$/i.exec(text);

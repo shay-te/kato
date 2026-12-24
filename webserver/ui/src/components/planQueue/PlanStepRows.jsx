@@ -103,7 +103,7 @@ export function StepRow({
       <button type="button" className="plan-step-head" aria-expanded={open}
         aria-label={`${open ? 'Close' : 'Open'} ${step.id}`} onClick={onToggle}>
         <span className={cx('plan-step-round', round === 1 && 'is-first', round === 0 && 'is-stuck')}
-          title={round ? `Runs in round ${round}` : 'Waits for itself through other tasks'}>
+          data-tooltip={round ? `Runs in round ${round}` : 'Waits for itself through other tasks'}>
           {round || '!'}
         </span>
         <code className="plan-step-id">{step.id}</code>

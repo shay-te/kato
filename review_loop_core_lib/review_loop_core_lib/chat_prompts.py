@@ -64,7 +64,7 @@ End your reply with exactly one self-check block and nothing after it:
 {{"clean": false, "fixed": 2, "summary": "what you found and fixed"}}
 {SELF_CHECK_CLOSE}
 
-`clean` is true only when this pass found nothing more to fix.''', wording)
+`clean` is true only when this pass found nothing more to fix.''', wording, wording.self_check_guidance)
 
 
 def build_tests_prompt(
@@ -112,7 +112,7 @@ A test whose own test file this task added or changed is never already failing:
 it is this task's test. A test that only imports or exercises code this task
 changed DOES go in `already_failing` when it fails exactly the same way with
 this task's changes stashed: that check is what shows the task did not cause it.
-If the project has no tests, say so in `summary` and set `passed` to true.''', wording)
+If the project has no tests, say so in `summary` and set `passed` to true.''', wording, wording.testing_guidance)
 
 
 def build_tests_fix_prompt(
@@ -138,7 +138,7 @@ this task's changes stashed), say so, and the next run lists it apart too.
 Run the tests again before
 you finish. The loop runs them again when you are done, and
 no further review starts until they pass: if you cannot make them pass, say
-exactly what blocks you. Do not commit, push or run git.''', wording)
+exactly what blocks you. Do not commit, push or run git.''', wording, wording.testing_guidance)
 
 
 def build_continue_prompt(
@@ -164,9 +164,10 @@ def build_continue_prompt(
 
 The review loop stopped while you were working on {work} (that message is
 earlier in this chat). Continue from where you stopped and finish it. Do not
-commit, push or run git. {ending}''', wording)
+commit, push or run git. {ending}''', wording,
+                          wording.testing_guidance if failing_tests else wording.fixer_guidance)
 
 
-def _with_guidance(prompt: str, wording: LoopWording) -> str:
-    guidance = wording.findings_guidance.strip()
+def _with_guidance(prompt: str, wording: LoopWording, stage: str) -> str:
+    guidance = wording.chat_guidance(stage)
     return f'{prompt}\n{guidance}\n' if guidance else f'{prompt}\n'

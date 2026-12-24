@@ -8,6 +8,7 @@ import GitProvidersSettingsPanel from './GitProvidersSettingsPanel.jsx';
 import Icon from './Icon.jsx';
 import NotificationsSettingsPanel from './NotificationsSettingsPanel.jsx';
 import RepositoriesSettingsPanel from './RepositoriesSettingsPanel.jsx';
+import ReviewLoopSettingsPanel from './ReviewLoopSettingsPanel.jsx';
 import SchemaSettingsPanel from './SchemaSettingsPanel.jsx';
 import StrictGitSettingsPanel from './StrictGitSettingsPanel.jsx';
 import TaskProviderSettingsPanel from './TaskProviderSettingsPanel.jsx';
@@ -18,7 +19,7 @@ import {
 import { useEscapeKey } from '../hooks/useEscapeKey.js';
 import { cx } from '../utils/cx.js';
 import { buildSettingsIndex, filterSettingsIndex } from '../utils/settingsSearch.js';
-import { SETTINGS_TAB_REPOSITORIES } from '../constants/settingsTabs.js';
+import { SETTINGS_TAB_REPOSITORIES, SETTINGS_TAB_REVIEW_LOOP } from '../constants/settingsTabs.js';
 import SettingsNavigation from './settings/SettingsNavigation.jsx';
 
 // Right-side drawer hosting every operator-editable setting under
@@ -82,6 +83,11 @@ const BESPOKE_TABS = [
     label: 'Strict git',
     description: 'Whether the agent may commit, squash and rebase on its own '
       + 'task branch, or only kato commits. On, and recommended, by default.',
+  },
+  {
+    id: SETTINGS_TAB_REVIEW_LOOP,
+    label: 'Review loop',
+    description: 'Choose the reviewer model, round limit and stages. Set the timeout and add instructions to each review loop prompt.',
   },
   {
     id: TAB_PROMPTS,
@@ -206,6 +212,8 @@ export default function SettingsDrawer({
     panel = <ClaudePermissionsSettingsPanel open={open} />;
   } else if (tab === TAB_ACTION_GUARD) {
     panel = <ActionGuardSettingsPanel />;
+  } else if (tab === SETTINGS_TAB_REVIEW_LOOP) {
+    panel = <ReviewLoopSettingsPanel highlightKey={highlightKey} />;
   } else if (tab === TAB_PROMPTS) {
     panel = <PromptsSettingsPanel highlightKey={highlightKey} />;
   } else if (tab === TAB_STRICT_GIT) {
@@ -253,7 +261,7 @@ export default function SettingsDrawer({
             className="settings-drawer-close"
             onClick={onClose}
             aria-label="Close settings"
-            title="Close (Esc)"
+            data-tooltip="Close settings (Esc)"
           >
             ×
           </button>

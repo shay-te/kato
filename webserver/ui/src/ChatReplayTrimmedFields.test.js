@@ -66,6 +66,28 @@ test('the scan actually reads the UI source', () => {
   assert.ok(uiSourceFiles(SRC).length > 100);
 });
 
+test('only submitShortcut handles Cmd/Ctrl+Enter in multiline inputs', () => {
+  const violations = [];
+  for (const path of uiSourceFiles(SRC)) {
+    const file = path.slice(SRC.length).replaceAll('\\', '/');
+    const source = readFileSync(path, 'utf8');
+    if (file === 'utils/submitShortcut.js' || !source.includes('Enter') || !/metaKey|ctrlKey/.test(source)) { continue; }
+    traverseFast(parse(source, { sourceType: 'module', plugins: ['jsx'] }), (node) => {
+      if (node.type !== 'LogicalExpression') { return; }
+      let enter = false;
+      let modifier = false;
+      traverseFast(node, (part) => {
+        if (part.type === 'StringLiteral' && part.value === 'Enter') { enter = true; }
+        if (part.type === 'MemberExpression' && ['metaKey', 'ctrlKey'].includes(part.property.name)) { modifier = true; }
+      });
+      if (enter && modifier) {
+        violations.push(`${file}:${node.loc.start.line}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, [], 'use submitOnShortcut for Cmd/Ctrl+Enter');
+});
+
 test('local files are selected, decoded and previewed only by their owners', () => {
   const violations = [];
   for (const path of uiSourceFiles(SRC)) {

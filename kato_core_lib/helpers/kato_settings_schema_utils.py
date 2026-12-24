@@ -40,6 +40,7 @@ from kato_core_lib.helpers.automation_switches_utils import (
     STOP_CONTAINERS_ON_DONE_KEY,
 )
 from kato_core_lib.helpers.plan_mode_store import DEFAULT_MODE_CHOICES
+from kato_core_lib.helpers.review_loop_guidance import REVIEW_TIMEOUT_ENV, review_loop_prompt_fields
 from kato_core_lib.helpers.standing_instructions_utils import (
     STANDING_INSTRUCTIONS_KEY,
     STANDING_INSTRUCTIONS_MAX_CHARS,
@@ -253,13 +254,11 @@ SETTINGS_SCHEMA: list[dict] = [
             ('KATO_TASK_PUBLISH_MAX_RETRIES', 'number',
              'Publish max retries',
              'Retries for the publish step (PR + move-to-review).', {'group': 'Task workflow'}),
-            ('KATO_REVIEW_LOOP_TIMEOUT_SECONDS', 'number',
-             'Review loop: per-review timeout (s)',
-             'How long one independent review run may take before it is '
-             'killed (and the loop fails). Default 7200 (2h) — a big '
-             'multi-repo task\'s review is slow, more so on Windows. Raise '
-             'it for very large tasks; the Stop button ends a review early '
-             'regardless.', {'group': 'Task workflow'}),
+            (REVIEW_TIMEOUT_ENV, 'number', 'Per-review timeout (seconds)',
+             'How long each independent review can run before the loop stops. '
+             'The default is 7200 seconds (2 hours). Values below 60 use 60 seconds.',
+             {'panel': 'review-loop', 'placeholder': '7200'}),
+            *review_loop_prompt_fields(),
             ('KATO_AUTO_PUSH_ENABLED', 'bool',
              'Autonomous push + PR',
              'Off by default. Kato finishes a task, then parks it and '

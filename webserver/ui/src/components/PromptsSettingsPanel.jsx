@@ -213,7 +213,7 @@ function PromptEditor({ prompt, open, onToggle = null, onClose = null }) {
                 aria-checked={draft.icon === icon}
                 aria-label={icon}
                 className={`settings-prompt-icon-option${draft.icon === icon ? ' is-active' : ''}`}
-                title={icon}
+                data-tooltip={icon}
                 onClick={() => chooseIcon(icon)}
               >
                 <Icon name={icon} />

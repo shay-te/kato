@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { withImageCountSuffix } from '../utils/pluralize.js';
+import { submitOnShortcut } from '../utils/submitShortcut.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 
 // Floating list of queued chat messages, rendered above the
@@ -80,11 +81,8 @@ function QueuedRow({ item, onSteer, steerDisabled, onRemove, onEdit }) {
     if (event.key === 'Escape') {
       event.preventDefault();
       cancelEdit();
-    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      // Cmd/Ctrl+Enter saves; plain Enter inserts a newline (queued
-      // messages can be multi-line), matching the composer's convention.
-      event.preventDefault();
-      saveEdit();
+    } else {
+      submitOnShortcut(event, saveEdit);
     }
   }
 
@@ -130,7 +128,7 @@ function QueuedRow({ item, onSteer, steerDisabled, onRemove, onEdit }) {
       </span>
       <span
         className="queued-message-text"
-        title={text}
+        data-tooltip={text}
       >
         {display || '(empty draft)'}
       </span>

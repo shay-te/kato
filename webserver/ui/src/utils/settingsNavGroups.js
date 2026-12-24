@@ -1,3 +1,5 @@
+import { SETTINGS_TAB_REVIEW_LOOP } from '../constants/settingsTabs.js';
+
 // The Settings drawer's tabs, grouped for its side navigation. Twenty-odd tabs
 // wrapped into four rows of pills above the panel — a wall to read before every
 // change ("can you make the UI nicer?"). Grouped by what they are about, down
@@ -22,7 +24,7 @@ export const SETTINGS_NAV_GROUPS = Object.freeze([
   },
   {
     label: 'How kato works',
-    ids: ['automation', 'prompts', 'chat', 'notifications', 'schema:email_slack', 'schema:release_notes', 'schema:general'],
+    ids: ['automation', SETTINGS_TAB_REVIEW_LOOP, 'prompts', 'chat', 'notifications', 'schema:email_slack', 'schema:release_notes', 'schema:general'],
   },
   {
     label: 'Safety',
@@ -39,6 +41,7 @@ const TAB_ICONS = new Map([
   ['repositories', 'folder'],
   ...AGENT_TABS.map(({ id, icon }) => [id, icon]),
   ['automation', 'loop'],
+  [SETTINGS_TAB_REVIEW_LOOP, 'check-double'],
   ['prompts', 'edit'],
   ['chat', 'chat-line'],
   ['notifications', 'bell'],

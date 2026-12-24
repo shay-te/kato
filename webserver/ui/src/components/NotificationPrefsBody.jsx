@@ -82,7 +82,7 @@ export default function NotificationPrefsBody({
   ) : (
     <label
       className="notification-settings-row notification-settings-master"
-      title={masterTitle}
+      data-tooltip={masterTitle}
     >
       <span className="notification-settings-master-label">
         Browser notifications

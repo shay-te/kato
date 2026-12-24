@@ -77,6 +77,16 @@ _DECLARED_EXTRA_MODULES = {
         # CLI's process — and so its job — ends with the turn.
         'session/background_jobs.py',
     },
+    'codex_core_lib': {
+        # The plan's usage and reset times, read from Codex's own rollouts: the
+        # other CLIs show theirs only inside their interactive /usage.
+        'helpers/plan_limits.py',
+    },
+    'grok_core_lib': {
+        # Grok has no status command: whether it is signed in is read from
+        # its own files (~/.grok/auth.json) and XAI_API_KEY.
+        'helpers/auth_status.py',
+    },
     'opencode_core_lib': {
         # OpenCode ships two maintained generations (V1 ``opencode-ai``, V2
         # ``@opencode/cli``) with different flags; which one is installed

@@ -39,11 +39,11 @@ function BrowserTab({ tab, browser }) {
   const closeHint = tab.terminal ? 'Close this tab and end its shell session' : 'Close this tab';
   return (
     <li className={className}>
-      <button type="button" className="browser-select" title={title} aria-pressed={active} onClick={select}>
+      <button type="button" className="browser-select" data-tooltip={title} aria-pressed={active} onClick={select}>
         <Icon name={icon} />
         <span className="file-tab-label">{label}</span>
       </button>
-      <button type="button" className="file-tab-close-btn" aria-label={`Close ${label} tab`} title={closeHint} onClick={close}>
+      <button type="button" className="file-tab-close-btn" aria-label={`Close ${label} tab`} data-tooltip={closeHint} onClick={close}>
         <Icon name="xmark" />
       </button>
     </li>

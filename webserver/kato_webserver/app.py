@@ -422,7 +422,9 @@ def _read_fresh_switch_keys() -> frozenset[str]:
     from kato_core_lib.helpers.push_approval_gate_utils import AUTO_PUSH_ENABLED_KEY
     from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENT_KEY
 
-    return AUTOMATION_SWITCH_KEYS | frozenset({
+    from kato_core_lib.helpers.review_loop_guidance import REVIEW_LOOP_SETTINGS_KEYS
+
+    return AUTOMATION_SWITCH_KEYS | REVIEW_LOOP_SETTINGS_KEYS | frozenset({
         AGENT_GIT_STRICT_KEY, AUTO_PUSH_ENABLED_KEY, PUBLISH_FOLLOWS_PROJECT_CONVENTIONS_KEY,
         CHAT_AGENT_KEY,  # read fresh when a task starts
     })

@@ -648,7 +648,7 @@ function DiffFileWithComments({
     <span
       className="diff-file-conflicted"
       aria-label="merge conflict"
-      title="This file has merge conflicts that must be resolved before it can be merged."
+      data-tooltip="This file has merge conflicts that must be resolved before it can be merged."
     >
       <Icon name="warning" />
     </span>
@@ -806,7 +806,7 @@ function DiffFileWithComments({
             onClick={(event) => onExpandGap(event, gap, 'above')}
             aria-busy={loading}
             aria-label={`Show hidden lines above (${label})`}
-            title="Show lines from the top of this hidden block. Shift-click shows all."
+            data-tooltip="Show lines from the top of this hidden block. Shift-click shows all."
           >
             ↑
           </button>
@@ -817,7 +817,7 @@ function DiffFileWithComments({
             onClick={(event) => onExpandGap(event, gap, 'below')}
             aria-busy={loading}
             aria-label={`Show hidden lines below (${label})`}
-            title="Show lines from the bottom of this hidden block. Shift-click shows all."
+            data-tooltip="Show lines from the bottom of this hidden block. Shift-click shows all."
           >
             ↓
           </button>
@@ -983,7 +983,6 @@ function DiffFileWithComments({
       className={`diff-file ${expanded ? 'is-expanded' : 'is-collapsed'}`}
       style={{ '--diff-gutter-col-width': gutterColWidth }}
       onContextMenu={openPathMenu}
-      title="Click a line gutter to add an inline comment · right-click for file actions"
     >
       {/* No header row in the normal case. The tab above names the file,
           shows how it changed, and owns the diff/file switch — everything

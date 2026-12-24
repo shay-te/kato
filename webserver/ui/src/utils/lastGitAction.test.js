@@ -5,7 +5,7 @@ import {
   getLastGitActionAt,
   recordGitActionNow,
   formatGitActionTime,
-  lastActionSuffix,
+  gitActionTooltip,
 } from './lastGitAction.js';
 
 // A real in-memory localStorage (node has none) — exercises the REAL
@@ -35,11 +35,16 @@ test('record then read the last action time, keyed per (task, action)', () => {
   assert.equal(getLastGitActionAt('T2', 'merge'), 0);
 });
 
-test('lastActionSuffix: "Not … from here yet" before, "Last …" after', () => {
+test('git actions carry a separate timestamp row only when available', () => {
   localStorage.clear();
-  assert.match(lastActionSuffix('T1', 'pull', 'pulled'), /Not pulled from here yet/);
-  recordGitActionNow('T1', 'pull', 1_700_000_000_000);
-  assert.match(lastActionSuffix('T1', 'pull', 'pulled'), /Last pulled: /);
+  for (const [action, label] of [['pull', 'Last pulled'], ['push', 'Last pushed'], ['merge', 'Last merged']]) {
+    assert.equal(gitActionTooltip('T1', action, 'help')['data-tip-value'], 'Never from this browser');
+    recordGitActionNow('T1', action, 1_700_000_000_000);
+    assert.deepEqual(gitActionTooltip('T1', action, 'help'), {
+      'data-tooltip': 'help', 'data-tip-label': label, 'data-tip-value': formatGitActionTime(1_700_000_000_000),
+    });
+    assert.deepEqual(gitActionTooltip('T1', action, 'help', 'busy'), { 'data-tooltip': 'busy' });
+  }
 });
 
 test('blank task or action is a safe no-op', () => {

@@ -48,6 +48,6 @@ describe('AgentBackendChip', () => {
 
   it('explains itself on hover', () => {
     render(<AgentBackendChip backend="codex" />);
-    expect(screen.getByTitle('This chat runs on Codex')).toBeTruthy();
+    expect(screen.getByText('Codex')).toHaveAttribute('data-tooltip', 'This chat runs on Codex');
   });
 });

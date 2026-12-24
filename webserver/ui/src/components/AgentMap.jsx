@@ -46,7 +46,7 @@ function AgentMapDialog(props) {
   const active = selected && jobs?.[selected];
   const heading = active ? (
     <span className="agent-map-heading">
-      <button type="button" className="adopt-session-close" autoFocus aria-label="Back to agent map"
+      <button type="button" className="adopt-session-close" autoFocus aria-label="Back to agent map" data-tooltip="Back to agent map"
         onClick={() => { setSelected(null); }}>
         <Icon name="chevron-left" />
       </button>

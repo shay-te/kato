@@ -23,7 +23,7 @@ export default function PermissionSoundSettings() {
     <div className="notification-sound-settings">
       <label
         className="notification-settings-row notification-settings-master"
-        title="Play a light chime when a task needs your approval."
+        data-tooltip="Play a light chime when a task needs your approval."
       >
         {/* Names the TOGGLE, not the group — in the settings panel the group
           * is titled "Approval sound" above it, and repeating that here read
@@ -43,7 +43,7 @@ export default function PermissionSoundSettings() {
       </label>
       <label
         className="notification-settings-row"
-        title="Only chime when the kato tab or window isn't focused — so it nudges you when you've looked away, and stays quiet while you're watching. Turn off to always chime."
+        data-tooltip="Only chime when the kato tab or window isn't focused — so it nudges you when you've looked away, and stays quiet while you're watching. Turn off to always chime."
       >
         <input
           type="checkbox"

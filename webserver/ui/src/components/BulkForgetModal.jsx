@@ -156,7 +156,7 @@ export default function BulkForgetModal({ sessions = [], onClose, onRun }) {
                   <span className="bulk-forget-id-line">
                     {id}
                     {ticketState && (
-                      <span className="bulk-forget-ticket-state" title="The ticket's status">
+                      <span className="bulk-forget-ticket-state" data-tooltip="The ticket's status">
                         {ticketState}
                       </span>
                     )}

@@ -12,7 +12,8 @@ import {
   initialFolder,
   repositoriesText,
   startBlocker,
-  claudeSignInNeeded,
+  agentInFront,
+  signedOutText,
   missingSettingText,
 } from './quickStart.js';
 
@@ -71,13 +72,16 @@ test('start says the first thing still missing, in the picked agent\'s name', ()
   assert.equal(allChecksPass(null), false);
 });
 
-test('the main screen asks about Claude Code\'s sign-in only out of setup, with Claude Code in front', () => {
-  assert.equal(claudeSignInNeeded(null), false);
-  assert.equal(claudeSignInNeeded({ setup_mode: true }), false);
-  assert.equal(claudeSignInNeeded({ setup_mode: false, chat_agent: '' }), true);  // the default agent
-  assert.equal(claudeSignInNeeded({ setup_mode: false, chat_agent: 'codex' }), false);
-  assert.equal(claudeSignInNeeded({ setup_mode: false, chat_agent: 'codex' }, 'claude'), true);  // a Claude tab open
-  assert.equal(claudeSignInNeeded({ setup_mode: false, chat_agent: '' }, 'grok'), false);
+test('the main screen asks about the sign-in of the agent in front, only out of setup', () => {
+  assert.equal(agentInFront(null), '');
+  assert.equal(agentInFront({ setup_mode: true }), '');
+  assert.equal(agentInFront({ setup_mode: false, chat_agent: '' }), 'claude');  // the default agent
+  assert.equal(agentInFront({ setup_mode: false, chat_agent: 'codex' }), 'codex');
+  assert.equal(agentInFront({ setup_mode: false, chat_agent: 'codex' }, 'claude'), 'claude');  // a Claude tab open
+  assert.equal(agentInFront({ setup_mode: false, chat_agent: '' }, 'grok'), 'grok');
+  assert.equal(signedOutText('grok', 'grok login'),
+    'Grok is not signed in — it cannot answer until you sign in. Run grok login in a terminal (it opens your browser), then try again.');
+  assert.equal(signedOutText('claude'), 'Claude Code is not signed in — it cannot answer until you sign in.');
 });
 
 test('a missing setting reads as the setting, not as an env-var sentence', () => {

@@ -473,6 +473,25 @@ describe('SessionDetail — working indicator placement', () => {
       expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
         method: 'POST', body: { review_of: 'turn-one' },
       });
+
+      // Change models from the Consultant's own header: the saved models
+      // come prefilled, a third is added, and the conversation stays.
+      fireEvent.click(screen.getByRole('button', { name: 'Change models' }));
+      expect(screen.getByRole('combobox', { name: 'Model version 2' })).toHaveValue('claude-version-b');
+      expect(screen.getByText(/Your questions and answers stay/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Add model' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Agent 3' }));
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save models' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Multi Chat Consultant' })).toBeNull());
+      expect(consultationRequest).toHaveBeenCalledWith('CONSULT-1', {
+        method: 'PUT', body: { participants: [
+          { backend: 'claude', model: 'claude-version-a' }, { backend: 'claude', model: 'claude-version-b' },
+          { backend: 'codex', model: '' },
+        ] },
+      });
+      expect(await screen.findByText(/3 models: .*Codex/)).toBeInTheDocument();
+      expect(screen.getByText('The revised plan')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('tab', { name: 'Claude' }));
       expect(screen.queryByRole('region', { name: 'Consultation chat' })).not.toBeInTheDocument();
     } finally {

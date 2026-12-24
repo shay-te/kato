@@ -61,7 +61,7 @@ describe('MenuFooter', () => {
     render(<MenuFooter {..._baseProps({ onStatusClick })} />);
     const line = screen.getByRole('button', { name: /waiting for the next scan tick/i });
     // The rail shows only the start of the line; the title has all of it.
-    expect(line.getAttribute('title')).toMatch(/^Connected to kato — waiting for the next scan tick\./);
+    expect(line.getAttribute('data-tooltip')).toMatch(/^Connected to kato — waiting for the next scan tick\./);
     fireEvent.click(line);
     expect(onStatusClick).toHaveBeenCalledTimes(1);
   });

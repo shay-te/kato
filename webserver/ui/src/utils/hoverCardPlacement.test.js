@@ -34,3 +34,20 @@ test('below: moved left to stay inside the right edge, never past the left one',
   assert.deepEqual(placeHoverCard(rect(900, 40), CARD, SCREEN, 'below').left, 692);
   assert.deepEqual(placeHoverCard(rect(-50, 40), CARD, SCREEN, 'below').left, 8);
 });
+
+test('above and below respect the preferred edge and flip near the top', () => {
+  const anchor = rect(300, 400);
+  assert.deepEqual(placeHoverCard(anchor, CARD, SCREEN, 'above', 'end'),
+    { top: 192, left: 100, placement: 'above' });
+  assert.equal(placeHoverCard(anchor, CARD, SCREEN, 'below', 'center').left, 200);
+  assert.deepEqual(placeHoverCard(rect(990, 10), CARD, SCREEN, 'above', 'end'),
+    { top: 48, left: 692, placement: 'below' });
+});
+
+test('choose the larger side and stay on screen even when neither side fits', () => {
+  const viewport = { width: 320, height: 260 };
+  assert.deepEqual(placeHoverCard(rect(8, 75), CARD, viewport, 'below', 'center'),
+    { top: 113, left: 8, placement: 'below', maxHeight: 139 });
+  assert.deepEqual(placeHoverCard(rect(8, 160), CARD, viewport),
+    { top: 8, left: 8, placement: 'above', maxHeight: 144 });
+});

@@ -73,7 +73,7 @@ function ConnectionProblem({ problem, onOpenSettings, onRefreshAgent }) {
   };
   const refreshButton = isClaude && (
     <button type="button" className="primary" onClick={refreshClicked} disabled={refreshing || !canRefresh}
-      title={refreshTooltip} aria-label="Refresh Claude Code connection">
+      data-tooltip={refreshTooltip} aria-label="Refresh Claude Code connection">
       {refreshLabel}
     </button>
   );

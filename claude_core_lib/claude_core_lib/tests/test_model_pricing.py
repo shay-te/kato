@@ -41,12 +41,16 @@ class MessageCostTests(unittest.TestCase):
 
     def test_a_cache_read_is_not_a_tenth_of_input_everywhere(self) -> None:
         reads = {
+            'claude-fable-5-2': 0.20,     # 0.025x of $8
             'claude-fable-5-1': 0.25,     # 0.025x of $10
             'claude-fable-5': 1.00,       # 0.1x of $10
+            'claude-opus-5-6': 0.20,      # 0.05x of $4
             'claude-opus-5-5': 0.20,      # 0.05x of $4
             'claude-opus-5': 0.50,        # 0.1x of $5
             'claude-opus-4-8': 0.50,
-            'claude-sonnet-5-5': 0.20,    # 0.1x of $2
+            'claude-sonnet-5-6': 0.10,    # 0.05x of $2
+            'claude-sonnet-5-5': 0.10,    # 0.05x of $2
+            'claude-sonnet-5': 0.20,      # 0.1x of $2
             'claude-sonnet-4-6': 0.30,    # 0.1x of $3
             'claude-haiku-4-5': 0.10,     # 0.1x of $1
         }
@@ -57,7 +61,10 @@ class MessageCostTests(unittest.TestCase):
 
     def test_output_and_input_rates_per_model(self) -> None:
         rates = {
+            'claude-fable-5-2': (8.0, 40.0),
             'claude-fable-5-1': (10.0, 50.0),
+            'claude-opus-5-6': (4.0, 20.0),
+            'claude-sonnet-5-6': (2.0, 10.0),
             'claude-opus-5': (5.0, 25.0),
             'claude-opus-4-6': (5.0, 25.0),
             'claude-sonnet-5': (2.0, 10.0),

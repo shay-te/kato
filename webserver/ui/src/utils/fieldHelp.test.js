@@ -1,6 +1,5 @@
 // Tests for the shared field metadata: friendly labels, example
-// placeholders, and info text that carries the env-var name (its only
-// home in the UI — labels never print raw keys).
+// placeholders and the explanation in the field card.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { humanizeFieldKey, fieldPlaceholder, fieldInfo } from './fieldHelp.js';
@@ -41,18 +40,17 @@ describe('fieldPlaceholder', () => {
 });
 
 describe('fieldInfo', () => {
-  test('always ends with the environment variable name', () => {
+  test('the help text leaves the environment key to the card', () => {
     const info = fieldInfo('YOUTRACK_API_TOKEN');
     // The menu path comes from credentialGuides (see its test file) —
     // here we only pin that the token info names WHERE it is created.
     assert.ok(info.includes('Create one at:'));
-    assert.ok(info.endsWith('Environment variable: YOUTRACK_API_TOKEN'));
+    assert.doesNotMatch(info, /YOUTRACK_API_TOKEN/);
   });
 
-  test('extra caller text is included before the env-var line', () => {
+  test('extra caller text appears once at the end', () => {
     const info = fieldInfo('REPOSITORY_ROOT_PATH', 'Extra tip.');
-    assert.ok(info.includes('Extra tip.'));
-    assert.ok(info.endsWith('Environment variable: REPOSITORY_ROOT_PATH'));
+    assert.ok(info.endsWith('Extra tip.'));
   });
 });
 

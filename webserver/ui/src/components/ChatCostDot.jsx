@@ -34,6 +34,7 @@ export default function ChatCostDot({ usage }) {
       className={`chat-cost-dot chat-cost-dot--${level} tooltip-above tooltip-end`}
       role="status"
       aria-label={ariaLabel(level, multiple)}
+      data-tip-title="Chat cost"
       data-tooltip={tooltip(level, used, multiple)}
     />
   );
@@ -44,10 +45,6 @@ function ariaLabel(level, multiple) {
   return `Chat cost: ${level}, about ${formatCostMultiple(multiple)} times a fresh chat`;
 }
 
-// Short on purpose. This hangs off a 9px dot in the bottom-right corner of
-// a pane that can be narrow, and a CSS tooltip cannot reflow itself away
-// from an edge — a paragraph here gets clipped by the pane rather than
-// wrapping. Two short lines fit anywhere.
 function tooltip(level, used, multiple) {
   const cost = `${formatTokens(used)}/turn — ${formatCostMultiple(multiple)}x a fresh chat.`;
   if (level === 'safe') { return `${cost} Nothing to do.`; }

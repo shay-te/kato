@@ -64,7 +64,8 @@ export default function SettingsChoice({
         role="menuitemradio"
         aria-checked={active}
         disabled={option.disabled}
-        title={option.description}
+        data-tip-title={option.label}
+        data-tooltip={option.description}
         tabIndex={-1}
         className="anchored-menu-item"
         data-tone={option.tone}

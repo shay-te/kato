@@ -6,7 +6,11 @@ import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
 import ToastContainer from './ToastContainer.jsx';
-import { toastStore } from '../stores/toastStore.js';
+import { toastResult, toastStore } from '../stores/toastStore.js';
+import {
+  formatApprovePushResult, formatCreatePullRequestResult, formatMergeResult,
+  formatPullResult, formatPushResult,
+} from './sessionHeaderFormatters.js';
 
 
 describe('ToastContainer', () => {
@@ -21,6 +25,61 @@ describe('ToastContainer', () => {
   test('renders nothing when there are no toasts', () => {
     const { container } = render(<ToastContainer />);
     expect(container.firstChild).toBeNull();
+  });
+
+  test('a clean push names each repo in bold and explains the result once', () => {
+    render(<ToastContainer />);
+    const skipped_repositories = [
+      { repository_id: 'admin-client', reason: 'nothing to push — origin already has every commit' },
+      { repository_id: 'team/core_lib', reason: 'nothing to push — no commits on the task branch and a clean tree' },
+      { repository_id: 'ui' },
+    ];
+    act(() => { toastResult(formatPushResult({ ok: true, body: { skipped_repositories } }, 'UNA-3701')); });
+    expect(screen.getByText('Nothing to push (UNA-3701)')).toBeInTheDocument();
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('strong').textContent)).toEqual(['admin-client', 'team/core_lib', 'ui']);
+    expect(screen.getByText('origin already has every commit')).toBeInTheDocument();
+    expect(screen.getByText('no commits on the task branch and a clean tree')).toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent('nothing to push');
+    fireEvent.click(rows[0]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('mixed push keeps its summary, multiline failure and full skip reason', () => {
+    render(<ToastContainer />);
+    const body = {
+      pushed_repositories: ['client'],
+      skipped_repositories: [{ repository_id: 'ui', reason: 'nothing to push — clean tree' }],
+      failed_repositories: [{ repository_id: 'api', error: 'denied: <bad>\nretry' }],
+    };
+    act(() => { toastResult(formatPushResult({ ok: true, body })); });
+    expect(screen.getByText(/pushed 1 repo\(s\): client/)).toBeInTheDocument();
+    expect(screen.getByText('nothing to push — clean tree')).toBeInTheDocument();
+    const failure = screen.getByText('api').closest('li');
+    expect(failure).toHaveTextContent('✗');
+    expect(failure.textContent).toContain('denied: <bad>\nretry');
+    fireEvent.click(failure);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  test.each([
+    [formatPullResult, { pulled_repositories: [{ repository_id: 'api', commits_pulled: 2 }] }, '✓'],
+    [formatMergeResult, { skipped_repositories: [{ repository_id: 'api', reason: 'blocked' }] }, '⚠'],
+    [formatCreatePullRequestResult, { created_pull_requests: [{ repository_id: 'api', url: 'https://example.org' }] }, '✓'],
+    [formatApprovePushResult, { result: { failed_repositories: [{ repository_id: 'api' }] } }, '✗'],
+  ])('repository results share one layout for %s', (format, body, marker) => {
+    render(<ToastContainer />);
+    act(() => { toastResult(format({ ok: true, body })); });
+    expect(screen.getByRole('listitem')).toHaveTextContent(marker);
+    expect(screen.getByText('api').tagName).toBe('STRONG');
+  });
+
+  test('unstructured messages stay literal even when they resemble a repository result', () => {
+    render(<ToastContainer />);
+    const message = '• info: user input';
+    act(() => { toastResult({ message }); });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
   });
 
   test('renders each toast pushed onto the store', () => {

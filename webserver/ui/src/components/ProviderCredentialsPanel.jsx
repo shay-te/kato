@@ -6,7 +6,7 @@ import {
   orderedFieldKeys, orderedProviders, providerOptionLabel,
 } from '../utils/providerFields.js';
 import { sourceLabel } from '../utils/settingsSource.js';
-import { humanizeFieldKey, fieldPlaceholder, fieldInfo } from '../utils/fieldHelp.js';
+import { humanizeFieldKey, fieldPlaceholder } from '../utils/fieldHelp.js';
 import { credentialGuideFor } from '../utils/credentialGuides.js';
 import {
   credentialKeysFor,
@@ -241,6 +241,7 @@ export default function ProviderCredentialsPanel({
 // One provider field: its name, where its value comes from, the hint, and the
 // input — a secret as a password, an empty one showing the default it means.
 function ProviderField({ fieldKey, field, provider, value, onChange }) {
+  const label = humanizeFieldKey(fieldKey, provider);
   const isSecret = isSecretKey(fieldKey);
   const placeholder = isSecret && field.value
     ? '(set — paste again to replace)'
@@ -249,12 +250,12 @@ function ProviderField({ fieldKey, field, provider, value, onChange }) {
     <label className="settings-drawer-field">
       <span className="settings-drawer-field-label">
         <span className="settings-drawer-field-name">
-          {humanizeFieldKey(fieldKey, provider)}
+          {label}
         </span>
         <span className={`settings-drawer-source source-${field.source || 'unset'}`}>
           {sourceLabel(field.source)}
         </span>
-        <FieldInfoTip text={fieldInfo(fieldKey)} />
+        <FieldInfoTip label={label} fieldKey={fieldKey} />
       </span>
       <input
         type={isSecret ? 'password' : 'text'}

@@ -50,6 +50,7 @@ class ReviewLoopService(object):
         chat: ChatChannel,
         reviewer: Reviewer,
         wording: LoopWording,
+        customize_wording: Callable[[LoopWording], LoopWording] | None = None,
         observer: LoopObserver | None = None,
         can_start: Callable[[str], str] | None = None,
         max_rounds: int = DEFAULT_MAX_ROUNDS,
@@ -61,6 +62,7 @@ class ReviewLoopService(object):
         self._chat = chat
         self._reviewer = reviewer
         self._wording = wording
+        self._customize_wording = customize_wording
         self._observer = observer
         # ``task_id -> refusal reason``, '' when the host is fine with a loop.
         self._can_start = can_start
@@ -173,13 +175,15 @@ class ReviewLoopService(object):
         task_summary: str, task_description: str,
     ) -> ReviewLoopRunner:
         """A runner for ``state``, registered as the task's. ``_lock`` held."""
+        # Snapshot the host's instructions on start or resume, never halfway through a round.
+        wording = self._customize_wording(self._wording) if self._customize_wording else self._wording
         runner = ReviewLoopRunner(
             state,
             diff_source=diff_source,
             reviewer=self._reviewer,
             chat=self._chat,
             store=self._store,
-            wording=self._wording,
+            wording=wording,
             task_summary=task_summary,
             task_description=task_description,
             observer=self._observer,

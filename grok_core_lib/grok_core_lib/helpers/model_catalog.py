@@ -54,10 +54,16 @@ def discover_models(force: bool = False) -> list[dict]:
             cached = _cache.get(binary)
             if cached is not None and now - cached[0] < _TTL_SECONDS:
                 return [dict(model) for model in cached[1]]
-    models = _listed_models(binary) or [dict(model) for model in FALLBACK_MODELS]
+    listed = _listed_models(binary)
+    if not listed:
+        # Never cached: ``grok models`` fails until the operator signs in, and
+        # a cached fallback kept offering ids the account does not have
+        # ("Couldn't set model 'grok-4.6': unknown model id") for 5 minutes
+        # after the sign-in.
+        return [dict(model) for model in FALLBACK_MODELS]
     with _cache_lock:
-        _cache[binary] = (now, [dict(model) for model in models])
-    return [dict(model) for model in models]
+        _cache[binary] = (now, [dict(model) for model in listed])
+    return [dict(model) for model in listed]
 
 
 def _listed_models(binary: str) -> list[dict] | None:

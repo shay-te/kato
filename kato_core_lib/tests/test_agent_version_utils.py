@@ -407,6 +407,41 @@ class UpgradePlanTests(unittest.TestCase):
         self.assertFalse(refused['allowed'])
         self.assertIn('PowerShell', refused['reason'])
 
+    # Grok ships only through xAI's installer, never npm: it gets the same
+    # one-click install as Claude Code, npm on the host or not; once installed,
+    # its own ``grok update`` upgrades it.
+    def test_grok_installs_with_xais_installer(self):
+        def which(name):
+            return {'bash': '/bin/bash', 'curl': '/usr/bin/curl', 'npm': '/usr/bin/npm'}.get(name)
+
+        with mock.patch.object(avu.os, 'name', 'posix'), mock.patch.object(avu.shutil, 'which', side_effect=which):
+            self.assertEqual(avu.upgrade_allowed(self.ENABLED, 'grok'), (True, ''))
+            plan = avu.upgrade_plan(self.ENABLED, 'grok')
+        self.assertTrue(plan['allowed'], plan['reason'])
+        self.assertEqual(plan['manager'], 'installer')
+        self.assertEqual(plan['command'], 'curl -fsSL https://x.ai/cli/install.sh | bash')
+        self.assertEqual(plan['argv'], [
+            '/bin/bash', '-c', 'set -o pipefail; curl -fsSL https://x.ai/cli/install.sh | bash',
+        ])
+        with mock.patch.object(avu.os, 'name', 'posix'), \
+                mock.patch.object(avu.shutil, 'which', side_effect=lambda name: '/x/grok' if name == 'grok' else which(name)):
+            update = avu.upgrade_plan(self.ENABLED, 'grok')
+        self.assertEqual((update['manager'], update['argv'], update['command']),
+                         ('cli', ['/x/grok', 'update'], 'grok update'))
+        with mock.patch.object(avu.os, 'name', 'nt'), \
+                mock.patch.object(avu.shutil, 'which', side_effect=lambda name: 'C:/ps/pwsh.exe' if name == 'pwsh' else None):
+            plan = avu.upgrade_plan(self.ENABLED, 'grok')
+        self.assertEqual(plan['argv'][-1], 'irm https://x.ai/cli/install.ps1 | iex')
+        with mock.patch.object(avu.os, 'name', 'posix'), mock.patch.object(avu.shutil, 'which', return_value=None):
+            refused = avu.upgrade_plan(self.ENABLED, 'grok')
+        self.assertFalse(refused['allowed'])
+        self.assertIn('installing Grok needs curl and bash', refused['reason'])
+        # A grok binary the operator pointed at is theirs: never replaced.
+        with mock.patch.object(avu.os, 'name', 'posix'), \
+                mock.patch.object(avu.shutil, 'which', side_effect=which):
+            pointed = avu.upgrade_plan({**self.ENABLED, 'KATO_GROK_BINARY': '/opt/grok'}, 'grok')
+        self.assertFalse(pointed['allowed'])
+
     def test_a_configured_binary_path_is_never_replaced_by_a_native_install(self):
         # An install into ~/.local/bin would not be the binary they pointed at.
         env = {**self.ENABLED, 'KATO_CLAUDE_BINARY': '/opt/tools/claude'}
@@ -706,6 +741,24 @@ class UsualInstallPlacesTests(unittest.TestCase):
         with mock.patch.object(avu, '_account_home', return_value=Path.home()):
             self.assertEqual(avu._homes(), [Path.home()])  # the same folder once
 
+    # xAI's installer (x.ai/cli/install.sh) links ``grok`` into ~/.grok/bin, or
+    # GROK_BIN_DIR, and only edits the shell profile: a running kato (or the
+    # desktop app) showed Grok as not installed.
+    def test_grok_from_its_own_installer_is_found(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(avu.Path, 'home', return_value=Path(tmp)), \
+                mock.patch.object(avu, '_account_home', return_value=None), \
+                mock.patch.dict(avu.os.environ, {'GROK_BIN_DIR': ''}):
+            grok = Path(tmp) / '.grok' / 'bin'
+            grok.mkdir(parents=True)
+            (grok / 'grok').write_text('')
+            environ = {'PATH': '/usr/bin'}
+            self.assertTrue(avu.add_agent_install_dirs_to_path(environ))
+            self.assertIn(str(grok), environ['PATH'].split(avu.os.pathsep))
+        with tempfile.TemporaryDirectory() as custom, mock.patch.dict(avu.os.environ, {'GROK_BIN_DIR': custom}):
+            self.assertEqual(avu.other_install_dirs()[0], Path(custom))
+
     def test_the_account_home_comes_from_the_user_database(self):
         import pwd
         self.assertEqual(avu._account_home(), avu.Path(pwd.getpwuid(avu.os.getuid()).pw_dir))
@@ -721,7 +774,8 @@ class UsualInstallPlacesTests(unittest.TestCase):
             places = avu.other_install_dirs()
         self.assertEqual(places[0], Path(tmp) / '.nvm' / 'versions' / 'node' / 'v20.1.0' / 'bin')
         for expected in (Path(tmp) / '.volta' / 'bin', Path(tmp) / '.npm-global' / 'bin',
-                         Path(tmp) / '.opencode' / 'bin', Path('/opt/homebrew/bin'), Path('/usr/local/bin')):
+                         Path(tmp) / '.opencode' / 'bin', Path(tmp) / '.grok' / 'bin',
+                         Path('/opt/homebrew/bin'), Path('/usr/local/bin')):
             self.assertIn(expected, places)
         # %APPDATA%\\npm (npm's Windows prefix) is added only on Windows, where
         # pathlib can build that path; it cannot be faked on another system.

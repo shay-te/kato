@@ -83,7 +83,7 @@ class ModelCatalogTests(unittest.TestCase):
         self._write_cli_config({'additionalModelOptionsCache': [{'value': 'claude-sonnet-6-1'}]})
         self._write_session_log('a.jsonl', [{'message': {'model': 'claude-fable-5-1'}}])
         ids = self._pinned_ids()
-        self.assertEqual(ids[ids.index('claude-sonnet-6-1') + 1], 'claude-sonnet-5-5')  # newest first
+        self.assertEqual(ids[ids.index('claude-sonnet-6-1') + 1], 'claude-sonnet-5-6')  # newest first
         # Fable confirmed by a session log: its versions are offered now.
         self.assertIn('claude-fable-5-1', ids)
         self.assertIn('claude-fable-5', ids)

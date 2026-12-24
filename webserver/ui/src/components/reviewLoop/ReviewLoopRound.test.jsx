@@ -85,7 +85,7 @@ describe('ReviewLoopRoundList', () => {
     const { container } = renderList({ loop: { rounds: [stuck] }, list: { endReason: reason } });
     const summary = container.querySelector('.review-loop-round-counts');
     expect(summary).toHaveTextContent(reason);
-    expect(summary).toHaveAttribute('title', reason);
+    expect(summary).toHaveAttribute('data-tooltip', reason);
   });
 
   test('a running round reads as before', () => {

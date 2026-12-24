@@ -208,6 +208,12 @@ export function fetchQuickStartChecks(agent) {
   return fetchJson(`/api/setup/quick-start/checks?agent=${encodeURIComponent(agent || '')}`);
 }
 
+// How much of an agent's plan is left and when it resets (Codex), or where to
+// look (agents that keep it to themselves).
+export function fetchAgentPlanLimits(backend) {
+  return fetchJson(`/api/agents/${encodeURIComponent(backend || '')}/plan-limits`);
+}
+
 export function saveQuickStart({ agent, folder, create = false }) {
   return postEnvelope('/api/setup/quick-start', { agent, folder, create: create === true });
 }

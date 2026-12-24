@@ -74,7 +74,7 @@ export default function BrowserDocument({ file, active }) {
     <section className="browser-page browser-document" aria-label={file.name} hidden={!active}>
       <header className="chat-preview-actions">
         <Icon name="file" />
-        <span className="file-tab-label" title={file.name}>{file.name}</span>
+        <span className="file-tab-label" data-tooltip={file.name}>{file.name}</span>
         <span>{size}</span>
         {toggle}
       </header>

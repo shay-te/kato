@@ -1,89 +1,80 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { placeHoverCard } from '../utils/hoverCardPlacement.js';
+import Icon from './Icon.jsx';
+import { cx } from '../utils/cx.js';
 
-// Designed hover card for a task tab. Replaces the plain native
-// ``title`` string with a structured component: header (status dot
-// + id + the agent's badge), the summary, then a labelled row per fact
-// (status / branch / repos / pending permission / changes / PR).
-//
-// Why a portal: the task rows live inside the tasks menu, which scrolls
-// (``overflow-y: auto``) — that same clip eats any in-flow absolute
-// tooltip. Rendering into ``document.body`` with ``position: fixed``
-// escapes it; where it sits is ``placeHoverCard`` (utils/hoverCardPlacement.js).
-//
-// ``pointer-events: none`` on the card (set in CSS) means the
-// tooltip never steals hover and never needs its own dismiss logic
-// — it follows the trigger's hover state (``useHoverCard``).
-//
-// ``placement``: ``beside`` for the tasks menu's rows (left edge), ``below``
-// for a tab along the top (a review loop's tab in the centre strip) — under
-// it, flipped above when there is no room. ``model.caption`` (optional) is a
-// line above the header saying how the trigger relates to the task.
-// ``model.title`` (optional) heads a card that is not a task's (the review
-// loop chip's); a task's card is headed by its id.
-
-export function AnchoredTooltip({ anchorRect, children, placement = 'beside' }) {
+// All cards live outside scrolling panels, including settings and modal dialogs.
+export default function TabTooltip({ anchor, model, placement = 'beside', align = 'start' }) {
+  const id = useId();
   const cardRef = useRef(null);
   const [pos, setPos] = useState(null);
+  const node = anchor.node;
 
-  // Measure the card AFTER it renders (its height depends on how
-  // many rows the session has), then place it. useLayoutEffect so
-  // there's no one-frame flash at 0,0.
   useLayoutEffect(() => {
-    if (!anchorRect || !cardRef.current) { return; }
+    const previous = node.getAttribute('aria-describedby');
+    const description = cx(previous, id);
+    node.setAttribute('aria-describedby', description);
+    return () => {
+      if (node.getAttribute('aria-describedby') !== description) { return; }
+      if (previous) { node.setAttribute('aria-describedby', previous); }
+      else { node.removeAttribute('aria-describedby'); }
+    };
+  }, [id, node]);
+
+  useLayoutEffect(() => {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    setPos(placeHoverCard(anchorRect, cardRef.current.getBoundingClientRect(), viewport, placement));
-  }, [anchorRect, children, placement]);
+    const rect = node.getBoundingClientRect();
+    const card = cardRef.current;
+    const size = { width: card.offsetWidth, height: card.scrollHeight + card.offsetHeight - card.clientHeight };
+    setPos(placeHoverCard(rect, size, viewport, placement, align));
+  }, [node, model, placement, align]);
 
-  if (!anchorRect) { return null; }
-
-  const className = `tab-tooltip ${pos ? `is-${pos.placement}` : 'is-measuring'}`;
-  const style = pos
-    ? { top: `${pos.top}px`, left: `${pos.left}px` }
-    : { top: '-9999px', left: '-9999px' };
-
+  const compact = !(model.summary || model.description || model.rows.length || model.caption);
+  const className = cx(
+    'tab-tooltip', pos ? `is-${pos.placement}` : 'is-measuring',
+    pos?.maxHeight && 'is-scrollable', compact && 'is-compact',
+  );
+  const style = pos && { top: pos.top, left: pos.left, maxHeight: pos.maxHeight };
+  const caption = model.caption && <p className="tab-tooltip-caption">{model.caption}</p>;
+  const dotClass = `tab-tooltip-dot status-${model.statusKey}`;
+  const dot = model.statusKey && <span className={dotClass} />;
+  const icon = model.icon && <Icon name={model.icon} className="tab-tooltip-icon" />;
+  const title = model.title || model.taskId;
+  const name = title && <strong className="tab-tooltip-id">{title}</strong>;
+  const shortcut = model.shortcut && <kbd>{model.shortcut}</kbd>;
+  const badgeClass = `tab-tooltip-badge is-${model.agentBadge?.kind}`;
+  const badge = model.agentBadge && <span className={badgeClass}>{model.agentBadge.label}</span>;
+  const showHeader = title || badge || shortcut;
+  const heading = showHeader && (
+    <header className="tab-tooltip-head">
+      {dot}
+      {icon}
+      {name}
+      {shortcut}
+      {badge}
+    </header>
+  );
+  const summary = model.summary && <p className="tab-tooltip-summary">{model.summary}</p>;
+  const description = model.description && <p className="tab-tooltip-description">{model.description}</p>;
+  const rows = model.rows.map((row) => {
+    const tone = row.tone ? `tone-${row.tone}` : '';
+    return (
+      <div className="tab-tooltip-row" key={row.label}>
+        <dt>{row.label}</dt>
+        <dd className={tone}>{row.value}</dd>
+      </div>
+    );
+  });
+  const facts = rows.length > 0 && <dl className="tab-tooltip-rows">{rows}</dl>;
   const card = (
-    <div ref={cardRef} className={className} style={style} role="tooltip">
-      {children}
+    <div id={id} ref={cardRef} className={className} style={style} role="tooltip" onClick={(event) => event.stopPropagation()}>
+      {caption}
+      {heading}
+      {summary}
+      {description}
+      {facts}
     </div>
   );
-
   return createPortal(card, document.body);
-}
-
-export default function TabTooltip({ anchorRect, model, placement = 'beside' }) {
-  if (!anchorRect || !model) { return null; }
-
-  return (
-    <AnchoredTooltip anchorRect={anchorRect} placement={placement}>
-      {model.caption && <p className="tab-tooltip-caption">{model.caption}</p>}
-      <header className="tab-tooltip-head">
-        <span className={`tab-tooltip-dot status-${model.statusKey}`} />
-        <strong className="tab-tooltip-id">{model.title || model.taskId}</strong>
-        {model.agentBadge && (
-          <span className={`tab-tooltip-badge is-${model.agentBadge.kind}`}>
-            {model.agentBadge.label}
-          </span>
-        )}
-      </header>
-
-      {model.summary && (
-        <p className="tab-tooltip-summary">{model.summary}</p>
-      )}
-
-      {model.rows.length > 0 && (
-        <dl className="tab-tooltip-rows">
-          {model.rows.map((row) => (
-            <div className="tab-tooltip-row" key={row.label}>
-              <dt>{row.label}</dt>
-              <dd className={row.tone ? `tone-${row.tone}` : ''}>
-                {row.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </AnchoredTooltip>
-  );
 }

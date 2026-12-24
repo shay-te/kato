@@ -72,14 +72,15 @@ export default function MenuFooter({
           onClick={onStatusClick}
           aria-pressed={statusActive ? 'true' : 'false'}
           // The whole line: the rail shows only its start.
-          title={`${statusText}\n\n${statusActive
+          data-tip-title="Orchestrator activity"
+          data-tooltip={`${statusText}\n\n${statusActive
             ? 'The orchestrator activity is the tab on show in the centre.'
             : 'Click to open the orchestrator activity as a tab in the centre.'}`}
         >
           {status}
         </button>
       ) : (
-        <span className={statusClassName} title={statusText}>{status}</span>
+        <span className={statusClassName} data-tip-title="Orchestrator activity" data-tooltip={statusText}>{status}</span>
       )}
       <LidAwakeChip status={lidAwake} tooltipClassName={FOOTER_TOOLTIP} />
       <div className="task-menu-footer-icons">

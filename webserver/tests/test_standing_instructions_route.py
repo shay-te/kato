@@ -15,6 +15,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from kato_core_lib.helpers.review_loop_guidance import (
+    BUILTIN_WORDING, FIXER_KEY, INSTRUCTIONS_MAX_CHARS, REVIEWER_KEY, REVIEW_TIMEOUT_ENV,
+    SELF_CHECK_KEY, TESTING_KEY, with_review_loop_instructions,
+)
 from kato_core_lib.helpers.standing_instructions_utils import (
     STANDING_INSTRUCTIONS_KEY as KEY,
     STANDING_INSTRUCTIONS_MAX_CHARS,
@@ -66,6 +70,30 @@ class StandingInstructionsRouteTests(unittest.TestCase):
         body = resp.get_json()
         self.assertFalse(body['restart_required'])
         self.assertIn('next chat', body['message'])
+
+    def test_review_loop_settings_are_live_and_previews_stay_built_in(self) -> None:
+        markers = {REVIEWER_KEY: '<review-verdict>', FIXER_KEY: '<review-response>',
+                   SELF_CHECK_KEY: '<self-check>', TESTING_KEY: '<test-report>'}
+        updates = {key: f'Custom notes for {key}' for key in markers}
+        updates[REVIEW_TIMEOUT_ENV] = '1800'
+        response = self._post(updates)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()['restart_required'])
+        self.assertEqual(self._saved(), updates)
+        sections = self.client.get('/api/all-settings').get_json()['sections']
+        fields = {f['key']: f for s in sections for f in s['fields'] if f.get('panel') == 'review-loop'}
+        self.assertEqual(set(fields), set(updates))
+        for key, marker in markers.items():
+            self.assertEqual(fields[key]['value'], updates[key])
+            self.assertIn(marker, fields[key]['prompt_preview'])
+            self.assertNotIn('Custom notes', fields[key]['prompt_preview'])
+        wording = with_review_loop_instructions(BUILTIN_WORDING)
+        self.assertIn(updates[SELF_CHECK_KEY], wording.self_check_guidance)
+        self.assertIn(updates[TESTING_KEY], wording.testing_guidance)
+        self.assertEqual(self._post({FIXER_KEY: 'x' * (INSTRUCTIONS_MAX_CHARS + 1)}).status_code, 400)
+        self.assertEqual(self._saved(), updates)
+        self.assertEqual(self._post(dict.fromkeys(updates, '')).status_code, 200)
+        self.assertEqual(with_review_loop_instructions(BUILTIN_WORDING), BUILTIN_WORDING)
 
     def test_saved_with_a_restart_only_key_the_banner_stays(self) -> None:
         resp = self._post({KEY: 'x', 'KATO_LOG_LEVEL': 'debug'})

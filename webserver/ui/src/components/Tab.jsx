@@ -103,7 +103,7 @@ function Tab({
   }
 
   // The hover card (useHoverCard: shared with a review loop's tab).
-  const { ref: liRef, anchorRect, open: openTooltipSoon, close: closeTooltip } = useHoverCard();
+  const { ref: liRef, anchor } = useHoverCard();
 
   // Selecting is the <li>'s job, but the row also carries controls (pencil,
   // pin, ×, the rename box) that must NOT select. Each of those
@@ -131,18 +131,15 @@ function Tab({
   function handleSelect(event) {
     if (pressedForgetRef.current) {
       pressedForgetRef.current = false;
-      closeTooltip();
       if (typeof onForget === 'function') { onForget(session.task_id); }
       return;
     }
     if (event?.target?.closest?.(CONTROL_SELECTOR)) { return; }
-    closeTooltip();
     onSelect(session.task_id);
   }
   function handleForget(event) {
     event.stopPropagation();
     pressedForgetRef.current = false;  // consumed on the normal path
-    closeTooltip();
     if (typeof onForget !== 'function') { return; }
     // Don't act here — hand off to App, which opens the
     // ForgetTaskModal hard-confirm. Forgetting is destructive, so
@@ -151,12 +148,10 @@ function Tab({
   }
   function handleRename(event) {
     event.stopPropagation();
-    closeTooltip();
     startRename();
   }
   function handleToggleSubtasks(event) {
     event.stopPropagation();
-    closeTooltip();
     onToggleSubtasks(session.task_id);
   }
   const subtasksNoun = subtaskCount === 1 ? 'sub-task' : 'sub-tasks';
@@ -166,7 +161,6 @@ function Tab({
     subtasksWaiting ? ` — ${subtasksWaiting} waiting for you` : ''}`;
   function handleTogglePin(event) {
     event.stopPropagation();
-    closeTooltip();
     if (typeof onTogglePin !== 'function') { return; }
     onTogglePin(session.task_id);
   }
@@ -201,7 +195,8 @@ function Tab({
     session.automation === AUTOMATION_LEVEL.AUTO_WAIT && 'is-auto-wait',
   );
 
-  const model = buildTaskTooltipModel(session, baseStatus, needsAttention, agent);
+  const model = anchor && buildTaskTooltipModel(session, baseStatus, needsAttention, agent);
+  const tooltip = model && <TabTooltip anchor={anchor} model={model} />;
 
   // Where the press that could become a drag started.
   //
@@ -230,11 +225,6 @@ function Tab({
       event.preventDefault();
       return;
     }
-    // The hover card cannot dismiss itself mid-drag: mouse events are
-    // suppressed for the duration of a drag, so ``onMouseLeave`` never
-    // fires. Worse, the mousedown that begins the drag re-arms the open
-    // timer, so any drag lasting longer than the hover delay pops the card.
-    closeTooltip();
     // The id travels in the dataTransfer payload as well as in state: a drop
     // has to know what moved, and React state updates are async.
     event.dataTransfer.effectAllowed = 'move';
@@ -279,12 +269,6 @@ function Tab({
         // fragile than threading a ref down for one caller.
         data-task-id={session.task_id}
         onClick={handleSelect}
-        onMouseEnter={openTooltipSoon}
-        onMouseLeave={closeTooltip}
-        // Keyboard parity: focusing the tab (tab-key nav) also
-        // surfaces the card.
-        onFocus={openTooltipSoon}
-        onBlur={closeTooltip}
         tabIndex={0}
       >
         <span className={dotClass} />
@@ -360,7 +344,7 @@ function Tab({
             aria-expanded={subtasksShown ? 'true' : 'false'}
             aria-controls={subtasksShown ? subtaskListId(session.task_id) : undefined}
             aria-label={subtasksToggleLabel}
-            title={subtasksToggleLabel}
+            data-tooltip={subtasksToggleLabel}
             onClick={handleToggleSubtasks}
           >
             <Icon name="chevron-down" />
@@ -377,7 +361,7 @@ function Tab({
             type="button"
             className="tab-rename-btn"
             aria-label={`Rename the ${session.task_id} tab`}
-            title="Rename tab"
+            data-tooltip="Rename tab"
             onClick={handleRename}
           >
             <Icon name="edit" />
@@ -388,7 +372,7 @@ function Tab({
           className={cx('tab-pin-btn', pinned && 'is-pinned')}
           aria-label={pinned ? 'Unpin this task' : 'Pin this task'}
           aria-pressed={pinned}
-          title={pinTitle}
+          data-tooltip={pinTitle}
           onClick={handleTogglePin}
         >
           <Icon name="pin" />
@@ -397,6 +381,7 @@ function Tab({
           type="button"
           className="tab-forget-btn"
           aria-label="Forget this task"
+          data-tooltip="Remove this task from the task list."
           // Records the intent at press time, before any retargeting can
           // happen. Cleared by whichever handler consumes it.
           onPointerDown={() => { pressedForgetRef.current = true; }}
@@ -405,9 +390,7 @@ function Tab({
           <Icon name="xmark" />
         </button>
       </li>
-      {anchorRect && (
-        <TabTooltip anchorRect={anchorRect} model={model} />
-      )}
+      {tooltip}
     </>
   );
 }

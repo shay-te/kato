@@ -14,6 +14,8 @@ export function useFieldHighlight(containerRef, highlightKey, deps = []) {
       `[data-field-key="${CSS.escape(highlightKey)}"]`,
     );
     if (!row) { return undefined; }
+    const editor = row.closest('details');
+    if (editor) { editor.open = true; }
     revealInView(row, { center: true, smooth: true });
     row.classList.add('is-search-highlight');
     const handle = window.setTimeout(

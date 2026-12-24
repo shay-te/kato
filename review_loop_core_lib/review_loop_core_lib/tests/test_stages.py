@@ -24,6 +24,7 @@ from review_loop_core_lib.review_loop_core_lib.chat_prompts import (
     SELF_CHECK_OPEN,
     TEST_REPORT_CLOSE,
     TEST_REPORT_OPEN,
+    build_continue_prompt,
     build_self_check_prompt,
     build_tests_fix_prompt,
     build_tests_prompt,
@@ -717,6 +718,20 @@ class ReviewerModelTests(_Stages):
 
 
 class StateAndParsingTests(unittest.TestCase):
+
+    def test_stage_instructions_follow_test_fixes_and_resumed_turns(self) -> None:
+        wording = replace(WORDING, findings_guidance='shared guard', self_check_guidance='self only',
+                          testing_guidance='tests only', fixer_guidance='fixer only')
+        for expected, prompt in (
+            ('self only', build_self_check_prompt(turn=1, max_turns=3, wording=wording)),
+            ('tests only', build_tests_prompt(wording=wording)),
+            ('tests only', build_tests_fix_prompt(task_id='T', failures=['a'], wording=wording)),
+            ('tests only', build_continue_prompt(round_number=1, failing_tests=True, wording=wording)),
+            ('fixer only', build_continue_prompt(round_number=1, failing_tests=False, wording=wording)),
+        ):
+            self.assertIn('shared guard', prompt)
+            for text in ('self only', 'tests only', 'fixer only'):
+                self.assertEqual(prompt.count(text), int(text == expected))
 
     def test_a_report_s_lists_read_as_lines_never_as_python_dict_text(self) -> None:
         body = json.dumps({

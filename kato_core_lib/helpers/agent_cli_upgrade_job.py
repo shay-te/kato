@@ -68,6 +68,10 @@ _INSTALLER_MILESTONES = (
      'Downloading Claude Code — about a minute…'),
     (re.compile(r'Setting up launcher', re.I), 85, 'Finishing install…'),
     (re.compile(r'successfully installed', re.I), 90, 'Installed'),
+    # xAI's Grok installer: "Installing Grok <v>..." then a silent download,
+    # then "Grok <v> installed." (or "downloaded." when another CLI owns the name).
+    (re.compile(r'Installing Grok\b', re.I), 25, 'Downloading Grok — about a minute…'),
+    (re.compile(r'Grok \S+ (installed|downloaded)', re.I), 90, 'Installed'),
 )
 _STARTING_STEP = {'installer': 'Downloading the installer…'}
 

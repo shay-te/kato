@@ -51,7 +51,6 @@ from kato_core_lib.data_layers.service.review_loop_adapters import (
     DEFAULT_REVIEW_TIMEOUT_SECONDS,
     KatoReviewer,
     REVIEW_LOOPS_DIR_ENV,
-    REVIEW_TIMEOUT_ENV,
     _tests_line,
     build_review_loop_service,
     chat_mode_refusal,
@@ -68,7 +67,10 @@ from kato_core_lib.data_layers.service.task_comment_run_service import (
 from kato_core_lib.helpers.comment_store_utils import comment_store_for
 from kato_core_lib.helpers.plan_mode_store import set_task_mode
 from kato_core_lib.helpers.planning_hold_store import set_planning_hold
-from kato_core_lib.helpers.review_loop_guidance import REVIEW_LOOP_FINDINGS_HEADER
+from kato_core_lib.helpers.kato_settings_store_utils import write_kato_settings
+from kato_core_lib.helpers.review_loop_guidance import (
+    FIXER_KEY, REVIEWER_KEY, REVIEW_LOOP_FINDINGS_HEADER, REVIEW_TIMEOUT_ENV,
+)
 from tests.fake_claude_cli import FakeClaudeCli, posix_only
 
 
@@ -104,6 +106,7 @@ class _KatoWorld(object):
         self.root = Path(os.path.realpath(tmp.name))
         workspaces_root = self.root / 'workspaces'
         env = patch.dict(os.environ, {
+            'KATO_SETTINGS_FILE': str(self.root / 'settings.json'),
             'KATO_WORKSPACES_ROOT': str(workspaces_root),
             'AGENT_WORKSPACES_ROOT': str(workspaces_root),
             REVIEW_LOOPS_DIR_ENV: str(self.root / 'review_loops'),
@@ -174,6 +177,20 @@ class _ModeIsolation(unittest.TestCase):
 
 @unittest.skipUnless(posix_only(), 'the stand-in CLI is a shebang script')
 class WholeLoopTests(_ModeIsolation):
+
+    def test_saved_instructions_reach_only_the_intended_stage_on_the_next_start(self) -> None:
+        world = _KatoWorld(self)
+        world.cli.script_replies(_verdict(_major()), _verdict())
+        write_kato_settings({REVIEWER_KEY: 'Inspect {cache} keys.', FIXER_KEY: 'Preserve TTL.'})
+        state = world.run_loop()
+        self.assertEqual(state.status, ReviewLoopStatus.CLEAN, state.reason)
+        for review in world.cli.oneshot_calls():
+            self.assertEqual(review['prompt'].count('Inspect {cache} keys.'), 1)
+            self.assertNotIn('Preserve TTL.', review['prompt'])
+        fix = world.cli.chat_messages()[0]['text']
+        self.assertIn('Preserve TTL.', fix)
+        self.assertNotIn('Inspect {cache} keys.', fix)
+        self.assertIn('Never print <KATO_TASK_DONE>', fix)
 
     def test_findings_go_through_the_real_chat_and_the_loop_ends_clean(self) -> None:
         world = _KatoWorld(self)
@@ -508,11 +525,19 @@ class ReviewTimeoutTests(unittest.TestCase):
     """A big task's review needs more than the implementation default — the
     per-review timeout is generous and configurable, and reaches the client."""
 
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, {'KATO_SETTINGS_FILE': str(Path(tmp.name) / 'settings.json')})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_the_env_is_parsed_clamped_and_defaults(self) -> None:
         cases = {
             '': DEFAULT_REVIEW_TIMEOUT_SECONDS,
             '   ': DEFAULT_REVIEW_TIMEOUT_SECONDS,
             'oops': DEFAULT_REVIEW_TIMEOUT_SECONDS,
+            'inf': DEFAULT_REVIEW_TIMEOUT_SECONDS,
             '10': 60,            # clamped up to the 60s floor
             '5400': 5400,
             '3600.0': 3600,
@@ -549,9 +574,11 @@ class ReviewTimeoutTests(unittest.TestCase):
         reviewer.review('check it', task_id='T', cancel_event=threading.Event())
         self.assertEqual(impl.kwargs['timeout_seconds'], 5400)
 
-    def test_the_built_service_wires_the_configured_timeout(self) -> None:
-        with patch.dict(os.environ, {REVIEW_TIMEOUT_ENV: '5400'}):
-            self.assertEqual(review_timeout_seconds(), 5400)
+        live = KatoReviewer(implementation_service=impl, workspace_manager=_Workspaces())
+        for seconds in (1800, 3600):
+            write_kato_settings({REVIEW_TIMEOUT_ENV: str(seconds)})
+            live.review('check it', task_id='T', cancel_event=threading.Event())
+            self.assertEqual(impl.kwargs['timeout_seconds'], seconds)
 
 
 class DefaultModelTests(unittest.TestCase):

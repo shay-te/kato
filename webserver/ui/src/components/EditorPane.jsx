@@ -487,7 +487,6 @@ export default function EditorPane({
               isWholeLine: true,
               className: 'kato-line-hover',
               glyphMarginClassName: 'kato-add-comment-glyph',
-              glyphMarginHoverMessage: { value: 'Add comment on this line' },
             },
           },
         ],
@@ -875,7 +874,7 @@ function EditorComments({
                 type="button"
                 className="editor-pane-comment-jump"
                 onClick={() => jumpToLine(root.line)}
-                title="Jump to this line in the editor"
+                data-tooltip="Jump to this line in the editor"
               >
                 line {root.line}
               </button>

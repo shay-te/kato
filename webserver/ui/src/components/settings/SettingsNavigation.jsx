@@ -20,7 +20,8 @@ export default function SettingsNavigation({ tabs, activeTab, onSelect }) {
           aria-selected={selected}
           className={className}
           onClick={select}
-          title={title}
+          data-tip-title={tabLabel}
+          data-tooltip={title}
         >
           <SettingsIcon name={icon} />
           <span>{tabLabel}</span>

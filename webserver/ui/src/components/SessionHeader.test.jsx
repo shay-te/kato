@@ -68,6 +68,8 @@ import {
 import { usePushApproval } from '../hooks/usePushApproval.js';
 import { useTaskPublish } from '../hooks/useTaskPublish.js';
 import { toast } from '../stores/toastStore.js';
+import TooltipLayer from './TooltipLayer.jsx';
+import { formatGitActionTime, recordGitActionNow } from '../utils/lastGitAction.js';
 import { promptStore } from '../stores/promptStore.js';
 import SessionHeader, { SessionHeaderPlaceholder } from './SessionHeader.jsx';
 import { SESSION_LIFECYCLE } from '../hooks/useSessionStream.js';
@@ -600,15 +602,30 @@ describe('SessionHeader — Push / Pull / PR buttons', () => {
   });
 
   test('a ready action tooltip shows the last-run-time hint', () => {
-    // Never run from this browser in the test → the "not … from here yet" hint.
     useTaskPublish.mockReturnValue(_defaultTaskPublish({ hasWorkspace: true }));
     render(
       <SessionHeader session={_session()} streamLifecycle={SESSION_LIFECYCLE.STREAMING} />,
     );
     expect(screen.getByRole('button', { name: /merge default branch/i }))
-      .toHaveAttribute('data-tooltip', expect.stringMatching(/Not merged from here yet/i));
+      .toHaveAttribute('data-tip-label', 'Last merged');
     expect(screen.getByRole('button', { name: /^push$/i }))
-      .toHaveAttribute('data-tooltip', expect.stringMatching(/Not pushed from here yet/i));
+      .toHaveAttribute('data-tip-value', 'Never from this browser');
+  });
+
+  test('push, pull and merge times are separate highlighted facts below the instructions', async () => {
+    const at = new Date(2026, 11, 23, 6, 8).getTime();
+    const actions = [['push', 'Push', 'Last pushed'], ['pull', 'Pull', 'Last pulled'], ['merge', /merge default branch/i, 'Last merged']];
+    for (const [action] of actions) { recordGitActionNow('PROJ-1', action, at); }
+    render(<><TooltipLayer /><SessionHeader session={_session()} streamLifecycle={SESSION_LIFECYCLE.STREAMING} /></>);
+    for (const [, name, label] of actions) {
+      const button = screen.getByRole('button', { name });
+      fireEvent.mouseEnter(button);
+      const card = await screen.findByRole('tooltip');
+      expect(card.querySelector('dt')).toHaveTextContent(label);
+      expect(card.querySelector('dd.tone-highlight')).toHaveTextContent(formatGitActionTime(at));
+      expect(card.querySelector('.tab-tooltip-description')).not.toHaveTextContent(label);
+      fireEvent.mouseLeave(button);
+    }
   });
 
   test('Pull button disabled when no workspace', () => {
@@ -888,7 +905,7 @@ describe('SessionHeader — the task\'s pull requests, per repository', () => {
     renderHeader();
     const title = document.getElementById('session-task-summary');
     expect(title.tagName).toBe('BUTTON');
-    expect(title).toHaveAttribute('title', "Read the task's description");
+    expect(title).toHaveAttribute('data-tooltip', "Read the task's description");
     fireEvent.click(title);
     unsubscribe();
     expect(seen.at(-1)).toBe(_session().task_id);
@@ -905,6 +922,7 @@ describe('SessionHeader — the task\'s pull requests, per repository', () => {
     const publish = renderHeader();
     fireEvent.click(listButton());
     expect(publish.refresh).toHaveBeenCalledTimes(1);
+    expect(listButton()).not.toHaveAttribute('data-tooltip');
     const list = screen.getByRole('dialog', { name: 'Pull requests' });
     expect(within(list).getByText('#3 T1 api')).toBeInTheDocument();
     expect(within(list).getByText('No pull request yet')).toBeInTheDocument();
@@ -997,7 +1015,7 @@ describe('SessionHeader — task status', () => {
     for (const [name, icon] of [['Queued', 'backlog'], ['Working', 'in-progress'],
       ['Pull Request', 'in-review'], ['Shipped', 'done']]) {
       expect(statusItem(name).querySelector('img')).toHaveAttribute('data-icon', 'status-' + icon);
-      expect(statusItem(name).title).toBeTruthy();
+      expect(statusItem(name).dataset.tooltip).toBeTruthy();
     }
     fireEvent.keyDown(statusItem('Working'), { key: 'Escape' });
     expect(control).toHaveFocus();

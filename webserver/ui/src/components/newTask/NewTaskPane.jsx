@@ -138,7 +138,7 @@ export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, 
           type="button"
           className="new-task-close"
           aria-label="Hide the new task"
-          title="Back to the file view — the draft stays in its tab"
+          data-tooltip="Back to the file view — the draft stays in its tab"
           onClick={onHide}
         >
           <Icon name="xmark" />

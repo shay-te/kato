@@ -9,7 +9,8 @@ two are priced very differently.
 Three rules make a naive "tokens x price" wrong, and each is encoded here:
 
 * **A cache read is not 0.1x everywhere.** It is 0.1x the input rate on most
-  models, 0.05x on Opus 5.5 and 0.025x on Fable 5.1, so each model carries its
+  models, 0.05x on Opus 5.5/5.6 and Sonnet 5.5/5.6, and 0.025x on Fable 5.1/5.2,
+  so each model carries its
   own cache-read rate instead of a shared multiplier.
 * **A cache write costs 1.25x the input rate for a 5-minute entry and 2x for a
   1-hour one.** The transcript says how many of the written tokens were 1-hour.
@@ -30,7 +31,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-PRICES_AS_OF = '2026-10-06'
+PRICES_AS_OF = '2026-12-23'
 
 _PER_MILLION = 1_000_000
 
@@ -51,17 +52,22 @@ class _Rate(NamedTuple):
 
 
 _OPUS_STANDARD = _Rate(5.0, 25.0, 0.50)
+_OPUS_5_5 = _Rate(4.0, 20.0, 0.20)
 _SONNET_5 = _Rate(2.0, 10.0, 0.20)
+_SONNET_5_5 = _Rate(2.0, 10.0, 0.10)
 
 _RATES: dict[str, _Rate] = {
+    'claude-fable-5-2': _Rate(8.0, 40.0, 0.20),
     'claude-fable-5-1': _Rate(10.0, 50.0, 0.25),
     'claude-fable-5': _Rate(10.0, 50.0, 1.00),
-    'claude-opus-5-5': _Rate(4.0, 20.0, 0.20),
+    'claude-opus-5-6': _OPUS_5_5,
+    'claude-opus-5-5': _OPUS_5_5,
     'claude-opus-5': _OPUS_STANDARD,
     'claude-opus-4-8': _OPUS_STANDARD,
     'claude-opus-4-7': _OPUS_STANDARD,
     'claude-opus-4-6': _OPUS_STANDARD,
-    'claude-sonnet-5-5': _SONNET_5,
+    'claude-sonnet-5-6': _SONNET_5_5,
+    'claude-sonnet-5-5': _SONNET_5_5,
     'claude-sonnet-5': _SONNET_5,
     'claude-sonnet-4-6': _Rate(3.0, 15.0, 0.30),
     'claude-haiku-5-5': _Rate(0.10, 0.50, 0.01),

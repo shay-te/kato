@@ -141,7 +141,7 @@ export default function TaskPalette({
                   "running" its own way would eventually disagree with
                   the strip, and the operator would not know which to
                   believe. ``title`` carries the wording the tab uses. */}
-              <span className={status.dotClass} title={status.title} />
+              <span className={status.dotClass} data-tooltip={status.title} />
               <span className="task-palette-id">{row.taskId}</span>
               <span className="task-palette-name">{row.displayName}</span>
               <span className="task-palette-status">{status.label}</span>

@@ -514,8 +514,8 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open-other-file-T1' }));
 
     // Both tabs exist in the strip...
-    expect(screen.getByTitle('repo/src/T1.js')).toBeTruthy();
-    expect(screen.getByTitle('repo/src/other-T1.js')).toBeTruthy();
+    expect(screen.getByLabelText('repo/src/T1.js')).toBeTruthy();
+    expect(screen.getByLabelText('repo/src/other-T1.js')).toBeTruthy();
     // ...and the most-recently-opened one is the active editor content.
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/other-T1.js');
@@ -534,7 +534,7 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/other-T1.js');
 
-    fireEvent.click(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.click(screen.getByLabelText('repo/src/T1.js'));
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/T1.js');
   });
@@ -552,7 +552,7 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     // Re-open the FIRST file — must focus it, not add a third tab.
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
 
-    expect(screen.getAllByTitle('repo/src/T1.js')).toHaveLength(1);
+    expect(screen.getAllByLabelText('repo/src/T1.js')).toHaveLength(1);
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/T1.js');
   });
@@ -570,8 +570,8 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     // "other-T1.js" is active; close it.
     fireEvent.click(screen.getByRole('button', { name: /Close other-T1\.js/i }));
 
-    expect(screen.queryByTitle('repo/src/other-T1.js')).toBeNull();
-    expect(screen.getByTitle('repo/src/T1.js')).toBeTruthy();
+    expect(screen.queryByLabelText('repo/src/other-T1.js')).toBeNull();
+    expect(screen.getByLabelText('repo/src/T1.js')).toBeTruthy();
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/T1.js');
   });
@@ -587,7 +587,7 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
     fireEvent.click(screen.getByRole('button', { name: /Close T1\.js/i }));
 
-    expect(screen.queryByTitle('repo/src/T1.js')).toBeNull();
+    expect(screen.queryByLabelText('repo/src/T1.js')).toBeNull();
     expect(screen.getByTestId('editor-pane').textContent).toContain('file=none');
   });
 
@@ -603,12 +603,12 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open-other-file-T1' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'T2' }));
-    expect(screen.queryByTitle('repo/src/T1.js')).toBeNull();
-    expect(screen.queryByTitle('repo/src/other-T1.js')).toBeNull();
+    expect(screen.queryByLabelText('repo/src/T1.js')).toBeNull();
+    expect(screen.queryByLabelText('repo/src/other-T1.js')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'T1' }));
-    expect(screen.getByTitle('repo/src/T1.js')).toBeTruthy();
-    expect(screen.getByTitle('repo/src/other-T1.js')).toBeTruthy();
+    expect(screen.getByLabelText('repo/src/T1.js')).toBeTruthy();
+    expect(screen.getByLabelText('repo/src/other-T1.js')).toBeTruthy();
     // The tab that was active when we left ("other-T1.js") is still active.
     expect(screen.getByTestId('editor-pane').textContent)
       .toContain('file=src/other-T1.js');
@@ -632,7 +632,7 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
     expect(screen.getByTestId('editor-pane').textContent).toContain('position=none');
 
     // Switch back to the first tab — its position must still be there.
-    fireEvent.click(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.click(screen.getByLabelText('repo/src/T1.js'));
     expect(screen.getByTestId('editor-pane').textContent).toContain('position=44');
   });
 });
@@ -640,7 +640,7 @@ describe('App — file tab strip (VS Code-style multi-file tabs)', () => {
 
 // The centre strip's tabs, as the operator reads them (a loop tab has no
 // title, only its label), and what the review loop pane shows.
-const tabName = (tab) => tab.title || tab.getAttribute('aria-label') || '';
+const tabName = (tab) => tab.dataset.tooltip || tab.getAttribute('aria-label') || '';
 const stripTitles = () => [...document.querySelectorAll('.file-tab')].map(tabName);
 const activeTabTitles = () => [...document.querySelectorAll('.file-tab.active')].map(tabName);
 const loopShown = () => screen.queryByTestId('review-loop-pane')?.textContent || '';
@@ -665,7 +665,7 @@ describe('App — a markdown tab keeps its preview / source pick', () => {
     const picked = toggle();
     expect(picked).not.toBe(before);
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
-    fireEvent.click(screen.getByTitle('repo/README.md'));
+    fireEvent.click(screen.getByLabelText('repo/README.md'));
     expect(toggle()).toBe(picked);
   });
 });
@@ -762,7 +762,7 @@ describe('App — file, loop and draft tabs are one row of tabs', () => {
     renderOnTask();
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
     // Pinned, T1.js moves to the front, before the loop.
-    fireEvent.contextMenu(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.contextMenu(screen.getByLabelText('repo/src/T1.js'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Pin tab' }));
     expect(stripTitles()).toEqual(['repo/src/T1.js', 'Review loop — T1']);
     fireEvent.click(screen.getByLabelText('Review loop — T1'));
@@ -796,7 +796,7 @@ describe('App — file, loop and draft tabs are one row of tabs', () => {
     expect(activeTabTitles()).toEqual(['Review loop — T1']);
     expect(loopShown()).toBe('loop=T1');
     // The other file is still there, behind the loop.
-    fireEvent.click(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.click(screen.getByLabelText('repo/src/T1.js'));
     expect(screen.getByTestId('editor-pane').textContent).toContain('file=src/T1.js');
   });
 
@@ -815,7 +815,7 @@ describe('App — file, loop and draft tabs are one row of tabs', () => {
     renderOnTask();
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
     fireEvent.click(screen.getByRole('button', { name: 'open-other-file-T1' }));
-    fireEvent.click(screen.getByTitle('repo/src/T1.js'));   // reached from a file
+    fireEvent.click(screen.getByLabelText('repo/src/T1.js'));   // reached from a file
     close('other-T1\\.js');                                   // not the one on show
     expect(loopShown()).toBe('');
     close('T1\\.js');
@@ -828,7 +828,7 @@ describe('App — file, loop and draft tabs are one row of tabs', () => {
     renderOnTask();
     fireEvent.click(screen.getByRole('button', { name: 'open-file-T1' }));
     fireEvent.click(screen.getByRole('button', { name: 'open-other-file-T1' }));
-    fireEvent.contextMenu(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.contextMenu(screen.getByLabelText('repo/src/T1.js'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Close all' }));
     expect(loopShown()).toBe('loop=T1');
   });
@@ -875,7 +875,7 @@ describe('App — the agent\'s plan is a tab like the rest', () => {
     expect(activeTabTitles()).toEqual(['T1 Plan']);
     await waitFor(() => expect(planShown()).toHaveTextContent('The plan'));
     // Asked again: the same tab, never a second.
-    fireEvent.click(screen.getByTitle('repo/src/T1.js'));
+    fireEvent.click(screen.getByLabelText('repo/src/T1.js'));
     fireEvent.click(screen.getByRole('button', { name: 'view-plan' }));
     expect(stripTitles()).toEqual(['repo/src/T1.js', 'T1 Plan']);
     expect(activeTabTitles()).toEqual(['T1 Plan']);

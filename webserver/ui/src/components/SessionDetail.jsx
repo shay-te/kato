@@ -969,11 +969,12 @@ export default function SessionDetail({
   const configured = !!consultation.state?.participants.length;
   const showConsultant = configured && consultantSelected;
   const setupReason = consultation.state?.running ? 'Stop the consultation or wait for it to finish before changing models.' : '';
+  const openConsultationSetup = () => { setConsultationSetupOpen(true); consultation.refresh(); };
   const consultationTabs = (
     <ConsultationTabs configured={configured} active={showConsultant} running={consultation.state?.running}
       name={consultation.state?.name || undefined}
       setupReason={setupReason} onSelect={() => { setConsultantSelected(true); consultation.refresh(); }}
-      onSetup={() => { setConsultationSetupOpen(true); consultation.refresh(); }} />
+      onSetup={openConsultationSetup} />
   );
   async function saveConsultationSetup(body) {
     const result = await consultation.act({ method: 'PUT', body });
@@ -987,7 +988,8 @@ export default function SessionDetail({
       busy={consultation.busy} onSave={saveConsultationSetup} onClose={() => setConsultationSetupOpen(false)} />
   );
   const consultationChat = showConsultant && (
-    <ConsultationChat consultation={consultation} onPlanSaved={() => onOpenPlan?.(taskId)} />
+    <ConsultationChat consultation={consultation} onPlanSaved={() => onOpenPlan?.(taskId)}
+      onEditModels={openConsultationSetup} />
   );
   return (
     <PanelCard {...panelProps}>

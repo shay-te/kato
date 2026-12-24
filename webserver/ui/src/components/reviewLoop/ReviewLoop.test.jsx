@@ -2,6 +2,7 @@
 // ``fetch`` answers from an in-memory kato that serves the review-loop routes
 // with the same JSON shapes the backend returns — everything from the hook
 // down to the DOM is the real code.
+import TooltipLayer from '../TooltipLayer.jsx';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -196,13 +197,13 @@ describe('ReviewLoopPane — where the loop is and every round', () => {
     await screen.findByText('Round 1');
     const first = container.querySelector('[data-round="1"] .review-loop-round-duration');
     expect(first).toHaveTextContent('6m 21s');
-    expect(first).toHaveAttribute('title', 'Round 1 took 6m 21s — review 4m 12s · fix 2m 0s');
+    expect(first).toHaveAttribute('data-tooltip', 'Round 1 took 6m 21s — review 4m 12s · fix 2m 0s');
     expect(first).not.toHaveClass('is-live');
     // The round in progress shows how long it has been running, like the tracker.
     const live = container.querySelector('[data-round="2"] .review-loop-round-duration');
     expect(live).toHaveClass('is-live');
     expect(live.textContent).toMatch(/^1m \d+s$/);
-    expect(live).toHaveAttribute('title', expect.stringMatching(/^Round 2 has been running for 1m \d+s$/));
+    expect(live).toHaveAttribute('data-tooltip', expect.stringMatching(/^Round 2 has been running for 1m \d+s$/));
   });
 
   test('a last-round blocking finding is sent and fixed too, with no review left to confirm it', async () => {
@@ -876,6 +877,7 @@ describe('ReviewLoopButton / chip / tab badge — the indicators', () => {
     render(<ReviewLoopChip loop={finished} taskId="UNA-1" />);
     const chip = screen.getByRole('button', { name: /^Review loop: clean/ });
     expect(chip).not.toHaveAttribute('data-tooltip');   // the card, not a second tooltip over it
+    render(<TooltipLayer />);
     fireEvent.mouseEnter(chip);
     const card = await waitFor(() => {
       const found = document.querySelector('.tab-tooltip');
@@ -909,7 +911,7 @@ describe('ReviewLoopButton / chip / tab badge — the indicators', () => {
     rerender(<ReviewLoopTabBadge loop={finished} />);
     expect(screen.getByRole('img', { name: 'Review loop: clean' })).toHaveClass('is-good');
     expect(screen.getByRole('img', { name: 'Review loop: clean' }))
-      .toHaveAttribute('title', expect.stringMatching(/^Review loop — The review loop finished clean/));
+      .toHaveAttribute('data-tooltip', expect.stringMatching(/^Review loop — The review loop finished clean/));
     rerender(<ReviewLoopTabBadge loop={null} />);
     expect(container.querySelector('.tab-review-loop-badge')).not.toBeInTheDocument();
   });

@@ -129,6 +129,13 @@ class LoopWording(object):
     stage_header: str = 'Review loop — {stage}'
     reviewer_guidance: str = ''
     findings_guidance: str = ''
+    fixer_guidance: str = ''
+    self_check_guidance: str = ''
+    testing_guidance: str = ''
+
+    def chat_guidance(self, stage: str) -> str:
+        """Keep the shared chat constraints on every stage, including retries."""
+        return '\n'.join(text for text in (stage.strip(), self.findings_guidance.strip()) if text)
 
 
 # ``(state, event)`` after every step the loop takes; ``event`` is one of

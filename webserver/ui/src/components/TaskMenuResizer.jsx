@@ -54,7 +54,7 @@ export default function TaskMenuResizer({ onResizingChange }) {
       aria-valuemin={TASK_MENU_WIDTH_MIN}
       aria-valuemax={TASK_MENU_WIDTH_MAX}
       tabIndex={0}
-      title="Drag to resize — double-click for the default width"
+      data-tooltip="Drag to resize — double-click for the default width"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}

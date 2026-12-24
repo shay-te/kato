@@ -236,6 +236,123 @@ class BedrockFlowTests(unittest.TestCase):
                             model='model', messages=[], workspace=workspace, max_turns=1,
                         )
 
+    def test_a_one_shot_out_of_rounds_answers_from_what_it_read(self):
+        # Grok 4.7 read files for all 60 rounds of a consultation and left no answer.
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        tool_call = reply([{'toolUse': {
+            'toolUseId': 'id', 'name': 'list_directory', 'input': {'path': '.'},
+        }}], reason='tool_use')
+        with tempfile.TemporaryDirectory() as root:
+            workspace = WorkspaceTools(root, (), read_only=True)
+            for final, expected in (
+                (reply([{'text': 'Answer from what I read.'}]), 'Answer from what I read.'),
+                (tool_call, None),  # A tool call anyway still fails.
+                (reply([]), None),  # So does an empty answer.
+            ):
+                with self.subTest(expected=expected), Stubber(client) as stub:
+                    stub.add_response('converse', tool_call)
+                    stub.add_response('converse', final)
+                    messages = [{'role': 'user', 'content': [{'text': 'Review.'}]}]
+                    events = []
+                    run = lambda: BedrockRuntime(client).run(  # noqa: E731
+                        model='model', messages=messages, workspace=workspace, max_turns=1,
+                        answer_at_limit=True, emit=events.append,
+                    )
+                    if expected is None:
+                        with self.assertRaisesRegex(ToolRoundLimit, 'limit of 1 model rounds'):
+                            run()
+                        continue
+                    text, usage = run()
+                    self.assertEqual(text, expected)
+                    self.assertEqual(usage['input_tokens'], 4)
+                    self.assertIn('Do not call any more tools', messages[2]['content'][-1]['text'])
+                    self.assertEqual(messages[-1]['content'], [{'text': expected}])
+                    self.assertEqual(events[-1]['item']['text'], expected)
+            with Stubber(client) as stub:  # Without the flag, the limit still fails.
+                stub.add_response('converse', tool_call)
+                with self.assertRaisesRegex(ToolRoundLimit, 'limit of 1 model rounds'):
+                    BedrockRuntime(client).run(
+                        model='model', messages=[{'role': 'user', 'content': [{'text': 'Go.'}]}],
+                        workspace=workspace, max_turns=1,
+                    )
+
+    def test_a_one_shot_out_of_time_answers_from_what_it_read(self):
+        # Grok 4.7 read for the whole 600s a consultation allows and was killed with nothing.
+        client = boto3.client(
+            'bedrock-runtime', region_name='us-east-1',
+            aws_access_key_id='test', aws_secret_access_key='test',
+        )
+        tool_call = reply([{'toolUse': {
+            'toolUseId': 'id', 'name': 'list_directory', 'input': {'path': '.'},
+        }}], reason='tool_use')
+        with tempfile.TemporaryDirectory() as root:
+            workspace = WorkspaceTools(root, (), read_only=True)
+            for final, expected in (
+                (reply([{'text': 'In time.'}]), 'In time.'),
+                (reply([]), None),
+            ):
+                with self.subTest(expected=expected), Stubber(client) as stub:
+                    ticks = iter([0, 500])  # start, then after round 1 read the files
+                    stub.add_response('converse', tool_call)
+                    stub.add_response('converse', final)
+                    messages = [{'role': 'user', 'content': [{'text': 'Review.'}]}]
+                    run = lambda: BedrockRuntime(client).run(  # noqa: E731
+                        model='model', messages=messages, workspace=workspace, max_turns=60,
+                        answer_within=450, clock=lambda: next(ticks),
+                    )
+                    if expected is None:
+                        with self.assertRaisesRegex(ToolRoundLimit, 'ran out of time after 450 seconds'):
+                            run()
+                        continue
+                    self.assertEqual(run()[0], expected)
+                    self.assertIn('Do not call any more tools', messages[2]['content'][-1]['text'])
+            with Stubber(client) as stub:  # Within the time, it keeps reading as before.
+                stub.add_response('converse', tool_call)
+                stub.add_response('converse', reply([{'text': 'Done.'}]))
+                text, _ = BedrockRuntime(client).run(
+                    model='model', messages=[{'role': 'user', 'content': [{'text': 'Go.'}]}],
+                    workspace=workspace, max_turns=60, answer_within=450, clock=lambda: 10,
+                )
+                self.assertEqual(text, 'Done.')
+
+    def test_a_one_shot_deadline_leaves_time_to_answer(self):
+        from unittest import mock
+
+        from bedrock_core_lib.bedrock_core_lib.cli_client import BedrockCliClient
+        from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import answer_deadline, worker_arguments
+
+        self.assertEqual(answer_deadline(600), 450)
+        self.assertEqual(answer_deadline(7200), 7020)
+        self.assertEqual(answer_deadline(100), 50)
+        self.assertIsNone(answer_deadline(0))
+        args = worker_arguments(model='m', additional_dirs=[], resume_id='', answer_within=450)
+        self.assertEqual(args[args.index('--answer-within') + 1], '450')
+        self.assertNotIn('--answer-within', worker_arguments(model='m', additional_dirs=[], resume_id=''))
+        client = BedrockCliClient(model='example.model')
+        for sandbox, expected in (('read-only', 450), ('', None)):
+            with self.subTest(sandbox=sandbox), mock.patch.object(client, '_invoke') as invoke:
+                client._run_prompt(prompt='p', cwd='', additional_dirs=[], sandbox_override=sandbox,
+                                   timeout_seconds=600)
+                self.assertEqual(invoke.call_args.kwargs['answer_within'], expected)
+
+    def test_only_a_read_only_one_shot_answers_at_the_limit(self):
+        from unittest import mock
+
+        from bedrock_core_lib.bedrock_core_lib.cli_client import BedrockCliClient
+        from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import worker_arguments
+
+        self.assertIn('--answer-at-limit', worker_arguments(
+            model='m', additional_dirs=[], resume_id='', answer_at_limit=True))
+        self.assertNotIn('--answer-at-limit', worker_arguments(model='m', additional_dirs=[], resume_id=''))
+        client = BedrockCliClient(model='example.model')
+        for sandbox, expected in (('read-only', True), ('', False)):
+            with self.subTest(sandbox=sandbox), mock.patch.object(client, '_invoke') as invoke:
+                client._run_prompt(prompt='p', cwd='', additional_dirs=[], sandbox_override=sandbox)
+                self.assertIs(invoke.call_args.kwargs['answer_at_limit'], expected)
+
     def test_workspace_tools_read_and_list_additional_roots(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as additional:
             target = Path(additional, 'example.txt')
@@ -628,6 +745,17 @@ class BedrockFlowTests(unittest.TestCase):
                     self.assertEqual(probe[-1]['type'], 'turn.completed')
                     with self.assertRaises(FileNotFoundError):
                         read_conversation(probe[-2]['thread_id'])
+
+                    # A model that reasons first (Grok 4.7) spends the probe's 16 tokens
+                    # thinking and is cut off for length: it answered, so access works.
+                    stub.add_response('converse', reply([], reason='max_tokens'))
+                    cut_off = run(argv + ['--probe'], 'Check model access.')
+                    self.assertEqual(cut_off[-1]['type'], 'turn.completed')
+                    # Any other stop is still a failed probe.
+                    stub.add_response('converse', reply([], reason='guardrail_intervened'))
+                    stopped = run(argv + ['--probe'], 'Check model access.')
+                    self.assertEqual(stopped[-1]['type'], 'turn.failed')
+                    self.assertIn('guardrail_intervened', stopped[-1]['error']['message'])
 
                     stub.add_client_error('converse', service_error_code='AccessDeniedException')
                     rejected = run(argv + ['--probe'], 'Check model access.')

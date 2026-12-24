@@ -9,6 +9,7 @@ Python side really produces.
 """
 from __future__ import annotations
 
+import ast
 import re
 import unittest
 from pathlib import Path
@@ -44,6 +45,21 @@ def _ui_pattern(name: str = 'REVIEW_LOOP_HEADER_PATTERN') -> re.Pattern:
 
 
 class HeaderPinTests(unittest.TestCase):
+
+    def test_only_review_loop_guidance_builds_host_wording(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        violations = []
+        for package in ('kato_core_lib', 'webserver/kato_webserver'):
+            for path in (root / package).rglob('*.py'):
+                if 'tests' in path.parts or path == root / 'kato_core_lib/helpers/review_loop_guidance.py':
+                    continue
+                source = path.read_text(encoding='utf-8')
+                if 'LoopWording' not in source:
+                    continue
+                for node in ast.walk(ast.parse(source)):
+                    if isinstance(node, ast.Call) and ast.unparse(node.func).split('.')[-1] == 'LoopWording':
+                        violations.append(f'{path.relative_to(root)}:{node.lineno}')
+        self.assertEqual(violations, [])
 
     def test_the_ui_pattern_matches_the_header_python_writes(self) -> None:
         header = REVIEW_LOOP_FINDINGS_HEADER.format(round=3, max_rounds=5)

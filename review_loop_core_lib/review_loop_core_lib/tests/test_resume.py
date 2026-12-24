@@ -21,6 +21,7 @@ import json
 import re
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from review_loop_core_lib.review_loop_core_lib.chat_prompts import (
@@ -187,6 +188,21 @@ class _Resume(unittest.TestCase):
 
 
 class AReviewThatFailedTests(_Resume):
+
+    def test_resume_reads_new_instructions_without_accumulating_previous_ones(self) -> None:
+        reviewer = ScriptedReviewer(RuntimeError('interrupted'), CLEAN)
+        instructions = iter(('Original guidance', 'Updated guidance'))
+        service = self.service(
+            ResumeChat(), reviewer,
+            customize_wording=lambda base: replace(base, reviewer_guidance=next(instructions)),
+        )
+        self.start(service)
+        self.assertEqual(self.finished(service).status, ReviewLoopStatus.FAILED)
+        self.resume(service)
+        self.assertEqual(self.finished(service).status, ReviewLoopStatus.CLEAN)
+        self.assertIn('Original guidance', reviewer.prompts[0])
+        self.assertNotIn('Original guidance', reviewer.prompts[1])
+        self.assertIn('Updated guidance', reviewer.prompts[1])
 
     def test_the_round_is_reviewed_again_not_a_new_round(self) -> None:
         # THE REPORT: round 7's review hit its 7200s timeout and "Run again"

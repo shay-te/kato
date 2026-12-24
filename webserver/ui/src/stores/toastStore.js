@@ -29,6 +29,7 @@ export const toastStore = {
     kind = 'info',
     title = '',
     message = '',
+    repoRows,
     durationMs = 5000,
     // Optional task identity for GLOBAL toasts that originate from a
     // task-specific action (sync repositories, push, finish, etc.).
@@ -44,7 +45,7 @@ export const toastStore = {
     _toasts = [
       ..._toasts,
       {
-        id, kind, title, message, taskId, taskSummary,
+        id, kind, title, message, repoRows, taskId, taskSummary,
         // Carried on the entry so the card can tell a STICKY toast from a
         // timed one. A sticky toast is one the operator is meant to read,
         // so a stray click — selecting a repo name out of the report, for
@@ -116,7 +117,7 @@ export const toast = {
 //
 // ``problemMs`` remains overridable, but the default is the policy: 0.
 export function toastResult(
-  { kind = 'info', title, message, taskId = '', taskSummary = '' } = {},
+  { kind = 'info', title, message, repoRows, taskId = '', taskSummary = '' } = {},
   { problemMs = 0, defaultMs = 7000 } = {},
 ) {
   // Both kinds, not just ``error``: a partial run is reported as a warning
@@ -126,6 +127,7 @@ export function toastResult(
     kind,
     title,
     message,
+    repoRows,
     taskId,
     taskSummary,
     durationMs: needsAttention ? problemMs : defaultMs,

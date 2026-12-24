@@ -33,7 +33,3 @@ test('the list opens down from the header, at the button\'s right edge', () => {
   assert.match(list, /right:\s*0;/);
   assert.match(ruleBody('.pull-request-list-wrap'), /position:\s*relative;/);
 });
-
-test('open, the button\'s tooltip stays off the list', () => {
-  assert.match(ruleBody('.pull-request-list-toggle[aria-expanded=true]::after'), /display:\s*none;/);
-});

@@ -676,7 +676,7 @@ export default function FilesTab({
               className="files-tab-filter-clear"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              title="Clear (Esc)"
+              data-tooltip="Clear search (Esc)"
             >
               ×
             </button>
@@ -690,7 +690,7 @@ export default function FilesTab({
             onClick={() => toggleSearchPref('matchCase')}
             aria-label="Match case"
             aria-pressed={searchPrefs.matchCase}
-            title="Match case — Dockerfile stops matching dockerfile.md"
+            data-tooltip="Match case — Dockerfile stops matching dockerfile.md"
           >
             Aa
           </button>
@@ -700,7 +700,7 @@ export default function FilesTab({
             onClick={() => toggleSearchPref('exact')}
             aria-label="Match the name exactly"
             aria-pressed={searchPrefs.exact}
-            title={
+            data-tooltip={
               'Exact — match the typed text literally. Off, the search is also '
               + 'forgiving about separators and gaps ("authpy" finds auth.py), '
               + 'which is what drags loosely-related paths into the results.'
@@ -726,7 +726,7 @@ export default function FilesTab({
       className="pill-select"
       disabled
       aria-label={showLoader ? 'Loading repositories…' : 'Repositories'}
-      title={showLoader ? 'Loading repositories…' : undefined}
+      data-tooltip={showLoader ? 'Loading repositories…' : undefined}
     >
       <option>{showLoader ? 'Loading repos…' : 'All repos'}</option>
     </select>
@@ -736,7 +736,7 @@ export default function FilesTab({
       value={scopeRepoId}
       onChange={(e) => setScopeRepoId(e.target.value)}
       aria-label="Limit the search to one repository"
-      title="Limit the search to one repository"
+      data-tooltip="Limit the search to one repository"
     >
       <option value="">All repos</option>
       {trees.map((entry) => {
@@ -946,7 +946,7 @@ function renderRepoHeaderStats(stats, commentCount, commentStatus = '') {
       {commentCount > 0 && (
         <span
           className={commentClass}
-          title={`${commentCount} open comment(s)`}
+          data-tooltip={`${commentCount} open comment(s)`}
         >
           <Icon name="comment" />
           {commentCount}
@@ -996,7 +996,7 @@ function RepoTreeSkeleton({ repoId, cwd, branch, taskId, taskBranch = '', busy =
           <span className="files-tab-repo-chevron">
             <Icon name="chevron-down" />
           </span>
-          <span className="files-tab-repo-name" data-tooltip={cwd}>{heading}</span>
+          <span className="files-tab-repo-name" data-tip-title={heading} data-tooltip={cwd}>{heading}</span>
           {branchWorthShowing(branch, taskId, taskBranch) && (
             <span className="files-tab-repo-branch">{branch}</span>
           )}
@@ -1470,7 +1470,7 @@ function RepoTree({
               operator read as "transparent". Anchored to the name span
               (not the whole header) so it never doubles up with the
               commits button's own tooltip. */}
-          <span className="files-tab-repo-name" data-tooltip={repoTree.cwd}>{heading}</span>
+          <span className="files-tab-repo-name" data-tip-title={heading} data-tooltip={repoTree.cwd}>{heading}</span>
           {/* Only when it is NOT the task branch — see branchWorthShowing.
               Repeating the task code on all twenty-five rows says nothing the
               tab header does not, and buries the one repo that is on master. */}
@@ -1621,7 +1621,7 @@ function CommitDropdown({ anchor, state, onPick, onClose }) {
               className="files-tab-commit-row"
               onClick={() => onPick(commit)}
               aria-selected="false"
-              title={commit.sha}
+              data-tooltip={commit.sha}
             >
               <code className="files-tab-commit-sha">{commit.short_sha}</code>
               <span className="files-tab-commit-subject">
@@ -1757,7 +1757,8 @@ function ChangedFilesTreeNode({
       style={{ '--depth': depth }}
       data-changed-file-path={path}
       data-changed-file-kind={kind}
-      title={`Open ${path} in the centre diff`}
+      data-tip-title={node.name}
+      data-tooltip={`Open ${path} in the centre diff`}
       onClick={() => onSelectFile(file)}
       onContextMenu={(event) => onOpenPathMenu(event, path, repoId)}
     >
@@ -1940,7 +1941,8 @@ function Node({
       style={rowStyle}
       onClick={onActivate}
       onContextMenu={onContextMenu}
-      title={tooltip}
+      data-tip-title={node.data.name}
+      data-tooltip={tooltip}
     >
       {folderChevron}
       {fileSpacer}
@@ -2120,7 +2122,7 @@ function CommentCountBadge({ count, status = '', onClick }) {
   return (
     <span
       className={className}
-      title={interactive ? `${threadLabel} — click to jump to the comment` : threadLabel}
+      data-tooltip={interactive ? `${threadLabel} — click to jump to the comment` : threadLabel}
       aria-label={interactive ? `Jump to ${countNoun(count, 'comment')}` : countNoun(count, 'comment')}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}

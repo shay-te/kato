@@ -44,13 +44,13 @@ export default function NewTaskAttachments({ files, onChange }) {
         <ul className="new-task-attachments-list">
           {files.map((file, index) => (
             <li key={`${file.name}-${file.size}-${index}`} className="new-task-attachment">
-              <span className="new-task-attachment-name" title={file.name}>{file.name}</span>
+              <span className="new-task-attachment-name" data-tooltip={file.name}>{file.name}</span>
               <span className="new-task-attachment-size">{humanSize(file.size)}</span>
               <button
                 type="button"
                 className="new-task-attachment-remove"
                 aria-label={`Remove ${file.name}`}
-                title="Remove"
+                data-tooltip="Remove"
                 onClick={() => onChange(removeAttachmentAt(files, index))}
               >
                 ×

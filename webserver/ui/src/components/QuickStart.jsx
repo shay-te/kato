@@ -218,7 +218,7 @@ function AgentStep({ agent, statuses, onPick, onChanged }) {
             onClick={() => onPick(choice.id)}
           >
             {choice.label}
-            {statuses[choice.id]?.installed && <span className="quick-start-chip-installed" title="Installed on this computer">installed</span>}
+            {statuses[choice.id]?.installed && <span className="quick-start-chip-installed" data-tooltip="Installed on this computer">installed</span>}
           </button>
         ))}
       </div>
@@ -246,8 +246,17 @@ function AgentSetup({ agent, status, progress, install, onChanged }) {
       </>
     );
   }
-  if (state === AGENT_STATE.SIGNED_OUT) {
+  if (state === AGENT_STATE.SIGNED_OUT && agent === 'claude') {
     return <ClaudeSignIn onChanged={onChanged} note="Installed — sign in with your Claude account now, or later: kato asks again on its main screen." />;
+  }
+  if (state === AGENT_STATE.SIGNED_OUT) {
+    return (
+      <p className="quick-start-note">
+        Installed — version {status.version}. Not signed in yet: run{' '}
+        <code className="quick-start-command">{status.login_command}</code> in a terminal (it opens your browser),
+        now or later — kato asks again on its main screen.
+      </p>
+    );
   }
   if (progress?.state === 'running') {
     return (
@@ -269,7 +278,7 @@ function AgentSetup({ agent, status, progress, install, onChanged }) {
           <button type="button" className="setup-wizard-btn setup-wizard-btn--primary" onClick={install}>
             Install {label}
           </button>
-          <code className="quick-start-command" title="What kato runs">{plan.command}</code>
+          <code className="quick-start-command" data-tooltip="What kato runs">{plan.command}</code>
         </div>
       ) : (
         <>

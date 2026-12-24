@@ -27,28 +27,26 @@ export default function ReviewLoopChip({ loop = null, taskId = '' }) {
   const hover = useHoverCard();
   const chip = reviewLoopChip(loop, now);
   if (!chip) { return null; }
+  const tooltip = hover.anchor && <ReviewLoopChipCard loop={loop} now={now} anchor={hover.anchor} />;
   return (
     <button
       ref={hover.ref}
       type="button"
       className={cx('review-loop-chip', `is-${chip.tone}`)}
       aria-label={`Review loop: ${chip.text}. Open the review loop.`}
-      onClick={() => { hover.close(); reviewLoopView.open(taskId); }}
-      onMouseEnter={hover.open}
-      onMouseLeave={hover.close}
-      onFocus={hover.open}
-      onBlur={hover.close}
+      onClick={() => { reviewLoopView.open(taskId); }}
     >
       <Icon name="loop" />
       <span className="review-loop-chip-name">Review loop</span>
       <span className="review-loop-chip-text">{chip.text}</span>
-      {hover.anchorRect && <ReviewLoopChipCard loop={loop} now={now} anchorRect={hover.anchorRect} />}
+      {tooltip}
     </button>
   );
 }
 
 // Mounted only while the card shows, so the model list is asked for on hover.
-function ReviewLoopChipCard({ loop, now, anchorRect }) {
+function ReviewLoopChipCard({ loop, now, anchor }) {
   const modelName = reviewerModelName(loop.model, useReviewerModelChoice());
-  return <TabTooltip anchorRect={anchorRect} model={reviewLoopCard(loop, now, { modelName })} placement="below" />;
+  const model = reviewLoopCard(loop, now, { modelName });
+  return <TabTooltip anchor={anchor} model={model} placement="below" />;
 }

@@ -2422,6 +2422,19 @@ body.kato-resizing .browser-page :is(iframe, object),
   color: $C-NEUTRAL-79;
 }
 
+// The agent label, with a warning beside it when that agent is not signed in.
+.consultation-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: $SPACE-4;
+}
+
+.consultation-signed-out {
+  display: inline-flex;
+  color: $C-ORANGE-50;
+}
+
+
 .consultation-field .settings-drawer-input {
   width: 100%;
   min-width: 0;
@@ -2485,8 +2498,22 @@ body.kato-resizing .browser-page :is(iframe, object),
 
 .consultation-transcript {
   flex: 1 1 auto;
-  overflow: auto;
+  min-width: 0;
+  /* Down only. A wide code block or table made the whole transcript scroll
+   * sideways, and bringing the newest turn into view then left it scrolled
+   * off its left edge. Wide content scrolls inside itself instead. */
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: $SPACE-16;
+
+  pre,
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  img { max-width: 100%; }
 }
 
 .consultation-meta {
@@ -2551,6 +2578,187 @@ body.kato-resizing .browser-page :is(iframe, object),
 
 .consultation-replies summary {
   cursor: pointer;
+
+  // Not flex: a flex summary loses its open/closed arrow.
+  svg { vertical-align: -2px; }
+
+  [data-icon="warning"] { color: $C-ORANGE-50; }
+}
+
+// A model's reply or failure, indented under its name with a guide line.
+.consultation-reply-body {
+  margin: $SPACE-6 0 $SPACE-4 $SPACE-7;
+  padding-left: $SPACE-16;
+  border-left: 1px solid $C-NEUTRAL-100-A10;
+
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+}
+
+.consultation-reply-error {
+  margin: 0 0 $SPACE-8;
+}
+
+// A running round: its steps as segments, then a row and a bar per model.
+.consultation-progress {
+  display: grid;
+  gap: $SPACE-10;
+  margin: $SPACE-8 0;
+  padding: $SPACE-12;
+  background: $C-NEUTRAL-100-A06;
+  border: 1px solid $C-NEUTRAL-100-A10;
+  border-radius: $RADIUS-8;
+  font-size: $TEXT-13;
+}
+
+.consultation-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: $SPACE-4 $SPACE-12;
+
+  span {
+    color: $C-NEUTRAL-64;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.consultation-progress-steps {
+  display: flex;
+  gap: $SPACE-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    flex: 1 1 0;
+    height: $SPACE-4;
+    background: $C-NEUTRAL-16;
+    border-radius: $RADIUS-PILL;
+  }
+
+  li.is-done { background: $C-GREEN-52; }
+  li.is-current { background: $C-CYAN-52; }
+}
+
+.consultation-progress-models {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax($SPACE-72, 30%);
+  align-items: center;
+  gap: $SPACE-8 $SPACE-10;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li { display: contents; }
+
+  svg { color: $C-NEUTRAL-64; }
+  .is-working svg { color: $C-CYAN-52; }
+  .is-done svg { color: $C-GREEN-52; }
+  .is-failed svg { color: $C-ORANGE-50; }
+}
+
+.consultation-progress-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.consultation-progress-state {
+  color: $C-NEUTRAL-64;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.consultation-progress-bar {
+  position: relative;
+  height: $SPACE-6;
+  overflow: hidden;
+  background: $C-NEUTRAL-16;
+  border-radius: $RADIUS-PILL;
+
+  > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    background: $C-CYAN-52;
+    border-radius: inherit;
+  }
+
+  .is-working > & > span {
+    width: 35%;
+    animation: consultation-progress-slide 1.4s ease-in-out infinite;
+  }
+
+  .is-done > & > span { width: 100%; background: $C-GREEN-52; }
+  .is-failed > & > span { width: 100%; background: $C-ORANGE-50; }
+}
+
+@keyframes consultation-progress-slide {
+  from { left: -35%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-working > .consultation-progress-bar > span {
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
+// Under a model stopped by a usage limit: when to try again, then what is left.
+.consultation-plan-limits {
+  display: grid;
+  gap: $SPACE-8;
+  font-size: $TEXT-13;
+
+  p { margin: 0; }
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: $SPACE-6 $SPACE-12;
+    margin: 0;
+    padding: $SPACE-8 $SPACE-12;
+    background: $C-NEUTRAL-100-A06;
+    border-radius: $RADIUS-8;
+  }
+
+  dl > div { display: contents; }
+
+  dt { color: $C-NEUTRAL-64; }
+
+  dd {
+    display: flex;
+    align-items: center;
+    gap: $SPACE-8;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-bar {
+    flex: none;
+    width: $SPACE-72;
+  }
+
+  .usage-bar.is-used-up .usage-bar-fill { background: $C-ORANGE-50; }
+}
+
+.consultation-plan-limits-retry {
+  align-self: start;
+  justify-self: start;
+  padding: $SPACE-4 $SPACE-10;
+  color: $C-ORANGE-50;
+  font-weight: 600;
+  background: $C-ORANGE-50-A10;
+  border: 1px solid $C-ORANGE-50-A35;
+  border-radius: $RADIUS-PILL;
+}
+
+.consultation-plan-limits-note {
+  color: $C-NEUTRAL-64;
 }
 
 .consultation-compose {
@@ -3101,10 +3309,7 @@ button#session-task-summary:hover { text-decoration: underline; }
  * It rendered as a flat oval scrolling along with the messages, for three
  * separate reasons, each of which is pinned by EventLogCss.test.js:
  *
- *   1. Not floating. The tooltip base ``[data-tooltip] { position: relative }``
- *      sits later in the sheet at the same specificity, so it replaced the
- *      ``sticky`` here. That base is ``:where()`` now and cannot out-rank a
- *      component again.
+ *   1. The jump button must stay sticky when it has a tooltip.
  *   2. Not round. #event-log is a flex COLUMN whose content overflows, so
  *      every child is asked to shrink. Bubbles cannot go below their content;
  *      a button with a fixed height can, down to its glyph — 34px wide by 17px
@@ -6951,13 +7156,6 @@ body.kato-resizing {
   padding: $SPACE-10 $SPACE-12;
   border-bottom: 1px solid $C-NEUTRAL-100-A06;
   flex-shrink: 0;
-  /* ``backdrop-filter`` below makes this nav its own stacking
-   * context, which trapped the tab buttons' hover tooltip
-   * (``::after``, z-index:1000) *behind* the later-painted
-   * ``.right-pane-body`` — the search box/tree rendered over it
-   * so the tooltip looked washed-out and clipped. Lifting the
-   * whole nav above the body fixes it without changing layout
-   * (``position: relative`` with no offsets is layout-neutral). */
   position: relative;
   z-index: 2;
   background: linear-gradient(180deg,
@@ -7624,22 +7822,7 @@ $FILES-PANE-INSET: $SPACE-6;
   background: $C-NEUTRAL-19;
 }
 
-/* Lift the header being pointed at above the ones below it.
- *
- * ``StickyHeader`` makes every repo header ``position: sticky`` with a
- * z-index, and a positioned element with a z-index is a STACKING CONTEXT:
- * the tooltip's ``z-index: 1000`` only ranks it inside its own header, not
- * against the page. Every header shares the same z, so the later ones in the
- * DOM win — and a tooltip that opens downward (they all do) lands over the
- * next card and is painted over by that card's header. Operator: "tooltip
- * goes under."
- *
- * ``:focus-within`` as well as ``:hover`` — the same tooltip opens on
- * ``:focus-visible`` for a keyboard operator, who never triggers hover.
- *
- * Only while pointed at, and only among these headers: 12 clears a sibling's
- * 4 and stays well under the error banner (50) and the modal layer, so this
- * cannot lift a repo row over anything that is meant to cover the pane. */
+// Keep the active sticky header above its siblings and below dialogs.
 .files-tab-repo-header:hover,
 .files-tab-repo-header:focus-within {
   --sticky-header-z: 12;
@@ -7718,40 +7901,6 @@ $FILES-PANE-INSET: $SPACE-6;
   color: $C-NEUTRAL-96;
 }
 
-// Tooltip variant: anchor the bubble's LEFT edge to the element and grow
-// RIGHT — for controls at the screen's left edge (the tasks rail), where a
-// centred bubble would run off the screen.
-[data-tooltip].tooltip-anchor-left:hover::after,
-[data-tooltip].tooltip-anchor-left:focus-visible::after {
-  left: 0;
-  right: auto;
-  transform: none;
-}
-
-[data-tooltip].tooltip-anchor-left:hover::before,
-[data-tooltip].tooltip-anchor-left:focus-visible::before {
-  left: $SPACE-8;
-  right: auto;
-  transform: none;
-}
-
-// Tooltip variant: anchor the bubble's RIGHT edge to the element and grow
-// LEFT (instead of the default centered, which overflows the panel's right
-// edge and gets clipped by the scroller). Used by the RO chip.
-[data-tooltip].tooltip-anchor-right:hover::after,
-[data-tooltip].tooltip-anchor-right:focus-visible::after {
-  left: auto;
-  right: 0;
-  transform: none;
-}
-
-[data-tooltip].tooltip-anchor-right:hover::before,
-[data-tooltip].tooltip-anchor-right:focus-visible::before {
-  left: auto;
-  right: $SPACE-8;
-  transform: none;
-}
-
 /* Per-repo "view commit" affordance + dropdown menu (FilesTab).
  * Round 26px button matching the toolbar's +/-/refresh affordances
  * above. Centred icon (no padding asymmetry), no border by default —
@@ -7791,7 +7940,6 @@ $FILES-PANE-INSET: $SPACE-6;
 .files-tab-repo-update-source-btn:disabled {
   opacity: 0.35;
   cursor: default;
-  pointer-events: none;
 }
 
 .files-tab-repo-update-source {
@@ -9730,14 +9878,14 @@ $FILES-PANE-INSET: $SPACE-6;
   color: $C-NEUTRAL-96;
 }
 
-// Claude Code not signed in (ClaudeSignInBanner): the sign-in's own note,
+// The agent in front not signed in (AgentSignInBanner): the sign-in's own note,
 // button, link and code box stack beside the banner's icon.
-.claude-sign-in-banner { align-items: flex-start; }
+.agent-sign-in-banner { align-items: flex-start; }
 
-.claude-sign-in-banner__body { display: flex; flex-direction: column; gap: $SPACE-6; min-width: 0; }
+.agent-sign-in-banner__body { display: flex; flex-direction: column; gap: $SPACE-6; min-width: 0; }
 
-.claude-sign-in-banner__body .quick-start-note,
-.claude-sign-in-banner__body .setup-wizard-error { margin: 0; }
+.agent-sign-in-banner__body .quick-start-note,
+.agent-sign-in-banner__body .setup-wizard-error { margin: 0; }
 
 /* "CLI not found" genuinely blocks the backend — a slightly firmer accent,
  * still amber (never red). */
@@ -10205,6 +10353,7 @@ $FILES-PANE-INSET: $SPACE-6;
   flex-direction: column;
   gap: $SPACE-8;
   pointer-events: none;
+  width: max-content;
   max-width: calc(100vw - 48px);
 }
 
@@ -10337,6 +10486,51 @@ $FILES-PANE-INSET: $SPACE-6;
   overflow-y: auto;
 }
 
+.toast-report {
+  display: grid;
+  grid-template-columns: $SPACE-12 fit-content(40%) minmax(0, 1fr);
+  column-gap: $SPACE-12;
+  list-style: none;
+  padding: 0;
+  margin-top: $SPACE-4;
+  border-top: $SPACE-1 solid $C-CYAN-78-A22;
+  overflow-wrap: anywhere;
+}
+
+.toast-report > li {
+  grid-column: 1 / -1;
+  padding: $SPACE-6 0;
+
+  & + li { border-top: $SPACE-1 solid $C-NEUTRAL-100-A06; }
+  &:last-child { padding-bottom: 0; }
+}
+
+.toast-repo {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+
+  strong { font-weight: 650; }
+  &[data-kind="success"] .toast-marker { color: $C-GREEN-52; }
+  &[data-kind="warning"] .toast-marker { color: $C-ORANGE-50; }
+  &[data-kind="error"] .toast-marker { color: $C-RED-71; }
+  &[data-kind="error"] .toast-detail { color: $C-RED-89; }
+}
+
+.toast-marker {
+  color: $C-CYAN-78;
+  text-align: center;
+  font-weight: 700;
+}
+
+.toast-detail { color: $C-NEUTRAL-75; }
+
+@media (max-width: 35rem) {
+  .toast-container .toast { min-width: 0; }
+  .toast-report { grid-template-columns: $SPACE-12 minmax(0, 1fr); }
+  .toast-detail { grid-column: 2; }
+}
+
 .toast-close {
   background: transparent;
   border: 0;
@@ -10363,235 +10557,9 @@ $FILES-PANE-INSET: $SPACE-6;
     opacity: 1;
   }
 }
-/* ----- custom tooltips -----
- * The browser-native ``title`` tooltip waits ~1.5s and renders in a
- * tiny system font. Buttons in kato use ``data-tooltip`` instead so
- * the text is readable (13px) and shows up fast (120ms delay). Native
- * tooltips on non-button elements (like the status dot ``<span>``)
- * are left alone — they're cheap and good enough for static labels.
- *
- * ``:where()`` so this is a BASE, not a winner. The tooltip only needs a
- * positioned ancestor for its ::before / ::after, and sticky / absolute /
- * fixed are all positioned already. As a bare ``[data-tooltip]`` it carried
- * (0,1,0) — a tie with any single class, settled by source order — so it
- * silently turned ``.event-log-scroll-bottom`` (sticky) and
- * ``.chat-sticky-prompt-comment-jump`` (absolute) into ``relative``, and the
- * jump-to-latest button scrolled away with the messages instead of floating.
- */
-:where([data-tooltip]) {
-  position: relative;
-}
-
-[data-tooltip]:hover::after,
-[data-tooltip]:focus-visible::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: $C-CYAN-17;
-  color: $C-NEUTRAL-96;
-  font: 13px/1.4 -apple-system, system-ui, sans-serif;
-  font-style: normal;
-  font-weight: 400;
-  padding: $SPACE-7 $SPACE-11;
-  border-radius: $RADIUS-5;
-  white-space: normal;
-  max-width: 320px;
-  width: max-content;
-  border: 1px solid $C-CYAN-17;
-  box-shadow: $SHADOW-27;
-  z-index: 1000;
-  pointer-events: none;
-  opacity: 0;
-  animation: kato-tooltip-fade 0.12s ease-out 0.03s forwards;
-  text-align: left;
-}
-
-[data-tooltip]:hover::before,
-[data-tooltip]:focus-visible::before {
-  content: "";
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 50%;
-  transform: translateX(-50%);
-  border: 6px solid transparent;
-  border-bottom-color: $C-CYAN-17;
-  z-index: 1000;
-  pointer-events: none;
-  opacity: 0;
-  animation: kato-tooltip-fade 0.12s ease-out 0.03s forwards;
-}
-
-[data-tooltip].tooltip-above:hover::after,
-[data-tooltip].tooltip-above:focus-visible::after {
-  top: auto;
-  bottom: calc(100% + 8px);
-}
-
-[data-tooltip].tooltip-above:hover::before,
-[data-tooltip].tooltip-above:focus-visible::before {
-  top: auto;
-  bottom: calc(100% + 2px);
-  border-bottom-color: transparent;
-  border-top-color: $C-CYAN-17;
-}
-
-[data-tooltip][disabled]:hover::after,
-[data-tooltip][disabled]:hover::before,
-[data-tooltip]:disabled:hover::after,
-[data-tooltip]:disabled:hover::before {
-  /* Disabled buttons should still surface their tooltip — that's
-   * usually how the operator learns *why* the button is disabled. */
-  animation: kato-tooltip-fade 0.12s ease-out 0.03s forwards;
-}
-
-/* …but a disabled control dims itself with element ``opacity``, and
- * CSS opacity on the host also fades its ::after/::before — so the
- * tooltip rendered see-through (the reported bug). Keep any
- * tooltip-bearing control fully opaque and push the "disabled" dim
- * onto its inner content (the icon/label) instead, so the tooltip
- * itself is always 100% opaque in every state. */
-[data-tooltip]:disabled,
-[data-tooltip][disabled] {
-  /* !important: this must beat every per-control ``:disabled``
-   * rule (they're more specific) so the tooltip host is never
-   * faded — that's the whole point of this fix. */
-  opacity: 1 !important;
-}
-
-[data-tooltip]:disabled > *,
-[data-tooltip][disabled] > * {
-  opacity: 0.4;
-}
-
-/* Tooltips on buttons near the right edge of their container would
- * otherwise be center-aligned and run off the side. ``tooltip-end``
- * anchors the tooltip's RIGHT edge to the trigger's right edge so it
- * grows to the LEFT instead. The arrow shifts to align under the
- * button rather than under the tooltip's centre.
- *
- * Width is capped tighter than the default (320px → 220px) because
- * tooltip-end buttons are typically inside narrow containers like
- * the sidebar (280px) — a 320px tooltip overflows the parent and
- * gets clipped by ``#layout: overflow:hidden``. The text wraps to
- * 3–4 lines when needed.
- *
- * The task header's action cluster gets the same treatment without
- * opting in per button: it is pinned to the window's right edge, so a
- * centre-anchored tooltip on ANY of those buttons runs off-screen and
- * is clipped. Folded into this selector list rather than restated, so
- * a button added to that group is covered automatically. */
-[data-tooltip].tooltip-end:hover::after,
-[data-tooltip].tooltip-end:focus-visible::after,
-.session-header-actions [data-tooltip]:hover::after,
-.session-header-actions [data-tooltip]:focus-visible::after {
-  left: auto;
-  right: 0;
-  transform: none;
-  max-width: 220px;
-}
-
-[data-tooltip].tooltip-end:hover::before,
-[data-tooltip].tooltip-end:focus-visible::before,
-.session-header-actions [data-tooltip]:hover::before,
-.session-header-actions [data-tooltip]:focus-visible::before {
-  left: auto;
-  right: 6px;
-  transform: none;
-}
-
-/* …but the header spans the whole window, so it keeps the roomier
- * default width instead of the narrow-sidebar 220px above. */
-.session-header-actions [data-tooltip]:hover::after,
-.session-header-actions [data-tooltip]:focus-visible::after {
-  max-width: 320px;
-}
-
-/* Mirror of tooltip-end for buttons near the LEFT edge of their container
- * (e.g. the chat copy button, indented just inside the chat panel): anchors
- * the tooltip's LEFT edge to the trigger and grows to the RIGHT, so it stays
- * inside the panel instead of being clipped on the left. */
-[data-tooltip].tooltip-start:hover::after,
-[data-tooltip].tooltip-start:focus-visible::after {
-  left: 0;
-  right: auto;
-  transform: none;
-  max-width: 220px;
-}
-
-[data-tooltip].tooltip-start:hover::before,
-[data-tooltip].tooltip-start:focus-visible::before {
-  left: 6px;
-  right: auto;
-  transform: none;
-}
-
-/* The plan view's action bar is stuck to the BOTTOM of a scrolling panel.
- * A tooltip hung below a button there overflowed the panel, which grew a
- * scrollbar, which moved the button out from under the mouse, which hid the
- * tooltip, which removed the scrollbar — the button could not be clicked.
- * So every tooltip in that bar opens ABOVE and grows toward the inside: from
- * the trailing buttons to the left, from the leading one to the right.
- * A group rule, like the task header's, so a button added there is covered. */
-.plan-proposal-actions [data-tooltip]:hover::after,
-.plan-proposal-actions [data-tooltip]:focus-visible::after {
-  top: auto;
-  bottom: calc(100% + 8px);
-  left: auto;
-  right: 0;
-  transform: none;
-  max-width: 280px;
-}
-
-.plan-proposal-actions [data-tooltip]:hover::before,
-.plan-proposal-actions [data-tooltip]:focus-visible::before {
-  top: auto;
-  bottom: calc(100% + 2px);
-  left: auto;
-  right: 6px;
-  transform: none;
-  border-bottom-color: transparent;
-  border-top-color: $C-CYAN-17;
-}
-
-.plan-proposal-actions .plan-proposal-discard[data-tooltip]:hover::after,
-.plan-proposal-actions .plan-proposal-discard[data-tooltip]:focus-visible::after {
-  left: 0;
-  right: auto;
-}
-
-.plan-proposal-actions .plan-proposal-discard[data-tooltip]:hover::before,
-.plan-proposal-actions .plan-proposal-discard[data-tooltip]:focus-visible::before {
-  left: 6px;
-  right: auto;
-}
-
-/* Combo: above + end (e.g. for buttons near bottom-right corners). */
-[data-tooltip].tooltip-above.tooltip-end:hover::after,
-[data-tooltip].tooltip-above.tooltip-end:focus-visible::after {
-  top: auto;
-  bottom: calc(100% + 8px);
-  left: auto;
-  right: 0;
-  transform: none;
-  max-width: 220px;
-}
-
-[data-tooltip].tooltip-above.tooltip-end:hover::before,
-[data-tooltip].tooltip-above.tooltip-end:focus-visible::before {
-  top: auto;
-  bottom: calc(100% + 2px);
-  left: auto;
-  right: 6px;
-  transform: none;
-  border-bottom-color: transparent;
-  border-top-color: $C-CYAN-17;
-}
-
 @keyframes kato-tooltip-fade {
-  to {
-    opacity: 1;
+  from {
+    opacity: 0;
   }
 }
 .notification-settings {
@@ -11966,6 +11934,67 @@ select.settings-drawer-input {
   background: $C-CYAN-52-A18;
 }
 
+.review-loop-settings {
+  .review-loop-pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $SPACE-8 $SPACE-16;
+  }
+
+  .review-loop-stages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21em), 1fr));
+    padding: $SPACE-12 0;
+    gap: $SPACE-8 $SPACE-16;
+    border: 0;
+  }
+
+  .review-loop-stages-legend {
+    float: none;
+    padding-top: $SPACE-12;
+  }
+}
+
+.settings-instructions {
+  border: 1px solid $C-NEUTRAL-100-A10;
+  border-radius: $RADIUS-6;
+  padding: 0 $SPACE-12;
+  font-size: $TEXT-13;
+
+  summary {
+    cursor: pointer;
+    padding: $SPACE-10 0;
+  }
+
+  .settings-drawer-source {
+    margin-left: $SPACE-8;
+  }
+
+  .settings-prompt-textarea {
+    min-height: 8em;
+    height: 10em;
+  }
+}
+
+.settings-prompt-preview {
+  color: $C-CYAN-78;
+  font-size: $TEXT-12;
+  margin-bottom: $SPACE-8;
+
+  pre {
+    margin: 0;
+    padding: $SPACE-12;
+    max-height: 18em;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: $C-NEUTRAL-96-A85;
+    background: $C-NEUTRAL-100-A06;
+    border-radius: $RADIUS-6;
+    line-height: 1.5;
+  }
+}
+
 .settings-prompt-editor {
   display: flex;
   flex-direction: column;
@@ -12194,28 +12223,6 @@ select.settings-drawer-input.is-compact {
   color: $C-NEUTRAL-96;
 }
 
-/* Portal tooltip for ⓘ icons — rendered at document.body to escape
- * the .settings-drawer-body overflow:auto clipping boundary. */
-.settings-field-tooltip {
-  position: fixed;
-  transform: translate(-50%, calc(-100% - 10px));
-  background: $C-CYAN-17;
-  color: $C-NEUTRAL-96;
-  font: 13px/1.5 -apple-system, system-ui, sans-serif;
-  font-style: normal;
-  font-weight: 400;
-  padding: $SPACE-7 $SPACE-11;
-  border-radius: $RADIUS-5;
-  white-space: pre-wrap;
-  max-width: 280px;
-  width: max-content;
-  text-align: left;
-  border: 1px solid $C-CYAN-17;
-  box-shadow: $SHADOW-27;
-  z-index: 9999;
-  pointer-events: none;
-}
-
 /* ===== Schema-driven settings panels (General / Claude agent /
  * Sandbox / Security scanner / Email & Slack / OpenHands / Docker /
  * AWS). Generic field rows rendered by SchemaSettingsPanel. ===== */
@@ -12314,69 +12321,80 @@ select.settings-drawer-input.is-compact {
   font-weight: 600;
 }
 
-/* ===== Task-tab hover card (TabTooltip) =========================
- * Portal-rendered into <body> so the tasks menu's scrolling list
- * can't clip it. position:fixed; coords come from JS. Never takes
- * pointer events — it mirrors the tab's hover, no dismiss logic. */
+// One fixed card for task previews, toolbar actions and field help.
 .tab-tooltip {
   position: fixed;
-  z-index: 1200;
+  z-index: 9999;
   width: max-content;
-  max-width: 380px;
-  background: $C-NEUTRAL-04;
-  border: 1px solid $C-CYAN-17;
-  border-radius: $RADIUS-10;
+  box-sizing: border-box;
+  max-width: min(30em, calc(100vw - $SPACE-16));
+  max-height: calc(100vh - $SPACE-16);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: $C-CYAN-17;
+  border: $SPACE-1 solid $C-CYAN-78-A22;
+  border-radius: $RADIUS-12;
   padding: $SPACE-12 $SPACE-14;
   box-shadow: $SHADOW-32;
   color: $C-NEUTRAL-96;
-  font-size: $TEXT-12;
+  font-size: $TEXT-13;
   line-height: 1.5;
   pointer-events: none;
-  opacity: 0;
-  animation: kato-tooltip-fade 0.14s ease-out forwards;
+  animation: kato-tooltip-fade 0.14s ease-out;
 }
 
 .tab-tooltip.is-measuring {
-  /* Off-screen first paint while JS measures height — no flash. */
-  opacity: 0;
+  visibility: hidden;
   animation: none;
 }
 
-.tab-tooltip.is-right {
-  transform-origin: top left;
+.tab-tooltip.is-scrollable {
+  pointer-events: auto;
+  overscroll-behavior: contain;
 }
 
-.tab-tooltip.is-left {
-  transform-origin: top right;
+.tab-tooltip.is-compact {
+  padding: $SPACE-7 $SPACE-10;
+  border-radius: $RADIUS-8;
 }
 
-.tab-tooltip.is-below {
-  transform-origin: top left;
-}
-
-.tab-tooltip.is-above {
-  transform-origin: bottom left;
-}
-
-/* How the trigger relates to the task ("Review loop of") — above its id. */
 .tab-tooltip-caption {
   margin: 0 0 $SPACE-4;
-  color: $C-NEUTRAL-64;
+  color: $C-CYAN-78;
   font-size: $TEXT-11;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 .tab-tooltip-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: $SPACE-8;
-  margin-bottom: $SPACE-6;
+  gap: $SPACE-6 $SPACE-8;
+  line-height: 1.35;
+}
+
+.tab-tooltip-icon {
+  color: $C-CYAN-78;
+  font-size: $TEXT-16;
+  flex-shrink: 0;
+  stroke-width: 2;
+}
+
+.tab-tooltip-head kbd {
+  margin-left: auto;
+  padding: $SPACE-2 $SPACE-6;
+  border: $SPACE-1 solid $C-CYAN-78-A22;
+  border-radius: $RADIUS-5;
+  color: $C-CYAN-90;
+  background: $C-NEUTRAL-00-A35;
+  font: 600 #{$TEXT-11}/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .tab-tooltip-dot {
-  width: 8px;
-  height: 8px;
+  width: $SPACE-8;
+  height: $SPACE-8;
   border-radius: $RADIUS-CIRCLE;
   flex-shrink: 0;
   background: $C-NEUTRAL-45;
@@ -12420,21 +12438,24 @@ select.settings-drawer-input.is-compact {
 }
 
 .tab-tooltip-id {
+  font-size: $TEXT-14;
+  font-weight: 650;
+  min-width: 0;
+}
+
+.tab-tooltip.is-compact .tab-tooltip-id {
   font-size: $TEXT-13;
-  font-weight: 700;
-  color: $C-NEUTRAL-96;
-  letter-spacing: 0.01em;
+  font-weight: 600;
 }
 
 .tab-tooltip-badge {
   margin-left: auto;
-  font-size: $TEXT-10;
+  font-size: $TEXT-11;
   font-weight: 600;
-  padding: $SPACE-2 $SPACE-7;
-  border-radius: var(--radius-pill);
-  white-space: nowrap;
+  padding: $SPACE-2 $SPACE-8;
+  border-radius: $RADIUS-PILL;
   background: $C-NEUTRAL-100-A06;
-  color: $C-NEUTRAL-64;
+  color: $C-NEUTRAL-75;
 }
 
 .tab-tooltip-badge.is-work {
@@ -12462,25 +12483,31 @@ select.settings-drawer-input.is-compact {
   color: $C-ORANGE-50;
 }
 
+.tab-tooltip-summary, .tab-tooltip-description {
+  margin: 0;
+  color: $C-NEUTRAL-83;
+  white-space: pre-wrap;
+}
+
+.tab-tooltip-head + p {
+  margin-top: $SPACE-6;
+}
+
 .tab-tooltip-summary {
-  margin: 0 0 $SPACE-8 0;
   color: $C-CYAN-90;
-  /* Wrap, but cap at ~3 lines so a verbose ticket title doesn't
-   * make a giant card. */
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .tab-tooltip-rows {
-  margin: 0;
-  padding-top: $SPACE-8;
-  border-top: 1px solid $C-CYAN-17;
+  margin: $SPACE-10 0 0;
+  padding: $SPACE-8 $SPACE-10;
+  background: $C-NEUTRAL-00-A35;
+  border-radius: $RADIUS-8;
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  align-items: baseline;
   column-gap: $SPACE-12;
-  row-gap: $SPACE-4;
+  row-gap: $SPACE-5;
+  font-variant-numeric: tabular-nums;
 }
 
 .tab-tooltip-row {
@@ -12488,17 +12515,26 @@ select.settings-drawer-input.is-compact {
 }
 
 .tab-tooltip-row dt {
-  color: $C-NEUTRAL-45;
-  font-size: $TEXT-10;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding-top: $SPACE-1;
+  color: $C-NEUTRAL-75;
+  font-size: $TEXT-12;
+  font-weight: 500;
 }
 
 .tab-tooltip-row dd {
   margin: 0;
   color: $C-NEUTRAL-96;
-  word-break: break-word;
+}
+
+.tab-tooltip-row dd.tone-highlight {
+  color: $C-CYAN-78;
+  font-weight: 650;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-tooltip {
+    animation: none;
+  }
 }
 
 .tab-tooltip-row dd.tone-warn {
@@ -13575,12 +13611,6 @@ button.agent-map-card {
 
 .pull-request-list-toggle { position: relative; }
 
-/* Open, the list says all its tooltip does — and the tooltip would sit on it. */
-.pull-request-list-toggle[aria-expanded="true"]::before,
-.pull-request-list-toggle[aria-expanded="true"]::after {
-  display: none;
-}
-
 .pull-request-list-badge {
   position: absolute;
   top: 0;
@@ -13981,17 +14011,6 @@ button.agent-map-card {
   border-radius: $RADIUS-PILL;
   background: $C-GREEN-52;
   cursor: default;
-}
-
-/* Narrower than the shared tooltip default. The anchor is a 9px dot at the
- * bottom-right of a pane that is often narrow, and a CSS tooltip has no way
- * to detect an edge and reflow — it just gets clipped by whichever ancestor
- * hides overflow (the operator's screenshot: the left third of the text
- * sliced off at the pane boundary). A smaller box plus the short text in
- * ChatCostDot.jsx keeps it inside. */
-.chat-cost-dot[data-tooltip]:hover::after,
-.chat-cost-dot[data-tooltip]:focus-visible::after {
-  max-width: 190px;
 }
 
 .chat-cost-dot--moderate {

@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { submitOnShortcut } from '../../utils/submitShortcut.js';
+import { scrollToBottom } from '../../utils/scrollUtils.js';
 import Icon, { BusyIcon } from '../Icon.jsx';
 import CopyResponseButton from '../CopyResponseButton.jsx';
 import { StickyPrompt } from '../EventLog.jsx';
 import MarkdownContent from '../MarkdownContent.jsx';
+import AgentPlanLimits from './AgentPlanLimits.jsx';
+import ConsultationProgress from './ConsultationProgress.jsx';
 import DelphiDecisions from './DelphiDecisions.jsx';
 import ConsultationTitle from './ConsultationTitle.jsx';
-import { consultationModelLabel } from './consultationOptions.js';
+import { consultationModelLabel, consultationQuestionBlock } from './consultationOptions.js';
+import { isUsageLimitError } from '../../utils/agentPlanLimits.js';
 
 function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspaceReady }) {
   const [confirm, setConfirm] = useState(false);
@@ -25,7 +30,13 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
   const visibleReplies = delphi ? turn.replies.filter((reply) => reply.error) : turn.replies;
   const replyList = visibleReplies.map((reply) => {
     const label = consultationModelLabel(reply);
-    const content = reply.error ? <p>{reply.error}</p> : (
+    const limits = isUsageLimitError(reply.error) && <AgentPlanLimits backend={reply.backend} />;
+    const content = reply.error ? (
+      <>
+        <p className="consultation-reply-error">{reply.error}</p>
+        {limits}
+      </>
+    ) : (
       <>
         <MarkdownContent>{reply.text}</MarkdownContent>
         <CopyResponseButton label={`reply from ${label}`} getText={() => reply.text} />
@@ -35,7 +46,7 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
     return (
       <details key={`${reply.backend}:${reply.model}`}>
         <summary><Icon name={icon} /> {label}</summary>
-        {content}
+        <div className="consultation-reply-body">{content}</div>
       </details>
     );
   });
@@ -49,7 +60,7 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
   );
   const progressLabel = delphi ? 'Running Delphi review' : revised ? 'Reviewing the draft' : 'Consulting the selected models';
   const progress = turn.pending && (
-    <p role="status"><Icon name="spinner" spin /> {progressLabel}</p>
+    <ConsultationProgress progress={turn.progress} label={progressLabel} />
   );
   const error = turn.error && <p className="consultation-feedback" role="alert">{turn.error}</p>;
   const saveTitle = workspaceReady ? undefined : 'Prepare the task workspace before saving a plan.';
@@ -77,12 +88,12 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
       <MarkdownContent>{turn.answer}</MarkdownContent>
       <div className="consultation-answer-actions">
         <CopyResponseButton getText={() => turn.answer} />
-        <button type="button" className="plan-action" title={reviewTitle}
+        <button type="button" className="plan-action" data-tooltip={reviewTitle}
           disabled={busy || running || !workspaceReady} onClick={() => onReview(turn.id)}>
           <Icon name="loop" /> Review again
         </button>
         <button type="button" className="plan-action" onClick={savePlan} disabled={busy || !workspaceReady}
-          title={saveTitle}>
+          data-tooltip={saveTitle}>
           <Icon name="notes" /> {saveLabel}
         </button>
       </div>
@@ -103,22 +114,29 @@ function ConsultationTurn({ turn, onSavePlan, onReview, busy, running, workspace
   );
 }
 
-export default function ConsultationChat({ consultation, onPlanSaved }) {
+export default function ConsultationChat({ consultation, onPlanSaved, onEditModels }) {
   const { state, workspaceReady, error, busy, act } = consultation;
   const [question, setQuestion] = useState('');
   const [stopping, setStopping] = useState(false);
-  const latest = useRef(null);
+  const transcript = useRef(null);
   const running = !!state?.running;
+  const blockedReason = consultationQuestionBlock(consultation, question);
+  const submitBlocked = !!blockedReason;
 
   useEffect(() => {
     if (!running) { setStopping(false); }
-    latest.current?.scrollIntoView?.({ block: 'nearest' });
+    scrollToBottom(transcript.current);
   }, [running, state?.turns.length]);
 
   async function send(event) {
     event.preventDefault();
+    if (submitBlocked) { return; }
     const result = await act({ method: 'POST', body: { question } });
     if (result?.ok) { setQuestion(''); }
+  }
+
+  function onQuestionKeyDown(event) {
+    submitOnShortcut(event, () => { event.currentTarget.form.requestSubmit(); });
   }
 
   async function stop() {
@@ -145,34 +163,37 @@ export default function ConsultationChat({ consultation, onPlanSaved }) {
     return <ConsultationTurn key={turn.id} turn={turn} onSavePlan={savePlan} onReview={review}
       busy={busy} running={running} workspaceReady={workspaceReady} />;
   });
+  const modelNames = state.participants.map(consultationModelLabel).join(', ');
+  const modelsLine = modelNames ? `${state.participants.length} models: ${modelNames}` : '0 models';
   const intro = !turnList.length && <p>Ask for a plan, compare approaches, or request a second opinion.</p>;
-  const issue = error || (!workspaceReady && 'Prepare the task workspace before asking a question.');
+  const issue = error || (!workspaceReady && blockedReason);
   const feedback = issue && <p className="consultation-feedback" role="alert">{issue}</p>;
-  const submitBlocked = busy || !workspaceReady || !question.trim();
-  const submitTitle = !workspaceReady ? 'Prepare the task workspace before asking a question.' : 'Enter a question to consult the models.';
+  const submitTitle = blockedReason || 'Ask the selected models (Cmd+Enter or Ctrl+Enter).';
   const action = running ? (
     <button type="button" className="plan-action is-danger" onClick={stop} disabled={busy || stopping}
-      title="Stop this consultation and cancel outstanding model calls.">
+      data-tooltip="Stop this consultation and cancel outstanding model calls.">
       <BusyIcon busy={stopping} idle="stop" /> Stop
     </button>
   ) : (
-    <button type="submit" className="plan-action is-primary" disabled={submitBlocked} title={submitTitle}>
+    <button type="submit" className="plan-action is-primary" disabled={submitBlocked} data-tooltip={submitTitle}
+      aria-keyshortcuts="Meta+Enter Control+Enter">
       <BusyIcon busy={busy} idle="send" /> Ask models
     </button>
   );
 
   return (
     <section className="consultation-chat" aria-label="Consultation chat">
-      <ConsultationTitle name={state.name} busy={busy} running={running} onRename={rename} />
-      <div className="consultation-transcript">
-        <p className="consultation-meta"><Icon name="check-double" /> {state.participants.length} models</p>
+      <ConsultationTitle name={state.name} busy={busy} running={running} onRename={rename}
+        onEditModels={onEditModels} />
+      <div className="consultation-transcript" ref={transcript}>
+        <p className="consultation-meta"><Icon name="check-double" /> {modelsLine}</p>
         {intro}
         {turnList}
-        <div ref={latest} />
       </div>
       <form className="consultation-compose" onSubmit={send}>
         {feedback}
         <textarea className="settings-drawer-input" value={question} onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={onQuestionKeyDown}
           placeholder="Ask your consultants…" aria-label="Question for consultants" rows={2} maxLength={24000} />
         {action}
       </form>

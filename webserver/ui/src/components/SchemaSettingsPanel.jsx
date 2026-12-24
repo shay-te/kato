@@ -178,7 +178,6 @@ export function SchemaField({ field, value, onChange, disabledReason = '' }) {
     field.help,
     field.warning && `⚠ ${field.warning}`,
     field.danger && `⛔ ${field.danger}`,
-    `Environment variable: ${field.key}`,
   ].filter(Boolean).join('\n\n');
   const options = isSelect ? schemaSelectOptions(field) : [];
   const hasIcons = options.some((option) => option.icon);
@@ -213,7 +212,7 @@ export function SchemaField({ field, value, onChange, disabledReason = '' }) {
             {sourceLabel(field.source)}
           </span>
         )}
-        <FieldInfoTip text={tipText} />
+        <FieldInfoTip label={field.label} fieldKey={field.key} text={tipText} />
       </span>
 
       {isBool ? (

@@ -15,7 +15,7 @@ export default function ReviewLoopTabBadge({ loop = null }) {
       className={cx('tab-review-loop-badge', `is-${chip.tone}`)}
       role="img"
       aria-label={`Review loop: ${chip.running ? 'running' : chip.text}`}
-      title={`Review loop — ${reviewLoopSentence(loop, Date.now() / 1000)}`}
+      data-tooltip={`Review loop — ${reviewLoopSentence(loop, Date.now() / 1000)}`}
     >
       <Icon name="loop" spin={chip.running} />
     </span>

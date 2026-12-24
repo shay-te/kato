@@ -53,6 +53,24 @@ read-only fallback (precedence: shell env > `settings.json` > `.env`).
 4. When you're happy, click **Done — Push** — Kato pushes the branch, opens the
    PR, and moves the ticket to *In Review*.
 
+## Configure the review loop
+
+Open **Settings → Review loop**. For manual reviews, choose the reviewer
+model, round limit and stages. These choices save immediately in this browser
+and stay in sync with the task pane. Automatic reviews use the default model
+and stages and take their round limit from the task tag.
+
+For both kinds of review, set the timeout for each independent review or
+expand **Reviewer**, **Fixer**, **Self-check** or **Testing** instructions.
+Use **View built-in prompt** to see an example with placeholder task data.
+Add up to 4,000 characters per stage and click **Save**. Clear a field and
+save to restore the built-in behavior.
+
+Kato saves these settings locally in `~/.kato/settings.json` by default.
+The timeout applies to the next review. New and resumed loops use the saved
+instructions. Only the corresponding stage receives each addition, so keep
+secrets out of the text you send to the model.
+
 ## Review follow-up edits
 
 The `kato:review-loop` tag requests one automatic review loop per task. The

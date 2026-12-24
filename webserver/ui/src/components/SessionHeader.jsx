@@ -23,7 +23,7 @@ import { usePushApproval } from '../hooks/usePushApproval.js';
 import { useTaskPublish } from '../hooks/useTaskPublish.js';
 import { useSourceUpdate } from '../hooks/useSourceUpdate.js';
 import { cx } from '../utils/cx.js';
-import { lastActionSuffix, recordGitActionNow } from '../utils/lastGitAction.js';
+import { gitActionTooltip, recordGitActionNow } from '../utils/lastGitAction.js';
 import { deriveTabStatus, tabStatusTitle } from '../utils/tabStatus.js';
 import { deriveAgentStatus } from '../utils/agentStatus.js';
 import { SESSION_LIFECYCLE } from '../hooks/useSessionStream.js';
@@ -316,18 +316,12 @@ export default function SessionHeader({
     gitBlockedReason = 'Another git action is already running — only one at a time.';
   }
   const gitDisabled = gitBlockedReason !== '';
-  const pushTitle = gitBlockedReason
-    || 'Push this task branch to its remote (safe to click again — a no-op if '
-      + 'everything is already pushed).'
-      + lastActionSuffix(session.task_id, 'push', 'pushed');
-  const pullTitle = gitBlockedReason
-    || 'Pull the task branch from its remote into the workspace clone (safe to '
-      + 'click again — the toast reports "already in sync" if there is nothing).'
-      + lastActionSuffix(session.task_id, 'pull', 'pulled');
-  // A plan sub-task merges its main task's branch, not master: named here.
-  const mergeTitle = gitBlockedReason
-    || (mergeButtonTitle(taskPublish.mergeBranch, agentName)
-      + lastActionSuffix(session.task_id, 'merge', 'merged'));
+  const pushTip = gitActionTooltip(session.task_id, 'push',
+    'Send this task branch to its remote. If everything is already pushed, nothing changes.', gitBlockedReason);
+  const pullTip = gitActionTooltip(session.task_id, 'pull',
+    'Bring remote changes into the workspace clone. Kato tells you if the branch is already in sync.', gitBlockedReason);
+  const mergeTip = gitActionTooltip(session.task_id, 'merge',
+    mergeButtonTitle(taskPublish.mergeBranch, agentName), gitBlockedReason);
   const mergeAriaLabel = mergingDefault ? 'Merging…' : mergeButtonLabel(taskPublish.mergeBranch);
   // PR + Update-source also honour "one git op at a time" (gitDisabled), on
   // top of their own guards (PR: skip when every repo already has one).
@@ -414,7 +408,8 @@ export default function SessionHeader({
             // ``tabStatusTitle(baseStatus)``, a second derivation off the
             // polled ``working`` flag, so the dot and its tooltip could
             // describe different states.
-            title={agent.title}
+            data-tip-title={agentName}
+            data-tooltip={agent.title}
           />
           <strong id="session-task-id">{session.task_id}</strong>
           {/* The branch, when the task has one of its own (New task's
@@ -423,7 +418,7 @@ export default function SessionHeader({
           {taskBranchOfItsOwn(session) && (
             <span
               id="session-task-branch"
-              title={`Works on branch ${session.branch_name}`}
+              data-tooltip={`Works on branch ${session.branch_name}`}
             >
               {session.branch_name}
             </span>
@@ -434,7 +429,8 @@ export default function SessionHeader({
           <button
             type="button"
             id="session-task-summary"
-            title="Read the task's description"
+            data-tip-title={session.task_id}
+            data-tooltip="Read the task's description"
             onClick={() => taskDefinitionView.open(session.task_id)}
           >
             {taskSummary}
@@ -467,7 +463,7 @@ export default function SessionHeader({
             id="session-push"
             type="button"
             className="session-action"
-            data-tooltip={pushTitle}
+            {...pushTip}
             onClick={taskPublish.push}
             disabled={gitDisabled}
             aria-label={pushButtonLabel}
@@ -478,7 +474,7 @@ export default function SessionHeader({
             id="session-merge-default"
             type="button"
             className="session-action"
-            data-tooltip={mergeTitle}
+            {...mergeTip}
             onClick={onMergeDefault}
             disabled={gitDisabled}
             aria-label={mergeAriaLabel}
@@ -489,7 +485,7 @@ export default function SessionHeader({
             id="session-pull"
             type="button"
             className="session-action"
-            data-tooltip={pullTitle}
+            {...pullTip}
             onClick={onPull}
             disabled={gitDisabled}
             aria-label={pullButtonLabel}
@@ -593,6 +589,7 @@ function placeholderButton(b) {
       disabled
       tabIndex={-1}
       aria-label={b.label}
+      data-tooltip="Select a task to use this action."
     >
       <Icon name={b.icon} />
     </button>

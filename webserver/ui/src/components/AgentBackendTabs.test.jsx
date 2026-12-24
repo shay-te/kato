@@ -678,7 +678,7 @@ describe('AgentBackendTabs — the session id chip', () => {
     render(<AgentBackendTabs taskId="T1" />);
 
     const chip = await screen.findByText(/^sid:aaaa1111…$/);
-    expect(chip.getAttribute('title')).toMatch(/session id: aaaa1111-2222/);
+    expect(chip.getAttribute('data-tooltip')).toMatch(/session id: aaaa1111-2222/);
   });
 
   it('shows nothing when the chat has no session id yet', async () => {

@@ -259,7 +259,7 @@ class TranscriptUsageTests(unittest.TestCase):
     # ----- what it cost -----
 
     def test_each_message_is_priced_at_its_own_models_rates(self) -> None:
-        # Opus 5.5: $4 in / $20 out / $0.20 read.  Sonnet 5.5: $2 / $10 / $0.20.
+        # Opus 5.5: $4 in / $20 out / $0.20 read.  Sonnet 5.5: $2 / $10 / $0.10.
         self._write(
             _line('a', _usage(1_000_000, 100_000, 5_000_000, 0), model='claude-opus-5-5'),
             _line('b', _usage(1_000_000, 100_000, 5_000_000, 0), model='claude-sonnet-5-5'),
@@ -268,8 +268,8 @@ class TranscriptUsageTests(unittest.TestCase):
         opus = usage['models']['claude-opus-5-5']['cost']
         sonnet = usage['models']['claude-sonnet-5-5']['cost']
         self.assertEqual(opus, {'output': 2.0, 'fresh': 4.0, 'cache_read': 1.0, 'total': 7.0})
-        self.assertEqual(sonnet, {'output': 1.0, 'fresh': 2.0, 'cache_read': 1.0, 'total': 4.0})
-        self.assertEqual(usage['cost'], {'output': 3.0, 'fresh': 6.0, 'cache_read': 2.0, 'total': 11.0})
+        self.assertEqual(sonnet, {'output': 1.0, 'fresh': 2.0, 'cache_read': 0.5, 'total': 3.5})
+        self.assertEqual(usage['cost'], {'output': 3.0, 'fresh': 6.0, 'cache_read': 1.5, 'total': 10.5})
         self.assertEqual(usage['unpriced_models'], [])
 
     def test_a_model_switched_mid_task_is_split_by_who_answered(self) -> None:

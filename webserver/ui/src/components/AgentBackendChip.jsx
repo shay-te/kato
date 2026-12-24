@@ -28,7 +28,7 @@ export default function AgentBackendChip({ backend }) {
   return (
     <span
       className={`agent-backend-chip agent-backend-chip-${key}`}
-      title={`This chat runs on ${label}`}
+      data-tooltip={`This chat runs on ${label}`}
     >
       {label}
     </span>

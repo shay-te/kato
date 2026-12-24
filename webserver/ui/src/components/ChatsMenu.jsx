@@ -272,7 +272,7 @@ export default function ChatsMenu({
             // the agent chip, and a hover label repeating that only had
             // somewhere to be clipped. The switch hint stays, because
             // "clicking this replaces your current chat" is not visible.
-            title={chat.active
+            data-tooltip={chat.active
               ? undefined
               : 'Switch back to this chat — the next message resumes it.'}
           >
@@ -291,7 +291,7 @@ export default function ChatsMenu({
             onClick={() => setRenaming({ sid, value: String(chat.name || '') })}
             disabled={busy}
             aria-label={`Rename ${title}`}
-            title="Rename this chat"
+            data-tooltip="Rename this chat"
           >
             <span aria-hidden="true">✎</span>
           </button>

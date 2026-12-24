@@ -4,6 +4,7 @@
 // close button); click selects, close button closes, middle-click
 // closes, Ctrl/Cmd+W closes the focused tab.
 
+import TooltipLayer from './TooltipLayer.jsx';
 import { beforeEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 
@@ -128,7 +129,7 @@ describe('FileTabStrip', () => {
     render(
       <FileTabStrip tabs={[tab()]} activeKey={null} onSelect={() => {}} onClose={() => {}} />,
     );
-    expect(screen.getByTitle('client/src/auth.py')).toBeInTheDocument();
+    expect(screen.getByLabelText('client/src/auth.py')).toBeInTheDocument();
   });
 
   test('a vertical mouse wheel scrolls the strip horizontally (useHorizontalWheelScroll wired up)', () => {
@@ -314,7 +315,7 @@ describe('FileTabStrip — the plan board tab', () => {
       />,
     );
     const pill = container.querySelector('.file-tab');
-    expect(pill).toHaveAttribute('title', 'T1 Plan board');
+    expect(pill).toHaveAttribute('data-tooltip', 'T1 Plan board');
     expect(pill.querySelector('[data-icon="board"]')).not.toBeNull();
     expect(within(pill).getByText('T1 Plan board')).toBeInTheDocument();
     expect(pill.querySelector('.file-tab-view-toggle')).toBeNull();
@@ -498,7 +499,7 @@ describe('FileTabStrip — drag to reorder', () => {
     return onReorder;
   }
 
-  const pill = (name) => screen.getByTitle(`client/${name}`);
+  const pill = (name) => screen.getByLabelText(`client/${name}`);
 
   function dragOnto(fromName, toName) {
     const data = new Map();
@@ -708,7 +709,7 @@ describe('FileTabStrip — review-loop tabs share the strip with file tabs', () 
       ],
     });
     const all = [...container.querySelectorAll('.file-tab')];
-    expect(all.map((el) => el.dataset.reviewLoopTask || el.title)).toEqual([
+    expect(all.map((el) => el.dataset.reviewLoopTask || el.dataset.tooltip)).toEqual([
       'client/src/auth.py', 'client/src/other.py', 'UNA-1', 'client/src/from-loop.py', 'UNA-2',
     ]);
     // A divider before each loop that comes right after a file — not between a
@@ -822,6 +823,7 @@ describe('a review loop tab names its task', () => {
       strip((taskId) => (taskId === 'UNA-3462' ? taskTooltipModelFor(session, null, false, 'Review loop of') : null));
       const loopTab = document.querySelector('[data-review-loop-task="UNA-3462"]');
       expect(loopTab.getAttribute('title')).toBeNull(); // the card, not a native title on top of it
+      render(<TooltipLayer />);
       fireEvent.mouseEnter(loopTab);
       act(() => { vi.advanceTimersByTime(400); });
       const card = document.querySelector('.tab-tooltip');
@@ -837,10 +839,10 @@ describe('a review loop tab names its task', () => {
     }
   });
 
-  test('a task not in the list keeps the plain title', () => {
+  test('a task not in the list keeps the plain tooltip', () => {
     strip(() => null);
     const loopTab = document.querySelector('[data-review-loop-task="UNA-3462"]');
-    expect(loopTab.getAttribute('title')).toBe('Review loop — UNA-3462');
+    expect(loopTab.getAttribute('data-tooltip')).toBe('Review loop — UNA-3462');
   });
 });
 

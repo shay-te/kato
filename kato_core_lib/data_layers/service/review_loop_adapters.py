@@ -16,7 +16,6 @@ lib's ports with kato's own machinery and builds the service:
 
 from __future__ import annotations
 
-import os
 import threading
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -26,26 +25,22 @@ from review_loop_core_lib.review_loop_core_lib.data.state import ReviewLoopState
 from review_loop_core_lib.review_loop_core_lib.ports import (
     ChatReadiness,
     ChatTurnEnd,
-    LoopWording,
 )
 from review_loop_core_lib.review_loop_core_lib.runner import RunnerOptions
 from review_loop_core_lib.review_loop_core_lib.service import ReviewLoopService
 from review_loop_core_lib.review_loop_core_lib.store import ReviewLoopStore
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
-    wrap_untrusted_workspace_content,
-)
 
 from kato_core_lib.helpers.explain_mode_utils import is_explain_mode
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
+from kato_core_lib.helpers.kato_settings_store_utils import live_setting
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.mission_logging_utils import log_mission_step
 from kato_core_lib.helpers.plan_mode_store import PLAN_MODE, task_permission_mode
 from kato_core_lib.helpers.planning_hold_store import held_permission_mode
 from kato_core_lib.helpers.review_loop_guidance import (
-    REVIEW_LOOP_STAGE_HEADER,
-    REVIEW_LOOP_FINDINGS_HEADER,
-    REVIEW_LOOP_FIXER_GUIDANCE,
-    REVIEW_LOOP_REVIEWER_GUIDANCE,
+    BUILTIN_WORDING,
+    REVIEW_TIMEOUT_ENV,
+    with_review_loop_instructions,
 )
 from kato_core_lib.data_layers.service.read_only_investigation import read_only_task_investigation
 from kato_core_lib.helpers.workspace_repo_utils import (
@@ -61,16 +56,15 @@ REVIEW_LOOPS_DIR_ENV = 'KATO_REVIEW_LOOPS_DIR'
 # takes longer, and on Windows the one-shot is slower still — a review that
 # times out fails the whole loop. Generous by default (2h, matching the fix
 # turn), lowerable via ``KATO_REVIEW_LOOP_TIMEOUT_SECONDS``.
-REVIEW_TIMEOUT_ENV = 'KATO_REVIEW_LOOP_TIMEOUT_SECONDS'
 DEFAULT_REVIEW_TIMEOUT_SECONDS = 7200
 
 
 def review_timeout_seconds() -> int:
     """The configured per-review timeout (seconds), clamped to >= 60."""
-    raw = os.environ.get(REVIEW_TIMEOUT_ENV, '')
+    raw = live_setting(REVIEW_TIMEOUT_ENV)
     try:
         value = int(float(raw)) if raw.strip() else DEFAULT_REVIEW_TIMEOUT_SECONDS
-    except (TypeError, ValueError):
+    except (ValueError, OverflowError):
         value = DEFAULT_REVIEW_TIMEOUT_SECONDS
     return max(60, value)
 _RESTART_REASON = 'kato restarted while the loop was running'
@@ -214,7 +208,7 @@ class KatoReviewer(object):
             prompt,
             log_label=f'{task_id} review loop',
             cancel_event=cancel_event,
-            timeout_seconds=self._timeout_seconds,
+            timeout_seconds=self._timeout_seconds or review_timeout_seconds(),
             # The model the operator picked for this loop ('' = the backend's).
             model=model,
         )
@@ -319,17 +313,9 @@ def build_review_loop_service(
         reviewer=KatoReviewer(
             implementation_service=implementation_service,
             workspace_manager=workspace_manager,
-            timeout_seconds=review_timeout_seconds(),
         ),
-        wording=LoopWording(
-            wrap_untrusted=lambda text, source: wrap_untrusted_workspace_content(
-                text, source_path=source,
-            ),
-            findings_header=REVIEW_LOOP_FINDINGS_HEADER,
-            stage_header=REVIEW_LOOP_STAGE_HEADER,
-            reviewer_guidance=REVIEW_LOOP_REVIEWER_GUIDANCE,
-            findings_guidance=REVIEW_LOOP_FIXER_GUIDANCE,
-        ),
+        wording=BUILTIN_WORDING,
+        customize_wording=with_review_loop_instructions,
         observer=_loop_observer(get_logger, on_finished),
         can_start=lambda task_id: review_loop_refusal(
             task_id,

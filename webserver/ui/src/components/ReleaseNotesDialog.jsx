@@ -40,7 +40,7 @@ export default function ReleaseNotesDialog({ onClose }) {
     <ModalShell ariaLabel="Release notes" title="Release notes" extraClass="release-notes-dialog" onClose={onClose}>
       <div className="release-notes-body">
         <div className="release-notes-toolbar">
-          <code className="release-notes-path" title={data?.path || ''}>{data?.path || ''}</code>
+          <code className="release-notes-path" data-tooltip={data?.path || ''}>{data?.path || ''}</code>
           <button type="button" className="release-notes-command" disabled={!data?.path}
             onClick={(event) => copy(data?.path, event)}>
             {copied ? 'Copied' : 'Copy path'}

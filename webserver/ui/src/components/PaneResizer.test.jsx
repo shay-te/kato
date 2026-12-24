@@ -16,7 +16,7 @@ describe('PaneResizer', () => {
     );
     const node = container.querySelector('#right-pane-resizer');
     expect(node).toBeInTheDocument();
-    expect(node).toHaveAttribute('title', 'Drag to resize');
+    expect(node).toHaveAttribute('data-tooltip', 'Drag to resize');
   });
 
   test('mousedown on the handle fires onPointerDown', () => {

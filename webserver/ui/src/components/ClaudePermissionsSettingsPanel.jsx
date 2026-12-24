@@ -132,7 +132,7 @@ export default function ClaudePermissionsSettingsPanel({ open = true }) {
                           <div className="settings-permission-target">
                             <span className="settings-permission-tool">{row.tool}</span>
                             {row.command && (
-                              <code className="settings-perm-command" title={row.command}>
+                              <code className="settings-perm-command" data-tooltip={row.command}>
                                 {row.command}
                               </code>
                             )}

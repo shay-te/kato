@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from multi_chat_core_lib.multi_chat_core_lib.consultation import ConsultationError, consult, selection
 from multi_chat_core_lib.multi_chat_core_lib.delphi import plan_with_decisions
+from multi_chat_core_lib.multi_chat_core_lib.progress import RoundProgress
 
 _LOG = logging.getLogger(__name__)
 
@@ -64,8 +65,8 @@ class MultiChatService(object):
             if review_of is not None:
                 index, source = self._finished_turn(state, review_of)
                 question = source['question']
-                participants = [{key: reply[key] for key in ('backend', 'model')} for reply in source['replies']]
-                config = {'participants': participants, 'master': participants.index(source['master'])}
+                # The panel set NOW reviews it, not the one that wrote the answer: a model the
+                # operator replaced (one the account no longer has) failed every Review again.
                 history = history[:index]
             pending = {
                 'id': uuid4().hex, 'question': question, 'answer': '', 'asked_at': time(),
@@ -123,8 +124,20 @@ class MultiChatService(object):
 
     def _complete(self, task_id, state, config, history, source, cancel):
         turn = state['turns'][-1]
+
+        def record(progress):
+            # Each model's state, saved as it changes, so the page polling every few
+            # seconds shows which models are still working.
+            with self._lock:
+                turn['progress'] = progress
+                try:
+                    self._save(task_id, state)
+                except OSError:
+                    _LOG.exception('Could not save consultation progress for %s', task_id)
+
         try:
-            result = consult(self._investigate, task_id, config, turn['question'], history, cancel, source=source)
+            result = consult(self._investigate, task_id, config, turn['question'], history, cancel,
+                             source=source, progress=RoundProgress(record))
         except Exception:
             _LOG.exception('Could not run consultation for %s', task_id)
             result = {'replies': [], 'answer': '', 'error': 'The consultation could not complete.'}
@@ -133,6 +146,7 @@ class MultiChatService(object):
                 if cancel.is_set():
                     result.update(answer='', error='Consultation stopped.')
                 turn.update(result, pending=False)
+                turn.pop('progress', None)
                 self._save(task_id, state)
             except OSError:
                 _LOG.exception('Could not save consultation for %s', task_id)

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import TooltipLayer from './components/TooltipLayer.jsx';
 import { installTauriExternalLinks } from './utils/tauriLinks.js';
 import { removeLegacyTreeCache } from './utils/legacyTreeCacheCleanup.js';
 
@@ -18,6 +19,7 @@ function bootstrap() {
   createRoot(mountPoint).render(
     <StrictMode>
       <App />
+      <TooltipLayer />
     </StrictMode>,
   );
 }
