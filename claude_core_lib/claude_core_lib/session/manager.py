@@ -26,6 +26,7 @@ from agent_core_lib.agent_core_lib.session.backend_chats import (
     parked_chat,
     record_accepts_backend,
 )
+from agent_core_lib.agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
 from agent_core_lib.agent_core_lib.helpers.logging_utils import configure_logger
 from agent_core_lib.agent_core_lib.session.record_files import (
     delete_record,
@@ -624,10 +625,23 @@ class ClaudeSessionManager(object):
             session.terminate()
         except Exception:
             pass
+        if self._chat_history_is_gone(resume_session_id):
+            raise ChatHistoryGoneError(
+                'This chat’s history is no longer on this computer. Claude Code '
+                'deletes chats that were not used for about 30 days. Start a new '
+                'chat to go on; the task’s files and branch are not affected.'
+            )
         raise RuntimeError(
             f'Claude rejected resume id {resume_session_id} for task '
             f'{normalized_task_id}; refusing to start a fresh session.'
         )
+
+    @staticmethod
+    def _chat_history_is_gone(session_id: str) -> bool:
+        """No transcript anywhere, in a store that is really there to look in."""
+        from claude_core_lib.claude_core_lib.session.history import find_session_file
+        from claude_core_lib.claude_core_lib.session.index import default_sessions_root
+        return default_sessions_root().is_dir() and find_session_file(session_id) is None
 
     def _refuse_ignored_resume(
         self,

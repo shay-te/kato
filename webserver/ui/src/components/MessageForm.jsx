@@ -108,6 +108,7 @@ const MENTION_MENUS = {
   },
   [MENTION_SLASH]: {
     label: 'Commands and skills',
+    emptyText: 'No command or skill with that name. Add skills in Settings → Skills.',
     rowOf: (item) => ({ key: item.name, name: `/${item.name}`, detail: item.description, tag: item.kind }),
   },
 };
@@ -812,7 +813,7 @@ const MessageForm = forwardRef(function MessageForm({
         </div>
       )}
       <div className="composer-input-wrap">
-        {mention.active && (mentionMenuOpen || mention.kind === MENTION_FILES) && (
+        {mention.active && (
           <ComposerMentionMenu
             {...MENTION_MENUS[mention.kind]}
             items={mentionMatches}

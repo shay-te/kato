@@ -10,6 +10,7 @@ import ChatPermissionSlot from './ChatPermissionSlot.jsx';
 import { backendLabel } from './AgentBackendChip.jsx';
 import { useActiveBackend } from '../stores/activeBackendStore.js';
 import { createPortal } from 'react-dom';
+import ChatHistoryGoneBanner from './ChatHistoryGoneBanner.jsx';
 import ChatSearch from './ChatSearch.jsx';
 import EventLog from './EventLog.jsx';
 import MessageForm from './MessageForm.jsx';
@@ -547,6 +548,8 @@ export default function SessionDetail({
   // exactly that way: "i never requested continue where we left off, i asked
   // is all done". Putting words in the operator's mouth also makes the
   // transcript a bad record of what they actually said.
+  // The agent whose saved chat turned out to be deleted (null = none).
+  const [historyGoneFor, setHistoryGoneFor] = useState(null);
   async function deliverMessage(text, images = [], { fromKato = false } = {}) {
     if (stopping) { return false; }
     resumeQueuedMessages(taskId);
@@ -571,6 +574,7 @@ export default function SessionDetail({
     const result = await postChatMessage(
       taskId, text, images, activeBackend,
     );
+    setHistoryGoneFor(result.chatHistoryGone ? activeBackend : null);
     if (result.ok) {
       const status = result.body?.status;
       if (status === 'spawned') {
@@ -846,6 +850,7 @@ export default function SessionDetail({
     const sessionId = String(result?.[AGENT_SESSION_ID] || '').trim();
     const discarded = queuedMessagesRef.current || [];
     chatSwitchPendingRef.current = false;
+    setHistoryGoneFor(null);
     prevTurnInFlightRef.current = false;
     if (discarded.length > 0) {
       commitQueue(() => []);
@@ -1081,6 +1086,14 @@ export default function SessionDetail({
           onEdit={editQueuedMessage}
         />
         <SafeguardFlagBanner taskId={taskId} entries={stream.events} />
+        {historyGoneFor === activeBackend && (
+          <ChatHistoryGoneBanner
+            taskId={taskId}
+            agentBackend={activeBackend}
+            onPending={onChatSwitchPending}
+            onStarted={onChatChanged}
+          />
+        )}
         <MessageForm
           ref={composerRef}
           taskId={taskId}

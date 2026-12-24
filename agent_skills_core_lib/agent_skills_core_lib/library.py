@@ -51,6 +51,7 @@ class SkillLibrary:
                 'source': FROM_GITHUB,
                 'source_label': f"{entry['owner']}/{entry['repository']}",
                 'url': _link(entry).url,
+                'added_at': entry['added_at'],
                 'updated_at': entry['updated_at'],
                 'checked_at': entry['checked_at'],
                 'changed_at': entry.get('changed_at'),

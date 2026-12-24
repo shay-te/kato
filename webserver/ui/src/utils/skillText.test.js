@@ -28,3 +28,11 @@ test('a run says what happened to every skill, failures apart', () => {
     { name: 'a', status: 'updated' }, { name: 'b', status: 'newest' }, { name: 'c', error: 'gone' }, { name: 'd', status: 'added' },
   ]), { done: 'Added d. Updated a to the newest version. Already the newest: b.', failed: ['c: gone'] });
 });
+
+test('the day a skill was added comes first, as a date', () => {
+  const at = new Date(2026, 11, 24, 12).getTime() / 1000;
+  const [added, updated] = skillTimes({ added_at: at, updated_at: at + 60 }, at + 120);
+  assert.match(added.text, /^Added .*2026/);
+  assert.match(added.text, /24/);
+  assert.match(updated.text, /^Updated /);
+});

@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from agent_core_lib.agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -155,6 +156,17 @@ class HeldTaskSpawnTests(_HoldTestCase):
         self.assertEqual(
             runner.resume_session_for_chat.call_args.kwargs['permission_mode'], 'plan',
         )
+
+    def test_a_deleted_chat_is_told_apart_from_other_failures(self) -> None:
+        app, _client = self._app()
+        runner = app.config['PLANNING_SESSION_RUNNER'] = MagicMock()
+        for error, status, gone in (
+            (ChatHistoryGoneError('deleted'), 409, True), (RuntimeError('no'), 500, None),
+        ):
+            runner.resume_session_for_chat.side_effect = error
+            with app.test_request_context():
+                response, code = app_module._spawn_or_reject_chat_session(app, 'T1', 'go')
+            self.assertEqual((code, response.get_json().get('chat_history_gone')), (status, gone))
 
     def test_a_live_session_that_can_edit_is_replaced_on_the_next_message(self) -> None:
         manager = _Manager(SimpleNamespace(

@@ -1496,11 +1496,17 @@ describe('MessageForm — typing / pops up commands and skills', () => {
     expect(box).toHaveValue('/simplify ');
   });
 
-  test('a path, a slash inside a sentence and an unknown name open nothing', () => {
+  test('a path and a slash inside a sentence open nothing', () => {
     renderForm();
-    for (const text of ['/Users/me', 'and/or', '/zzzz']) {
+    for (const text of ['/Users/me', 'and/or']) {
       type(text);
       expect(popup()).toBeNull();
     }
+  });
+
+  test('a skill that is not installed says where to add it, instead of nothing', () => {
+    renderForm();
+    type('/zzzz');
+    expect(popup()).toHaveTextContent('Add skills in Settings → Skills');
   });
 });

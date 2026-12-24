@@ -143,7 +143,7 @@ import SessionDetail, {
 } from './SessionDetail.jsx';
 import { SESSION_LIFECYCLE, useSessionStream } from '../hooks/useSessionStream.js';
 import {
-  postChatMessage, postSession, fetchSessionRemoteControl, setSessionRemoteControl,
+  postChatMessage, startTaskChat, postSession, fetchSessionRemoteControl, setSessionRemoteControl,
   fetchSessionAgentMode, setSessionAgentMode, startChatFromHandoff,
   consultationRequest, fetchClaudeModels,
 } from '../api.js';
@@ -998,6 +998,23 @@ describe('SessionDetail — outgoing message queue', () => {
     expect(stream.appendLocalEvent).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringContaining('resumed') }),
     );
+  });
+
+  test('a deleted chat offers a new one, started only by the button', async () => {
+    postChatMessage.mockResolvedValueOnce({ ok: false, error: 'gone', chatHistoryGone: true });
+    startTaskChat.mockClear();
+    const stream = _stream({ turnInFlight: false });
+    useSessionStream.mockReturnValue(stream);
+    render(<SessionDetail session={{ task_id: 'T1', agent_backend: 'claude' }} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mock-send' }));
+    const start = await screen.findByRole('button', { name: 'Start new chat' });
+    expect(startTaskChat).not.toHaveBeenCalled();
+
+    fireEvent.click(start);
+    await waitFor(() => { expect(stream.resetChat).toHaveBeenCalled(); });
+    expect(startTaskChat).toHaveBeenCalledWith('T1', '', 'claude');
+    expect(screen.queryByText('This chat’s history was deleted')).toBeNull();
   });
 
   test('failed send: error bubble + turn un-marked busy', async () => {

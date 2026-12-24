@@ -1479,6 +1479,7 @@ export async function postChatMessage(
         ok: false,
         status: response.status,
         error: (resultBody && resultBody.error) || response.statusText,
+        chatHistoryGone: resultBody?.chat_history_gone === true,
       };
     }
     return { ok: true, status: response.status, body: resultBody };

@@ -70,6 +70,7 @@ from flask import (
     url_for,
 )
 
+from agent_core_lib.agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
 from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
     fix_session_id,
@@ -6468,6 +6469,9 @@ def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
             permission_mode=permission_mode,
             branch_name=branch_name,
         )
+    except ChatHistoryGoneError as exc:
+        # The UI offers "Start new chat"; kato never starts one by itself.
+        return jsonify({'error': str(exc), 'chat_history_gone': True}), 409
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500
     return jsonify({'status': 'spawned', 'text': text})

@@ -60,7 +60,7 @@ class FlowTests(LibraryCase):
             'name': 'architecture', 'description': 'Find better structure.', 'typed': True,
             'source': 'github', 'source_label': 'mattpocock/skills',
             'url': 'https://github.com/mattpocock/skills/blob/main/skills/engineering/architecture/SKILL.md',
-            'updated_at': 1000.0, 'checked_at': 1000.0, 'changed_at': FEED_EPOCH, 'cautions': [],
+            'added_at': 1000.0, 'updated_at': 1000.0, 'checked_at': 1000.0, 'changed_at': FEED_EPOCH, 'cautions': [],
             'missing': [{'name': 'grilling',
                          'url': 'https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md'}],
         })
@@ -82,6 +82,7 @@ class FlowTests(LibraryCase):
         self.assertTrue((self.skills / 'architecture/SKILL.md').read_text().endswith('More.\n'))
         self.assertFalse((self.skills / 'architecture/docs').exists())
         self.assertEqual(self.one()['updated_at'], 3000.0)
+        self.assertEqual(self.one()['added_at'], 1000.0)  # an update keeps the day it was added
 
         self.library.remove('architecture')
         self.assertEqual([skill['name'] for skill in self.library.installed()], ['grilling'])

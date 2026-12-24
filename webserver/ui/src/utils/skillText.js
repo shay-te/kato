@@ -1,9 +1,9 @@
 import { formatRelativeTime } from './relativeTime.js';
 
-// When a skill was updated here, last checked, and last changed on GitHub, as
-// ``[{text, title}]`` (the title is the exact time).
+// The day a skill was added here, then when it was updated, last checked, and
+// last changed on GitHub, as ``[{text, title}]`` (the title is the exact time).
 export function skillTimes(skill, nowSeconds) {
-  return [
+  const times = [
     ['Updated', skill.updated_at],
     ['Checked', skill.checked_at],
     ['Changed on GitHub', skill.changed_at],
@@ -11,6 +11,10 @@ export function skillTimes(skill, nowSeconds) {
     text: `${word} ${formatRelativeTime(Math.max(0, nowSeconds - at))}`,
     title: new Date(at * 1000).toLocaleString(),
   }));
+  if (!(Number(skill.added_at) > 0)) { return times; }
+  const added = new Date(skill.added_at * 1000);
+  const day = added.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return [{ text: `Added ${day}`, title: added.toLocaleString() }, ...times];
 }
 
 // Skills kato did not add, by where they came from: ``[[label, skills], …]``.

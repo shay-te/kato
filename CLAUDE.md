@@ -1727,6 +1727,10 @@ token) and the footnote says so. Do not add a second price table or compute cost
   session read working for 11h: kato's own run waited out its 30-min idle limit and three review loops each
   waited 2h ("the chat was not free for 7200s"). A job outlives a newer turn (the operator asking "still
   running?" must not drop it); only its report, the session closing, or the server's busy correction ends it.
+- **A deleted chat says so.** Claude Code deletes transcripts unused for ~30 days, and `--resume` then fails for good
+  (UNA-3211). Rejected AND no transcript on disk → `ChatHistoryGoneError` (`agent_core_lib/session/chat_history_gone.py`)
+  → 409 `chat_history_gone` → `ChatHistoryGoneBanner` "Start new chat". Pressed by the operator, never automatic
+  (`tests/test_single_session_per_task.py`); any other refusal stays an error, the id kept.
 - **Every ticket move goes through ONE service: `task_moves.py` `TaskMoves`** (In Progress / In Review / Open /
   Done, every tracker and local tasks — the state service below picks the configured field and state, the client
   only makes the call). `move` raises (kato's own start — a ticket left in the queue would be started twice — a
