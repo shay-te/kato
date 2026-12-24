@@ -61,7 +61,7 @@ class MultiChatTests(unittest.TestCase):
 
         service = self.service(investigate)
         service.configure('task', MODELS, 1)
-        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+        with self.assertLogs('multi_chat_core_lib', level='WARNING'):
             service.ask('task', 'First question')
             first = self.completed(service)
             self.assertEqual(first['answer'], 'Combined plan.')
@@ -292,7 +292,7 @@ class MultiChatTests(unittest.TestCase):
 
         service = self.service(investigate)
         service.configure('task', MODELS, 0)
-        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+        with self.assertLogs('multi_chat_core_lib', level='WARNING'):
             service.ask('task', 'Question')
             turn = self.completed(service)
         self.assertEqual(turn['replies'][0]['error'], 'The agent timed out.')
@@ -325,7 +325,7 @@ class MultiChatTests(unittest.TestCase):
                 service.ask('task', 'Question')
         self.assertEqual(service.state('task')['turns'][-1]['error'], 'The consultation was interrupted.')
         with patch.object(ThreadPoolExecutor, 'submit', side_effect=RuntimeError('Thread limit')):
-            with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            with self.assertLogs('multi_chat_core_lib', level='WARNING'):
                 service.ask('task', 'Question')
                 self.assertEqual(self.completed(service)['error'], 'The consultation could not complete.')
 
@@ -338,7 +338,7 @@ class MultiChatTests(unittest.TestCase):
             backends=BACKENDS, investigate=lambda *args: 'Reply',
             load=lambda task: copy.deepcopy(self.disk[task]), save=save,
         )
-        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+        with self.assertLogs('multi_chat_core_lib', level='WARNING'):
             saving.ask('task', 'Question')
             self.assertEqual(self.completed(saving)['error'], 'The consultation was interrupted.')
 
@@ -389,13 +389,28 @@ class SignedOutTests(unittest.TestCase):
             def investigate(task, model, prompt, cancel, exc=exc):
                 raise exc
 
-            with self.subTest(exc=str(exc)), self.assertLogs('multi_chat_core_lib', level='ERROR'):
+            with self.subTest(exc=str(exc)), self.assertLogs('multi_chat_core_lib', level='WARNING'):
                 reply = _ask(investigate, 'task', MODELS[2], 'q', never)
             self.assertEqual(reply['error'], expected)
         long = RuntimeError('not signed in ' + 'x' * 1000)
-        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+        with self.assertLogs('multi_chat_core_lib', level='WARNING'):
             reply = _ask(lambda *args: (_ for _ in ()).throw(long), 'task', MODELS[2], 'q', never)
         self.assertLessEqual(len(reply['error']), 450)
+
+    # A usage limit printed two tracebacks per round for a reason the CLI had
+    # already said in one line; an unknown failure keeps its traceback.
+    def test_a_known_cause_is_one_warning_line_and_an_unknown_one_keeps_its_traceback(self):
+        never = threading.Event()
+        limit = RuntimeError('Codex CLI exited with status 1: You’ve hit your usage limit. Try again at Dec 27th.')
+        with self.assertLogs('multi_chat_core_lib', level='WARNING') as logs:
+            _ask(lambda *args: (_ for _ in ()).throw(limit), 'task', MODELS[2], 'q', never)
+        self.assertEqual([record.levelname for record in logs.records], ['WARNING'])
+        self.assertIsNone(logs.records[0].exc_info)
+        self.assertIn('Try again at Dec 27th.', logs.records[0].getMessage())
+        with self.assertLogs('multi_chat_core_lib', level='WARNING') as logs:
+            _ask(lambda *args: (_ for _ in ()).throw(KeyError('x')), 'task', MODELS[2], 'q', never)
+        self.assertEqual([record.levelname for record in logs.records], ['ERROR'])
+        self.assertIsNotNone(logs.records[0].exc_info)
 
 
 class ProgressTests(unittest.TestCase):
@@ -485,7 +500,7 @@ class ProgressTests(unittest.TestCase):
             time.sleep(0.005)
         first = service.state('task')['turns'][-1]['id']
         saved.clear()
-        with self.assertLogs('multi_chat_core_lib', level='ERROR'):
+        with self.assertLogs('multi_chat_core_lib', level='WARNING'):
             service.ask('task', None, review_of=first)
             deadline = time.monotonic() + 3
             while service.state('task')['running'] and time.monotonic() < deadline:

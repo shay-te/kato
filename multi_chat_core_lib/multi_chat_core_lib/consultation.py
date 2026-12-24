@@ -93,7 +93,7 @@ def _ask(investigate, task_id, model, prompt, cancel, *, synthesis=False):
     except Exception as exc:
         if cancel.is_set():
             return {**model, 'text': '', 'error': 'Stopped.'}
-        _LOG.exception('Consultation %s failed for %s', 'synthesis' if synthesis else 'reply', model['backend'])
+        what = 'synthesis' if synthesis else 'reply'
         if isinstance(exc, (TimeoutError, TimeoutExpired)):
             error = 'The agent timed out.'
         elif re.search(r'weekly limit|usage[ _]limit|rate[ _]limit|\b429\b|throttlingexception', str(exc), re.IGNORECASE):
@@ -112,6 +112,11 @@ def _ask(investigate, task_id, model, prompt, cancel, *, synthesis=False):
             error = f'The agent failed to respond. The agent said: {words}' if words else (
                 'The agent failed to respond. See the server log for details.'
             )
+            _LOG.exception('Consultation %s failed for %s', what, model['backend'])
+            return {**model, 'text': '', 'error': error}
+        # A known cause (a usage limit, a timeout, a sign-in, a model the account
+        # cannot run) is one line: a traceback only buries the CLI's own words.
+        _LOG.warning('Consultation %s failed for %s: %s', what, model['backend'], error)
         return {**model, 'text': '', 'error': error}
     return {**model, 'text': text, 'error': '' if text else 'The agent returned an empty reply.'}
 

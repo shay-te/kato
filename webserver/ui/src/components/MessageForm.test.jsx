@@ -1429,3 +1429,18 @@ test('the agent map opens from the composer without submitting the draft', () =>
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(onSubmit).not.toHaveBeenCalled();
 });
+
+describe('MessageForm skills from the actions menu', () => {
+  test('a picked skill goes in front of the typed words and is not sent', async () => {
+    const onSubmit = vi.fn();
+    render(<MessageForm taskId="SKILL-1" agentBackend="claude" onSubmit={onSubmit} agentSkills={['simplify']} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'the parser module' } });
+    fireEvent.click(screen.getByRole('button', { name: /actions/i }));
+    fireEvent.click(screen.getByText('/simplify'));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('/simplify the parser module'));
+    fireEvent.click(screen.getByRole('button', { name: /actions/i }));
+    fireEvent.click(screen.getByText('/simplify'));
+    expect(screen.getByRole('textbox')).toHaveValue('/simplify the parser module');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});

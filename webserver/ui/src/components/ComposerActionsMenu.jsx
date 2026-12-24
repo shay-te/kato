@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { commandsForBackend } from '../constants/claudeCommands.js';
+import { filterSkills } from '../utils/agentSkills.js';
 import { cx } from '../utils/cx.js';
 import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutsidePointerOrEscape.js';
 
@@ -29,14 +30,23 @@ export default function ComposerActionsMenu({
   onEffortChange,
   remoteControl = null,
   onRemoteControlChange,
+  skills = null,
+  onPickSkill,
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState('');
+  const [skillQuery, setSkillQuery] = useState('');
   const rootRef = useRef(null);
 
   function close() {
     setOpen(false);
     setConfirming('');
+    setSkillQuery('');
+  }
+
+  function pickSkill(name) {
+    close();
+    if (typeof onPickSkill === 'function') { onPickSkill(`/${name}`); }
   }
 
   useDismissOnOutsidePointerOrEscape(open, close, rootRef);
@@ -51,7 +61,8 @@ export default function ComposerActionsMenu({
   }
 
   const hasModelRow = models.length > 0 || effortLevels.length > 0;
-  const commands = open && commandsForBackend(agentBackend).map((entry) => {
+  const fixedCommands = commandsForBackend(agentBackend);
+  const commands = open && fixedCommands.map((entry) => {
     const armed = confirming === entry.command;
     const name = cx('composer-actions-item', entry.destructive && 'is-destructive', armed && 'is-confirming');
     const description = armed
@@ -96,6 +107,15 @@ export default function ComposerActionsMenu({
         <div className="composer-actions-popover" role="menu">
           <div className="composer-actions-section">Commands</div>
           {commands}
+
+          <SkillsSection
+            agentBackend={agentBackend}
+            skills={skills}
+            hidden={fixedCommands.map((entry) => entry.command)}
+            query={skillQuery}
+            onQuery={setSkillQuery}
+            onPick={pickSkill}
+          />
 
           {hasModelRow && (
             <>
@@ -188,6 +208,63 @@ export default function ComposerActionsMenu({
         </div>
       )}
     </div>
+  );
+}
+
+const SKILL_SEARCH_FROM = 7;
+
+function skillsNote(agentBackend, skills) {
+  const backend = String(agentBackend || '').trim().toLowerCase();
+  if (backend && backend !== 'claude') { return 'Skills run in Claude chats. Switch to the Claude tab to use one.'; }
+  if (skills === null) { return 'Skills show here once Claude has started in this chat.'; }
+  if (!skills.length) {
+    return 'No skills installed. Add one under ~/.claude/skills/<name>/SKILL.md, or a repository\'s .claude/skills/.';
+  }
+  return 'Puts the skill in your message. Add what it should work on, then send.';
+}
+
+// The skills this chat's Claude can run (its own init event). A skill
+// usually takes words after it, so a pick fills the composer, never sends.
+export function SkillsSection({ agentBackend, skills, hidden = [], query, onQuery, onPick }) {
+  const backend = String(agentBackend || '').trim().toLowerCase();
+  const usable = (!backend || backend === 'claude') && Array.isArray(skills)
+    ? skills.filter((name) => !hidden.includes(`/${name}`))
+    : null;
+  const shown = usable ? filterSkills(usable, query) : [];
+  return (
+    <>
+      <div className="composer-actions-section">
+        Skills{usable && usable.length ? ` · ${usable.length}` : ''}
+      </div>
+      <p className="composer-actions-note">{skillsNote(agentBackend, usable)}</p>
+      {usable && usable.length >= SKILL_SEARCH_FROM && (
+        <input
+          type="search"
+          className="composer-actions-search"
+          aria-label="Search skills"
+          placeholder="Search skills"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          autoFocus
+        />
+      )}
+      {usable && usable.length > 0 && (
+        <div className="composer-actions-skills" role="group" aria-label="Skills">
+          {shown.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              className="composer-actions-item composer-actions-skill"
+              onClick={() => { onPick(name); }}
+            >
+              <span className="composer-actions-item-name">/{name}</span>
+            </button>
+          ))}
+          {!shown.length && <p className="composer-actions-note">No skill matches “{query}”.</p>}
+        </div>
+      )}
+    </>
   );
 }
 

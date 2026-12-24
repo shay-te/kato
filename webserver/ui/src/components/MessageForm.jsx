@@ -119,6 +119,8 @@ const MessageForm = forwardRef(function MessageForm({
   releasingPlanningHold = false,
   remoteControl = null,
   onRemoteControlChange,
+  // The skills this chat's Claude listed at start (null = not started yet).
+  agentSkills = null,
   contextUsage = null,
   onStartChatFromSummary = null,
   chatHandoffBusy = false,
@@ -407,6 +409,17 @@ const MessageForm = forwardRef(function MessageForm({
   // prefix (which would turn `/compact` into unrecognised text). The draft
   // is left untouched — running /cost shouldn't cost you a half-written
   // message.
+  // A skill picked in the actions menu goes in FRONT of whatever is typed,
+  // the caret right after it: the operator adds what it should work on.
+  function insertSkill(command) {
+    setValue((current) => {
+      const rest = current.trimStart();
+      const next = rest.startsWith(`${command} `) || rest === command ? current : `${command} ${rest}`;
+      pendingCaretRef.current = command.length + 1;
+      return next;
+    });
+  }
+
   async function runCommand(command) {
     if (typeof onSubmit !== 'function' || disabled) { return; }
     try {
@@ -811,6 +824,8 @@ const MessageForm = forwardRef(function MessageForm({
             onEffortChange={onEffortChange}
             remoteControl={remoteControlOption}
             onRemoteControlChange={onRemoteControlChange}
+            skills={agentSkills}
+            onPickSkill={insertSkill}
           />
           <AgentMap
             key={mapKey}

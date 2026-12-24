@@ -13980,6 +13980,29 @@ button.agent-map-card:not(:last-child)::after {
   line-height: 1.4;
 }
 
+.composer-actions-search {
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 0 8px 6px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 12px;
+}
+
+/* Sixty skills must not push the model rows off the popover. */
+.composer-actions-skills {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.composer-actions-skill {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
 .composer-actions-link {
   display: block;
   padding: 0 8px 8px;

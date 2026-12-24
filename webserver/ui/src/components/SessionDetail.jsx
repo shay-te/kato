@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { latestAgentSkills } from '../utils/agentSkills.js';
 import AgentBackendTabs from './AgentBackendTabs.jsx';
 import AgentBackendSetup from './AgentBackendSetup.jsx';
 import ConsultationChat from './consultation/ConsultationChat.jsx';
@@ -884,6 +885,7 @@ export default function SessionDetail({
   }
 
   const hasVisible = useMemo(() => hasVisibleBubbles(stream.events), [stream.events]);
+  const agentSkills = useMemo(() => latestAgentSkills(stream.events), [stream.events]);
   const banner = lifecycleBanner(
     stream.lifecycle, taskId, hasVisible, agentName,
   );
@@ -1105,6 +1107,7 @@ export default function SessionDetail({
           chatHandoffBusy={chatHandoffBusy}
           remoteControl={remoteControl}
           onRemoteControlChange={handleRemoteControlChange}
+          agentSkills={agentSkills}
           contextUsage={contextUsage}
           onStop={onComposerStop}
           stopping={stopping}

@@ -322,3 +322,46 @@ describe('ComposerActionsMenu — non-default model', () => {
     expect(onModelChange).toHaveBeenCalledWith('opus');
   });
 });
+
+// Installed skills (the chat's own init event) run as ``/<skill> …`` over
+// kato's transport; the menu used to offer only its fixed commands.
+describe('ComposerActionsMenu skills', () => {
+  const SKILLS = ['code-review', 'deep-research', 'figma:figma-spec', 'figma:figma-use', 'simplify', 'run', 'loop', 'verify'];
+
+  test('a picked skill fills the composer instead of sending', () => {
+    const onPickSkill = vi.fn();
+    const onRun = open({ skills: SKILLS, onPickSkill });
+    expect(screen.getByText('Skills · 7')).toBeInTheDocument();
+    // /code-review is already a command above: not listed twice.
+    expect(screen.getAllByText('/code-review')).toHaveLength(1);
+    fireEvent.click(screen.getByText('/simplify'));
+    expect(onPickSkill).toHaveBeenCalledWith('/simplify');
+    expect(onRun).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('many skills get a search box that narrows the list', () => {
+    open({ skills: SKILLS, onPickSkill: vi.fn() });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search skills' }), { target: { value: 'fig use' } });
+    expect(screen.getByText('/figma:figma-use')).toBeInTheDocument();
+    expect(screen.queryByText('/figma:figma-spec')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search skills' }), { target: { value: 'zzz' } });
+    expect(screen.getByText('No skill matches “zzz”.')).toBeInTheDocument();
+  });
+
+  test('says why there are none: not started, none installed, another agent', () => {
+    open({ skills: null });
+    expect(screen.getByText('Skills show here once Claude has started in this chat.')).toBeInTheDocument();
+  });
+
+  test('none installed says where a skill goes', () => {
+    open({ skills: [] });
+    expect(screen.getByText(/No skills installed/)).toBeInTheDocument();
+  });
+
+  test('a Codex chat says skills are Claude\'s', () => {
+    open({ agentBackend: 'codex', skills: SKILLS });
+    expect(screen.getByText(/Skills run in Claude chats/)).toBeInTheDocument();
+    expect(screen.queryByText('/simplify')).toBeNull();
+  });
+});

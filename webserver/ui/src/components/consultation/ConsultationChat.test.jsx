@@ -126,7 +126,7 @@ test('a running round lists each model with where it is, so finished ones are se
   expect(status).toHaveTextContent('2 of 3 finished');
   expect(status).toHaveTextContent('Done in 48s');
   expect(status).toHaveTextContent(/Working · \ds/);
-  expect(screen.getByText('Failed after 1m 0s').dataset.tooltip).toBe('The agent timed out.');
+  expect(screen.getByText('Timed out after 1m 0s').dataset.tooltip).toBe('The agent timed out.');
   const rows = status.querySelectorAll('.consultation-progress-models li');
   expect([...rows].map((row) => row.className)).toEqual(['is-done', 'is-working', 'is-failed']);
   expect([...status.querySelectorAll('.consultation-progress-steps li')].map((step) => step.className))
