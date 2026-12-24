@@ -76,6 +76,7 @@ include = [
   "google_docs_core_lib*",
   "slack_core_lib*",
   "container_core_lib*",
+  "agent_skills_core_lib*",
   "workspace_core_lib*",
   "utils_core_lib*",
 ]

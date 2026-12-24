@@ -1,4 +1,4 @@
-import { SETTINGS_TAB_REVIEW_LOOP } from '../constants/settingsTabs.js';
+import { SETTINGS_TAB_REVIEW_LOOP, SETTINGS_TAB_SKILLS } from '../constants/settingsTabs.js';
 
 // The Settings drawer's tabs, grouped for its side navigation. Twenty-odd tabs
 // wrapped into four rows of pills above the panel — a wall to read before every
@@ -24,7 +24,7 @@ export const SETTINGS_NAV_GROUPS = Object.freeze([
   },
   {
     label: 'How kato works',
-    ids: ['automation', SETTINGS_TAB_REVIEW_LOOP, 'prompts', 'chat', 'notifications', 'schema:email_slack', 'schema:release_notes', 'schema:general'],
+    ids: ['automation', SETTINGS_TAB_REVIEW_LOOP, SETTINGS_TAB_SKILLS, 'prompts', 'chat', 'notifications', 'schema:email_slack', 'schema:release_notes', 'schema:general'],
   },
   {
     label: 'Safety',
@@ -42,6 +42,7 @@ const TAB_ICONS = new Map([
   ...AGENT_TABS.map(({ id, icon }) => [id, icon]),
   ['automation', 'loop'],
   [SETTINGS_TAB_REVIEW_LOOP, 'check-double'],
+  [SETTINGS_TAB_SKILLS, 'code'],
   ['prompts', 'edit'],
   ['chat', 'chat-line'],
   ['notifications', 'bell'],

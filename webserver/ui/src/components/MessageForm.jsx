@@ -14,6 +14,10 @@ import { useAgentVersion } from '../hooks/useAgentVersion.js';
 import { useFileSelection } from '../hooks/useFileSelection.js';
 import { useTaskTree } from '../stores/taskCache/index.js';
 import ComposerMentionMenu from './ComposerMentionMenu.jsx';
+import { skillsStore, useSkills } from '../stores/skillsStore.js';
+import {
+  applySlash, chatSkills, detectSlashQuery, filterSlashItems, slashItems,
+} from '../utils/slashMenu.js';
 import {
   applyMention,
   detectMentionQuery,
@@ -90,7 +94,23 @@ export const SINGLE_LINE_TEXTAREA_HEIGHT = 'calc(1.4em + 16px)';
 
 // Composer @-mention (workspace file picker) — closed state + dropdown cap so a
 // huge repo never renders thousands of rows.
-const MENTION_CLOSED = { active: false, query: '', start: -1, index: 0 };
+const MENTION_CLOSED = { active: false, query: '', start: -1, index: 0, kind: '' };
+// The popup's two lists: files after ``@``, commands and skills after ``/``.
+const MENTION_FILES = 'files';
+const MENTION_SLASH = 'slash';
+const MENTION_MENUS = {
+  [MENTION_FILES]: {
+    label: 'Workspace files',
+    emptyText: 'No matching files',
+    rowOf: (file) => ({
+      key: `${file.repoId}/${file.relativePath}`, name: file.name, detail: file.relativePath, tag: file.repoId,
+    }),
+  },
+  [MENTION_SLASH]: {
+    label: 'Commands and skills',
+    rowOf: (item) => ({ key: item.name, name: `/${item.name}`, detail: item.description, tag: item.kind }),
+  },
+};
 const MENTION_LIMIT = 50;
 
 const MessageForm = forwardRef(function MessageForm({
@@ -195,12 +215,17 @@ const MessageForm = forwardRef(function MessageForm({
   const [mention, setMention] = useState(MENTION_CLOSED);
   const { trees } = useTaskTree(taskId);
   const mentionFiles = useMemo(() => flattenTreeFiles(trees), [trees]);
-  const mentionMatches = useMemo(
-    () => (mention.active
-      ? filterMentionFiles(mentionFiles, mention.query, MENTION_LIMIT)
-      : []),
-    [mention.active, mention.query, mentionFiles],
-  );
+  const installedSkills = useSkills().skills;
+  const skills = useMemo(() => chatSkills(agentSkills, installedSkills), [agentSkills, installedSkills]);
+  const slashEntries = useMemo(() => slashItems(agentBackend, skills), [agentBackend, skills]);
+  const mentionMatches = useMemo(() => {
+    if (!mention.active) { return []; }
+    return mention.kind === MENTION_SLASH
+      ? filterSlashItems(slashEntries, mention.query)
+      : filterMentionFiles(mentionFiles, mention.query, MENTION_LIMIT);
+  }, [mention.active, mention.kind, mention.query, mentionFiles, slashEntries]);
+  // Read once per message box: the ``/`` menu shows skills before Claude starts.
+  useEffect(() => { if (!skillsStore.get().skills) { skillsStore.refresh(); } }, []);
   const mentionMenuOpen = mention.active && mentionMatches.length > 0;
 
   // "Live state now owns the draft." Set after any local mutation that
@@ -485,15 +510,20 @@ const MessageForm = forwardRef(function MessageForm({
   // highlighted row to the top only when the query actually changes, so arrowing
   // through the menu (which doesn't change the text) keeps your place.
   function syncMention(text, caret) {
-    const detected = detectMentionQuery(text, caret);
+    const slash = detectSlashQuery(text, caret);
+    const detected = slash.active ? slash : detectMentionQuery(text, caret);
+    const kind = slash.active ? MENTION_SLASH : MENTION_FILES;
+    // A skill added or updated elsewhere shows the next time ``/`` is typed.
+    if (slash.active && mention.kind !== MENTION_SLASH) { skillsStore.refresh(); }
     setMention((prev) => {
       if (!detected.active) {
         return prev.active ? MENTION_CLOSED : prev;
       }
-      if (prev.active && prev.query === detected.query && prev.start === detected.start) {
+      if (prev.active && prev.query === detected.query && prev.start === detected.start
+        && prev.kind === kind) {
         return prev;
       }
-      return { active: true, query: detected.query, start: detected.start, index: 0 };
+      return { active: true, query: detected.query, start: detected.start, index: 0, kind };
     });
   }
 
@@ -503,10 +533,13 @@ const MessageForm = forwardRef(function MessageForm({
 
   // Insert the picked file's repo-scoped reference in place of the "@query"
   // (same format as a Files-tab click), then restore the caret after it.
-  function selectMention(file) {
-    if (!file) { return; }
+  // A command or skill replaces the "/query" the same way; it is not sent.
+  function selectMention(item) {
+    if (!item) { return; }
     const to = mention.start + 1 + mention.query.length;
-    const next = applyMention(value, mention.start, to, referenceFor(file));
+    const next = mention.kind === MENTION_SLASH
+      ? applySlash(value, mention.start, item.name)
+      : applyMention(value, mention.start, to, referenceFor(item));
     markDraftSettled(); // live state owns the draft; block a late hydrate
     pendingCaretRef.current = next.caret;
     setValue(next.text);
@@ -532,7 +565,12 @@ const MessageForm = forwardRef(function MessageForm({
       closeMention();
       return;
     }
-    if (mentionMenuOpen) {
+    // A command typed in full and still highlighted: Enter sends it. ``/review``
+    // works in Claude too though only ``/code-review`` is listed there.
+    const typedInFull = mention.kind === MENTION_SLASH
+      && (mentionMatches[mention.index]?.name === mention.query
+        || (mention.index === 0 && isNativeReview(`/${mention.query}`)));
+    if (mentionMenuOpen && !(event.key === 'Enter' && typedInFull)) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const n = mentionMatches.length;
@@ -774,8 +812,9 @@ const MessageForm = forwardRef(function MessageForm({
         </div>
       )}
       <div className="composer-input-wrap">
-        {mention.active && (
+        {mention.active && (mentionMenuOpen || mention.kind === MENTION_FILES) && (
           <ComposerMentionMenu
+            {...MENTION_MENUS[mention.kind]}
             items={mentionMatches}
             activeIndex={Math.min(mention.index, Math.max(0, mentionMatches.length - 1))}
             onSelect={selectMention}
@@ -788,7 +827,7 @@ const MessageForm = forwardRef(function MessageForm({
           placeholder={placeholder}
           rows={1}
           data-tip-title="Message shortcuts"
-          data-tooltip="Shift+Enter for newline. Type @ to tag a workspace file. Paste or drop images and files to attach."
+          data-tooltip="Shift+Enter for newline. Type / for commands and skills, @ to tag a workspace file. Paste or drop images and files to attach."
           value={value || ''}
           disabled={disabled}
           onChange={handleChange}
@@ -824,7 +863,7 @@ const MessageForm = forwardRef(function MessageForm({
             onEffortChange={onEffortChange}
             remoteControl={remoteControlOption}
             onRemoteControlChange={onRemoteControlChange}
-            skills={agentSkills}
+            skills={skills && skills.map((skill) => skill.name)}
             onPickSkill={insertSkill}
           />
           <AgentMap

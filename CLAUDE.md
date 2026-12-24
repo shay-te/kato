@@ -90,6 +90,9 @@ kato_core_lib                  ← orchestrator (imports any lib below; wires PR
 ├── local_task_core_lib        ← tasks created in kato's own UI (no tracker): one JSON store of
 │                                 LOCAL-<n> tasks — summary, description, tags, state, comments.
 │                                 Kato-free; imports only stdlib + utils_core_lib
+├── agent_skills_core_lib      ← agent skills on this computer: list them (added, by hand, plugins, account) and
+│                                 add / update / remove ones from a GitHub link. Kato-free; stdlib + requests +
+│                                 yaml + utils_core_lib; kato's paths are in data_layers/service/skill_library.py
 ├── lid_awake_core_lib         ← keep a computer running with the lid closed and never leave it stuck:
 │                                 Mac pmset + root watchdog, Windows powercfg + PowerShell watchdog,
 │                                 Linux systemd-inhibit; heartbeat; idle holds. Kato-free; imports only
@@ -506,6 +509,23 @@ task_done: 1. NOW (the forget flow deletes the workspace next): read the task (R
   `files.update` media upload of HTML into the existing Doc. The local file is the master; the Doc is overwritten.
   Opt-in (titles leave the machine). Failures are kept in `~/.kato/release_notes_sync.json` and shown in the
   Release notes dialog (rail footer) with "Sync now". Never touch `desktop/RELEASE_NOTES_<v>.md` (the app's own notes).
+
+### Skills (Settings → Skills, and `/` in the message box)
+**Kato ships no skills of its own** (operator: "instead of baking inside kato skills that can change"): the operator
+links to one on GitHub (`…/blob/<ref>/<folder>/SKILL.md`, `%2F` accepted, or its `tree` folder) and presses Update.
+`agent_skills_core_lib` `SkillLibrary` ← `skill_library.build_skill_library` ← `skill_routes.py`. They go in Claude
+Code's own `~/.claude/skills` (`CLAUDE_CONFIG_DIR`), so they work outside kato too; `~/.kato/added_skills.json`
+remembers which came from which link. A skill it does not name is NEVER changed or removed.
+- The repository's ARCHIVE (`codeload.github.com`), never the REST API: 60 calls an hour per address, used up on the
+  first day. Date of the last change: the commits `.atom` feed, best effort. Public repositories only.
+- Nothing from a skill is run here. 409 + `reasons` (`ConfirmationNeeded`) before anything is written when it has
+  scripts, hooks, `allowed-tools` or `!`command``, or when an update would replace the operator's own edits;
+  accepted ones are not asked again. `missing` = skills of the same repository its text calls that are not installed.
+- **The `/` popup** (`utils/slashMenu.js`, drawn by the `@` picker's `ComposerMentionMenu`): only at the START of a
+  message, never on a path. A pick fills the box, never sends; a command typed in full is sent by Enter (`/review` too).
+  Skills = what the chat's Claude listed in its last `init` (`agentSkills.js`) ∪ ones added from a link (a running
+  Claude picks a new one up on its next message, proven on 2.1.358); before Claude starts, what is on disk.
+- Not for Codex chats; Docker-mode chats have their own `~/.claude`, so they do not see these.
 
 ### Strict git (Settings → its own "Strict git" tab, `KATO_AGENT_GIT_STRICT`, default ON, GLOBAL: Claude + Codex)
 ```

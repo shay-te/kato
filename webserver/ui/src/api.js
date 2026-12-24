@@ -107,6 +107,23 @@ export function fetchUsage() {
 
 // The release notes as Settings point at them: ``{ enabled, path, exists,
 // markdown, google: { wanted, document_id, last_synced_at, error } }``.
+export function fetchSkills() {
+  return fetchJson('/api/skills', { timeoutMs: 30000 });
+}
+
+// ``confirmed`` only after the operator accepted the ``reasons`` of a 409.
+export function addSkill(url, confirmed = false) {
+  return postEnvelope('/api/skills', { url, confirmed });
+}
+
+export function updateSkill(name, confirmed = false) {
+  return postEnvelope(`/api/skills/${encodeURIComponent(name)}/update`, { confirmed });
+}
+
+export function removeSkill(name) {
+  return requestEnvelope(`/api/skills/${encodeURIComponent(name)}`, { method: 'DELETE' });
+}
+
 export function fetchLidAwake() {
   return fetchJson('/api/lid-awake');
 }

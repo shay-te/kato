@@ -218,9 +218,9 @@ function skillsNote(agentBackend, skills) {
   if (backend && backend !== 'claude') { return 'Skills run in Claude chats. Switch to the Claude tab to use one.'; }
   if (skills === null) { return 'Skills show here once Claude has started in this chat.'; }
   if (!skills.length) {
-    return 'No skills installed. Add one under ~/.claude/skills/<name>/SKILL.md, or a repository\'s .claude/skills/.';
+    return 'No skills installed. Add one from a GitHub link in Settings → Skills.';
   }
-  return 'Puts the skill in your message. Add what it should work on, then send.';
+  return 'Puts the skill in your message. Add what it should work on, then send. Add or update skills in Settings → Skills.';
 }
 
 // The skills this chat's Claude can run (its own init event). A skill

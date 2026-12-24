@@ -1444,3 +1444,63 @@ describe('MessageForm skills from the actions menu', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+// Asked for: "when i type / on vs code automatically a skills menu pops up".
+describe('MessageForm — typing / pops up commands and skills', () => {
+  const type = (value) => {
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value, selectionStart: value.length } });
+    return box;
+  };
+  const popup = () => screen.queryByRole('listbox', { name: 'Commands and skills' });
+  const rows = () => screen.getAllByRole('option').map((row) => row.firstChild.textContent);
+  const renderForm = (props = {}) => {
+    const onSubmit = vi.fn();
+    render(<MessageForm taskId="SLASH-1" agentBackend="claude" onSubmit={onSubmit}
+      agentSkills={['simplify', 'figma:figma-use']} {...props} />);
+    return onSubmit;
+  };
+
+  test('it opens on the slash, narrows as you type, and a pick is not sent', () => {
+    const onSubmit = renderForm();
+    expect(popup()).toBeNull();
+    type('/');
+    expect(rows()).toEqual(expect.arrayContaining(['/compact', '/simplify', '/figma:figma-use']));
+    const box = type('/sim');
+    expect(rows()).toEqual(['/simplify']);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box).toHaveValue('/simplify ');
+    expect(popup()).toBeNull();
+    expect(onSubmit).not.toHaveBeenCalled();
+    type('/simplify the parser');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('/simplify the parser', []);
+  });
+
+  test('a command typed in full is sent by Enter', () => {
+    const onSubmit = renderForm();
+    fireEvent.keyDown(type('/compact'), { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('/compact', []);
+  });
+
+  test('arrows, the mouse, Tab and Escape work as in the file picker', () => {
+    renderForm();
+    const box = type('/figma');
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(popup()).toBeNull();
+    type('/fig');
+    fireEvent.keyDown(box, { key: 'Tab' });
+    expect(box).toHaveValue('/figma:figma-use ');
+    type('/s');
+    fireEvent.mouseDown(screen.getByText('/simplify'));
+    expect(box).toHaveValue('/simplify ');
+  });
+
+  test('a path, a slash inside a sentence and an unknown name open nothing', () => {
+    renderForm();
+    for (const text of ['/Users/me', 'and/or', '/zzzz']) {
+      type(text);
+      expect(popup()).toBeNull();
+    }
+  });
+});

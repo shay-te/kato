@@ -2,3 +2,4 @@
 
 export const SETTINGS_TAB_REPOSITORIES = 'repositories';
 export const SETTINGS_TAB_REVIEW_LOOP = 'review-loop';
+export const SETTINGS_TAB_SKILLS = 'skills';

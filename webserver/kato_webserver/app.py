@@ -1624,6 +1624,8 @@ def create_app(
     register_handover_routes(app)
     from kato_webserver.claude_models_routes import register_claude_models_routes
     register_claude_models_routes(app)
+    from kato_webserver.skill_routes import register_skill_routes
+    register_skill_routes(app)
     from kato_webserver.folder_dialog_routes import register_folder_dialog_routes
     register_folder_dialog_routes(app)
     from kato_webserver.connection_routes import register_connection_routes

@@ -96,3 +96,23 @@ details, private URLs and raw transcripts.
 **Automatically push skills when a task is done** can publish Markdown changes
 in a configured Git checkout, including product overviews. Keep that option off
 and use a private folder outside Git for local-only storage.
+
+## Add skills from GitHub
+
+The shared skills above are your own knowledge files. Claude can also use ready-made
+skills that other people publish.
+
+1. Open the skill's `SKILL.md` on GitHub and copy the address.
+2. In **Settings → Skills**, paste it and press **Add**. If the skill comes with
+   scripts or runs commands, Kato lists them and asks first.
+3. In a Claude chat, type `/` and pick it. Say what it should work on, then send.
+
+The tab lists every skill on this computer with the time it was last updated.
+**Update** gets the newest version from GitHub, and **Update all** does that for
+every skill you added. If you edited a skill's files yourself, Kato asks before
+replacing your changes. Some skills use others from the same repository: **Add them**
+gets the ones you do not have.
+
+Skills are saved in Claude Code's own folder, so they work in Claude Code too. Only
+public GitHub repositories are supported. Codex chats and chats running in Docker
+do not use these skills.
