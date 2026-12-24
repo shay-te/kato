@@ -39,7 +39,7 @@ export function parseSafeguardFlag(text) {
 
 // A chat entry that is a fresh user prompt — a newer one AFTER a flagged
 // result means the operator has already moved on, so the offer is stale.
-function isNewerPrompt(entry) {
+export function isNewerPrompt(entry) {
   if (!entry) { return false; }
   if (entry.source === ENTRY_SOURCE.LOCAL) {
     return (entry.kind || BUBBLE_KIND.SYSTEM) === BUBBLE_KIND.USER;

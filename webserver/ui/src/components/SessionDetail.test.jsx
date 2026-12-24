@@ -1005,16 +1005,23 @@ describe('SessionDetail — outgoing message queue', () => {
     startTaskChat.mockClear();
     const stream = _stream({ turnInFlight: false });
     useSessionStream.mockReturnValue(stream);
-    render(<SessionDetail session={{ task_id: 'T1', agent_backend: 'claude' }} />);
-
+    const session = { task_id: 'T1', agent_backend: 'claude' };
+    const { unmount } = render(<SessionDetail session={session} />);
     fireEvent.click(screen.getByRole('button', { name: 'mock-send' }));
-    const start = await screen.findByRole('button', { name: 'Start new chat' });
+    const gone = expect.objectContaining({ historyGoneFor: 'claude' });
+    await waitFor(() => { expect(stream.appendLocalEvent).toHaveBeenCalledWith(gone); });
+
+    // Leaving the task and coming back: only the chat's entries are kept.
+    unmount();
+    const back = _stream({ turnInFlight: false, events: stream.appendLocalEvent.mock.calls.map(([entry]) => entry) });
+    useSessionStream.mockReturnValue(back);
+    render(<SessionDetail session={session} />);
+    const start = screen.getByRole('button', { name: 'Start new chat' });
     expect(startTaskChat).not.toHaveBeenCalled();
 
     fireEvent.click(start);
-    await waitFor(() => { expect(stream.resetChat).toHaveBeenCalled(); });
+    await waitFor(() => { expect(back.resetChat).toHaveBeenCalled(); });
     expect(startTaskChat).toHaveBeenCalledWith('T1', '', 'claude');
-    expect(screen.queryByText('This chat’s history was deleted')).toBeNull();
   });
 
   test('failed send: error bubble + turn un-marked busy', async () => {

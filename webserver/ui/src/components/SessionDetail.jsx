@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { latestAgentSkills } from '../utils/agentSkills.js';
+import { chatHistoryIsGone } from '../utils/chatHistoryGone.js';
 import AgentBackendTabs from './AgentBackendTabs.jsx';
 import AgentBackendSetup from './AgentBackendSetup.jsx';
 import ConsultationChat from './consultation/ConsultationChat.jsx';
@@ -548,8 +549,6 @@ export default function SessionDetail({
   // exactly that way: "i never requested continue where we left off, i asked
   // is all done". Putting words in the operator's mouth also makes the
   // transcript a bad record of what they actually said.
-  // The agent whose saved chat turned out to be deleted (null = none).
-  const [historyGoneFor, setHistoryGoneFor] = useState(null);
   async function deliverMessage(text, images = [], { fromKato = false } = {}) {
     if (stopping) { return false; }
     resumeQueuedMessages(taskId);
@@ -574,7 +573,6 @@ export default function SessionDetail({
     const result = await postChatMessage(
       taskId, text, images, activeBackend,
     );
-    setHistoryGoneFor(result.chatHistoryGone ? activeBackend : null);
     if (result.ok) {
       const status = result.body?.status;
       if (status === 'spawned') {
@@ -603,6 +601,7 @@ export default function SessionDetail({
     stream.appendLocalEvent({
       source: ENTRY_SOURCE.LOCAL, kind: BUBBLE_KIND.ERROR,
       text: `send failed: ${result.error}`,
+      ...(result.chatHistoryGone ? { historyGoneFor: activeBackend } : {}),
     });
     stream.markTurnBusy(false);
     // Return false so MessageForm preserves the operator's draft —
@@ -850,7 +849,6 @@ export default function SessionDetail({
     const sessionId = String(result?.[AGENT_SESSION_ID] || '').trim();
     const discarded = queuedMessagesRef.current || [];
     chatSwitchPendingRef.current = false;
-    setHistoryGoneFor(null);
     prevTurnInFlightRef.current = false;
     if (discarded.length > 0) {
       commitQueue(() => []);
@@ -1075,6 +1073,17 @@ export default function SessionDetail({
               // indicator's nudge button, not something they typed.
               onContinue={() => deliverMessage('continue', [], { fromKato: true })}
             />
+            {/* In the transcript, under the error they answer: the message box
+                floats over the bottom of the chat and hid them there. */}
+            <SafeguardFlagBanner taskId={taskId} entries={stream.events} />
+            {chatHistoryIsGone(stream.events, activeBackend) && (
+              <ChatHistoryGoneBanner
+                taskId={taskId}
+                agentBackend={activeBackend}
+                onPending={onChatSwitchPending}
+                onStarted={onChatChanged}
+              />
+            )}
             </>
           }
         />
@@ -1085,15 +1094,6 @@ export default function SessionDetail({
           onRemove={removeQueuedMessage}
           onEdit={editQueuedMessage}
         />
-        <SafeguardFlagBanner taskId={taskId} entries={stream.events} />
-        {historyGoneFor === activeBackend && (
-          <ChatHistoryGoneBanner
-            taskId={taskId}
-            agentBackend={activeBackend}
-            onPending={onChatSwitchPending}
-            onStarted={onChatChanged}
-          />
-        )}
         <MessageForm
           ref={composerRef}
           taskId={taskId}
