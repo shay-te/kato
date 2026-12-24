@@ -36,9 +36,10 @@ export function slashItems(agentBackend, skills) {
   const taken = new Set(commands.map((item) => item.name));
   const backend = String(agentBackend || '').trim().toLowerCase();
   const usable = !backend || backend === 'claude' ? skills || [] : [];
+  // Skills on top: the commands also have the actions menu.
   return [
-    ...commands,
     ...usable.filter((skill) => !taken.has(skill.name)).map((skill) => ({ ...skill, kind: 'skill' })),
+    ...commands,
   ];
 }
 

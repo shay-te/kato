@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { commandsForBackend } from '../constants/claudeCommands.js';
-import { filterSkills } from '../utils/agentSkills.js';
 import { cx } from '../utils/cx.js';
+import { scrollToBottom } from '../utils/scrollUtils.js';
 import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutsidePointerOrEscape.js';
 
 /**
@@ -31,22 +31,24 @@ export default function ComposerActionsMenu({
   remoteControl = null,
   onRemoteControlChange,
   skills = null,
-  onPickSkill,
+  onBrowseSkills,
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState('');
-  const [skillQuery, setSkillQuery] = useState('');
   const rootRef = useRef(null);
+  const popoverRef = useRef(null);
+  // It opens at its bottom, next to the button.
+  useLayoutEffect(() => { if (open) { scrollToBottom(popoverRef.current); } }, [open]);
 
   function close() {
     setOpen(false);
     setConfirming('');
-    setSkillQuery('');
   }
 
-  function pickSkill(name) {
+  // The message box's own ``/`` popup is the one place skills are searched.
+  function browseSkills() {
     close();
-    if (typeof onPickSkill === 'function') { onPickSkill(`/${name}`); }
+    if (typeof onBrowseSkills === 'function') { onBrowseSkills(); }
   }
 
   useDismissOnOutsidePointerOrEscape(open, close, rootRef);
@@ -61,8 +63,8 @@ export default function ComposerActionsMenu({
   }
 
   const hasModelRow = models.length > 0 || effortLevels.length > 0;
-  const fixedCommands = commandsForBackend(agentBackend);
-  const commands = open && fixedCommands.map((entry) => {
+  const claudeChat = ['', 'claude'].includes(String(agentBackend || '').trim().toLowerCase());
+  const commands = open && commandsForBackend(agentBackend).map((entry) => {
     const armed = confirming === entry.command;
     const name = cx('composer-actions-item', entry.destructive && 'is-destructive', armed && 'is-confirming');
     const description = armed
@@ -104,18 +106,26 @@ export default function ComposerActionsMenu({
         )}
       </button>
       {open && (
-        <div className="composer-actions-popover" role="menu">
+        <div className="composer-actions-popover" role="menu" ref={popoverRef}>
+          <div className="composer-actions-pinned">
+            <div className="composer-actions-section">Skills</div>
+            <button
+              type="button"
+              role="menuitem"
+              className="composer-actions-item"
+              disabled={!claudeChat}
+              data-tooltip={claudeChat ? undefined : NOT_CLAUDE}
+              onClick={browseSkills}
+            >
+              <span className="composer-actions-item-name">{skillCount(claudeChat, skills)}</span>
+              <span className="composer-actions-item-desc">
+                {claudeChat ? 'Type / in the message box to search and pick one.' : NOT_CLAUDE}
+              </span>
+            </button>
+          </div>
+
           <div className="composer-actions-section">Commands</div>
           {commands}
-
-          <SkillsSection
-            agentBackend={agentBackend}
-            skills={skills}
-            hidden={fixedCommands.map((entry) => entry.command)}
-            query={skillQuery}
-            onQuery={setSkillQuery}
-            onPick={pickSkill}
-          />
 
           {hasModelRow && (
             <>
@@ -211,61 +221,10 @@ export default function ComposerActionsMenu({
   );
 }
 
-const SKILL_SEARCH_FROM = 7;
+const NOT_CLAUDE = 'Skills run in Claude chats. Switch to the Claude tab to use one.';
 
-function skillsNote(agentBackend, skills) {
-  const backend = String(agentBackend || '').trim().toLowerCase();
-  if (backend && backend !== 'claude') { return 'Skills run in Claude chats. Switch to the Claude tab to use one.'; }
-  if (skills === null) { return 'Skills show here once Claude has started in this chat.'; }
-  if (!skills.length) {
-    return 'No skills installed. Add one from a GitHub link in Settings → Skills.';
-  }
-  return 'Puts the skill in your message. Add what it should work on, then send. Add or update skills in Settings → Skills.';
-}
-
-// The skills this chat's Claude can run (its own init event). A skill
-// usually takes words after it, so a pick fills the composer, never sends.
-export function SkillsSection({ agentBackend, skills, hidden = [], query, onQuery, onPick }) {
-  const backend = String(agentBackend || '').trim().toLowerCase();
-  const usable = (!backend || backend === 'claude') && Array.isArray(skills)
-    ? skills.filter((name) => !hidden.includes(`/${name}`))
-    : null;
-  const shown = usable ? filterSkills(usable, query) : [];
-  return (
-    <>
-      <div className="composer-actions-section">
-        Skills{usable && usable.length ? ` · ${usable.length}` : ''}
-      </div>
-      <p className="composer-actions-note">{skillsNote(agentBackend, usable)}</p>
-      {usable && usable.length >= SKILL_SEARCH_FROM && (
-        <input
-          type="search"
-          className="composer-actions-search"
-          aria-label="Search skills"
-          placeholder="Search skills"
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          autoFocus
-        />
-      )}
-      {usable && usable.length > 0 && (
-        <div className="composer-actions-skills" role="group" aria-label="Skills">
-          {shown.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="menuitem"
-              className="composer-actions-item composer-actions-skill"
-              onClick={() => { onPick(name); }}
-            >
-              <span className="composer-actions-item-name">/{name}</span>
-            </button>
-          ))}
-          {!shown.length && <p className="composer-actions-note">No skill matches “{query}”.</p>}
-        </div>
-      )}
-    </>
-  );
+function skillCount(claudeChat, skills) {
+  return claudeChat && skills?.length ? `Find a skill (${skills.length})` : 'Find a skill';
 }
 
 // One line under the toggle, and the only place the operator learns what the

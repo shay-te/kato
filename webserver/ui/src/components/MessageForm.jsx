@@ -435,15 +435,19 @@ const MessageForm = forwardRef(function MessageForm({
   // prefix (which would turn `/compact` into unrecognised text). The draft
   // is left untouched — running /cost shouldn't cost you a half-written
   // message.
-  // A skill picked in the actions menu goes in FRONT of whatever is typed,
-  // the caret right after it: the operator adds what it should work on.
-  function insertSkill(command) {
-    setValue((current) => {
-      const rest = current.trimStart();
-      const next = rest.startsWith(`${command} `) || rest === command ? current : `${command} ${rest}`;
-      pendingCaretRef.current = command.length + 1;
-      return next;
-    });
+  // The menu's "Find a skill": as if ``/`` was typed at the start. Words already
+  // there stay behind it, for the skill to work on.
+  function browseSkills() {
+    markDraftSettled(); // live state owns the draft; block a late hydrate
+    const rest = value.trimStart();
+    const next = rest && !rest.startsWith('/') ? `/ ${rest}` : rest || '/';
+    const caret = /^\/[\w:.-]*/.exec(next)[0].length; // after a name already typed
+    pendingCaretRef.current = caret;
+    setValue(next);
+    syncMention(next, caret);
+    // The same text changes nothing, so the caret is placed here as well.
+    textareaRef.current?.focus({ preventScroll: true });
+    textareaRef.current?.setSelectionRange(caret, caret);
   }
 
   async function runCommand(command) {
@@ -865,7 +869,7 @@ const MessageForm = forwardRef(function MessageForm({
             remoteControl={remoteControlOption}
             onRemoteControlChange={onRemoteControlChange}
             skills={skills && skills.map((skill) => skill.name)}
-            onPickSkill={insertSkill}
+            onBrowseSkills={browseSkills}
           />
           <AgentMap
             key={mapKey}

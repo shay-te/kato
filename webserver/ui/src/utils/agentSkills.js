@@ -17,10 +17,3 @@ export function latestAgentSkills(events) {
   }
   return null;
 }
-
-// "fig use", "/figma-use" and "FIGMA" all find figma:figma-use.
-export function filterSkills(skills, query) {
-  const words = String(query || '').toLowerCase().replace(/^\//, '').split(/\s+/).filter(Boolean);
-  if (!words.length) { return skills; }
-  return skills.filter((name) => words.every((word) => name.toLowerCase().includes(word)));
-}

@@ -13795,6 +13795,18 @@ button.agent-map-card:not(:last-child)::after {
   overflow-y: auto;
 }
 
+/* Find a skill stays on top while the rest scrolls (the menu opens at its
+ * bottom). The negative offsets cover the popover's own padding. */
+.composer-actions-pinned {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: -6px -6px 0;
+  padding: 6px 6px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: #2a2a2a;
+}
+
 .composer-actions-item:disabled {
   color: #a3a3a3;
   cursor: not-allowed;
@@ -14086,29 +14098,6 @@ button.agent-map-card:not(:last-child)::after {
   color: #a3a3a3;
   font-size: 11px;
   line-height: 1.4;
-}
-
-.composer-actions-search {
-  box-sizing: border-box;
-  width: calc(100% - 16px);
-  margin: 0 8px 6px;
-  padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font-size: 12px;
-}
-
-/* Sixty skills must not push the model rows off the popover. */
-.composer-actions-skills {
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.composer-actions-skill {
-  padding-top: 4px;
-  padding-bottom: 4px;
 }
 
 .composer-actions-link {

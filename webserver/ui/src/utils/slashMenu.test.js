@@ -26,11 +26,11 @@ test('the skills are what the chat listed, plus ones added from a link since', (
   assert.deepEqual(chatSkills([], null), []);
 });
 
-test('commands come first and a skill is never listed twice', () => {
+test('skills come first and a skill is never listed twice', () => {
   const skills = [{ name: 'code-review', description: '' }, { name: 'tdd', description: '' }];
   const claude = slashItems('claude', skills);
   assert.equal(claude.filter((item) => item.name === 'code-review').length, 1);
-  assert.deepEqual(claude.at(-1), { name: 'tdd', description: '', kind: 'skill' });
+  assert.deepEqual(claude[0], { name: 'tdd', description: '', kind: 'skill' });
   assert.ok(slashItems('codex', skills).every((item) => item.kind === 'command'));
   assert.ok(!slashItems('grok', null).some((item) => item.name === 'code-review'));
 });

@@ -1431,16 +1431,24 @@ test('the agent map opens from the composer without submitting the draft', () =>
 });
 
 describe('MessageForm skills from the actions menu', () => {
-  test('a picked skill goes in front of the typed words and is not sent', async () => {
+  test('"Find a skill" opens the / popup and keeps the typed words', () => {
     const onSubmit = vi.fn();
-    render(<MessageForm taskId="SKILL-1" agentBackend="claude" onSubmit={onSubmit} agentSkills={['simplify']} />);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'the parser module' } });
-    fireEvent.click(screen.getByRole('button', { name: /actions/i }));
-    fireEvent.click(screen.getByText('/simplify'));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('/simplify the parser module'));
-    fireEvent.click(screen.getByRole('button', { name: /actions/i }));
-    fireEvent.click(screen.getByText('/simplify'));
-    expect(screen.getByRole('textbox')).toHaveValue('/simplify the parser module');
+    render(<MessageForm taskId="T1" onSubmit={onSubmit} agentSkills={['simplify']} />);
+    const box = document.querySelector('#message-input');
+    fireEvent.change(box, { target: { value: 'the api folder' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByText('Find a skill (1)'));
+    expect(screen.getByRole('listbox', { name: 'Commands and skills' })).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByText('/simplify'));
+    expect(box).toHaveValue('/simplify the api folder');
+
+    // A name already started is searched on, the caret right after it.
+    fireEvent.change(box, { target: { value: '/sim' } });
+    box.setSelectionRange(0, 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByText('Find a skill (1)'));
+    expect(box.selectionStart).toBe(4);
+    expect(screen.getAllByRole('option')).toHaveLength(1);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
