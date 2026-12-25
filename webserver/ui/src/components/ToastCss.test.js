@@ -90,6 +90,8 @@ test('no second scrollbar theme — the global one styles the bar', () => {
 
 test('repository names and details align across rows and stack on narrow screens', () => {
   assertDeclaration(ruleBody('.toast-report'), 'display', 'grid');
+  // A share of the card (it was 40%) broke long names onto a second line.
+  assertDeclaration(ruleBody('.toast-report'), 'grid-template-columns', '12px max-content minmax\\(0, 1fr\\)');
   assertDeclaration(ruleBody('.toast-repo'), 'grid-template-columns', 'subgrid');
   assert.match(ruleBody('.toast-repo strong'), /font-weight:\s*[6-9]\d\d/);
   assert.match(css, /@media \(max-width: 35rem\)\s*\{[^@]*?\.toast-detail\s*\{\s*grid-column: 2;/);

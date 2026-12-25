@@ -10,12 +10,12 @@ from kato_core_lib.data_layers.service.restart_resume.resumer import AgentResume
 from kato_core_lib.data_layers.service.review_loop_adapters import KatoChatChannel
 
 
-def _in_background(work) -> None:
+def run_in_background(work) -> None:
     threading.Thread(target=work, name='resume-agents', daemon=True).start()
 
 
 def start_restart_resume(
-    *, session_manager, workspace_manager, comment_runs, store=None, run_later=_in_background, logger=None,
+    *, session_manager, workspace_manager, comment_runs, store=None, run_later=run_in_background, logger=None,
 ) -> RunningAgentsRecorder:
     """Read who was working when kato last stopped, resume them, then keep the
     list current. Returns the recorder (``record_final`` it before stopping)."""

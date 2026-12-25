@@ -80,7 +80,7 @@ export class MessageFilter {
   }
 
   static hideInternalTaskNotifications(entries) {
-    return (entries || []).filter((entry) => !isTaskNotificationEvent(entry));
+    return (entries || []).filter((entry) => !isTaskNotificationEvent(entry) && !isCliFiller(entry));
   }
 
   // Collapse SDK rate-limit retry loops to a single visible cycle.
@@ -218,6 +218,14 @@ export function isTaskNotificationEvent(entry) {
   return _isServerUserEntry(entry) && _isInternalTaskNotificationText(
     MessageFilter.userMessageText(entry.raw),
   );
+}
+
+// Claude Code writes this line itself (model "<synthetic>") when it reopens a
+// chat that was cut off mid-turn. Nobody said it, and it reads as an answer.
+function isCliFiller(entry) {
+  const message = entry?.raw?.type === CLAUDE_EVENT.ASSISTANT ? entry.raw.message : null;
+  return message?.model === '<synthetic>'
+    && messageContentText(message).trim() === 'No response requested.';
 }
 
 function _hasMatchingLocalUser(recentEntries, serverText, lookback) {

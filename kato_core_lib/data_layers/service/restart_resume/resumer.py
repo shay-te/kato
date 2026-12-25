@@ -44,10 +44,7 @@ class AgentResumer(object):
         each, resumed or not."""
         outcomes: dict[str, str] = {}
         for task_id in task_ids:
-            try:
-                outcomes[task_id] = self._resume_one(task_id)
-            except Exception as exc:
-                outcomes[task_id] = f'it could not be resumed: {exc}'
+            outcomes[task_id] = self.resume_one(task_id)
             on_done(task_id)
             if outcomes[task_id] == RESUMED:
                 self.logger.info('task %s: its agent was working when kato stopped; told it to continue', task_id)
@@ -55,7 +52,14 @@ class AgentResumer(object):
                 self.logger.info('task %s was working when kato stopped, but %s', task_id, outcomes[task_id])
         return outcomes
 
-    def _resume_one(self, task_id: str) -> str:
+    def resume_one(self, task_id: str, prompt: str = RESUME_PROMPT) -> str:
+        """``RESUMED``, or why this chat was not told to continue. Never raises."""
+        try:
+            return self._deliver(task_id, prompt)
+        except Exception as exc:
+            return f'it could not be resumed: {exc}'
+
+    def _deliver(self, task_id: str, prompt: str) -> str:
         reason = self._why_not(task_id)
         if reason:
             return reason
@@ -63,7 +67,7 @@ class AgentResumer(object):
             readiness = self._channel.readiness(task_id)
             if readiness.reason:
                 return f'it is not resumed: {readiness.reason}'
-            if not self._channel.deliver(task_id, RESUME_PROMPT, force_respawn=False):
+            if not self._channel.deliver(task_id, prompt, force_respawn=False):
                 return 'its chat could not be started'
         return RESUMED
 

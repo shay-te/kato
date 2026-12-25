@@ -185,3 +185,15 @@ test('real conversation events are still rendered', () => {
     assert.equal(MessageFilter.isChatEventHidden(type), false, type);
   }
 });
+
+test('the line Claude Code writes when it reopens a cut-off chat is not shown as an answer', () => {
+  const entry = (model, text) => {
+    const built = _serverAssistant(text);
+    built.raw.message.model = model;
+    return built;
+  };
+  const filler = entry('<synthetic>', 'No response requested.');
+  const said = entry('claude-opus-5-5', 'No response requested.');
+  const limit = entry('<synthetic>', "You've hit your limit");
+  assert.deepEqual(MessageFilter.hideInternalTaskNotifications([filler, said, limit]), [said, limit]);
+});

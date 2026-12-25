@@ -250,6 +250,33 @@ class RestrictionChangeStopsTheSessionTests(unittest.TestCase):
         self.assertTrue(body['session_stopped'])
         self.assertEqual(len(manager.terminated), 1)
 
+    def _continued(self, manager, mode):
+        with patch(
+            'kato_core_lib.data_layers.service.restart_resume.mode_change.continue_after_mode_change',
+        ) as carry_on:
+            app = create_app(session_manager=manager, agent_service=SimpleNamespace(comment_runs=object()))
+            response = app.test_client().post('/api/sessions/T1/agent-mode', json={'mode': mode})
+        self.assertTrue(response.get_json()['session_stopped'])
+        return [call.args[0] for call in carry_on.call_args_list]
+
+    def test_an_agent_cut_off_by_leaving_plan_is_told_to_carry_on(self) -> None:
+        # The report: plan approved, agent working, Auto picked — and the chat
+        # just ended until the operator asked "working?".
+        manager = _LiveManager(permission_mode='plan')
+        manager.session.is_working = True
+        self.assertEqual(self._continued(manager, 'bypassPermissions'), ['T1'])
+
+    def test_one_waiting_for_an_approval_was_working_too(self) -> None:
+        manager = _LiveManager(permission_mode='plan')
+        manager.session.pending_control_request_tool = lambda: 'Bash'
+        self.assertEqual(self._continued(manager, 'acceptEdits'), ['T1'])
+
+    def test_an_idle_agent_or_one_told_to_stop_changing_code_is_not(self) -> None:
+        self.assertEqual(self._continued(_LiveManager(permission_mode='plan'), 'acceptEdits'), [])
+        manager = _LiveManager()
+        manager.session.is_working = True
+        self.assertEqual(self._continued(manager, 'plan'), [])
+
     def test_the_chat_history_survives_the_restart(self) -> None:
         # remove_record=False, or the mode change silently discards the
         # conversation and its resume id.

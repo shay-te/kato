@@ -40,7 +40,7 @@ _FAKE_CLI = textwrap.dedent('''\
 _PROBES = textwrap.dedent('''\
     import sys
     sys.path.insert(0, {repo!r})
-    from claude_core_lib.claude_core_lib.helpers import effort_levels, remote_control
+    from claude_core_lib.claude_core_lib.helpers import effort_levels, offered_models, remote_control
     from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
     from codex_core_lib.codex_core_lib.cli_client import CodexCliClient
     from grok_core_lib.grok_core_lib.cli_client import GrokCliClient
@@ -57,6 +57,8 @@ _PROBES = textwrap.dedent('''\
             pass  # only the launch matters here, not what the probe concluded
     attempt(lambda: effort_levels._parse_effort_levels_from_help(claude, 10))
     attempt(lambda: remote_control._probe_help_for_remote_control(claude, 10))
+    os.environ['CLAUDE_CLI_BINARY'] = claude
+    attempt(lambda: offered_models.offered_model_ids(timeout=10))
     attempt(lambda: ClaudeCliClient(binary=claude).validate_connection())
     attempt(lambda: agent_version_utils._default_runner(claude))
     attempt(lambda: agent_version_utils._default_upgrade_runner([claude, 'update']))

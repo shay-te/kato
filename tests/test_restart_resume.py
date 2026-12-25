@@ -240,6 +240,45 @@ class ResumerTests(unittest.TestCase):
         self.assertEqual(resumer.resume(['UNA-1']), {'UNA-1': 'it has no conversation to continue'})
 
 
+class ModeChangeTests(unittest.TestCase):
+    """A working chat restarted by a mode change is told to carry on."""
+
+    setUp = ResumerTests.setUp
+
+    def _continue(self, *, mode='bypassPermissions', busy=False):
+        from kato_core_lib.data_layers.service.restart_resume.mode_change import continue_after_mode_change
+        self.delivery = Mock()
+        self.delivery.dispatch_lock_for.return_value = nullcontext()
+        self.delivery.runner_in_flight.return_value = False
+        self.delivery.has_busy_turn.return_value = busy
+        self.delivery.is_stalled.return_value = False
+        self.delivery.deliver.return_value = True
+        runs = SimpleNamespace(chat_delivery=self.delivery, has_local_comment_pending=lambda task_id: False)
+        with patch(
+            'kato_core_lib.data_layers.service.review_loop_adapters.task_permission_mode', return_value=mode,
+        ), patch('kato_core_lib.data_layers.service.review_loop_adapters.held_permission_mode', lambda t, m: m):
+            continue_after_mode_change(
+                'UNA-1', session_manager=self.sessions,
+                workspace_manager=SimpleNamespace(get=self.workspaces.get),
+                comment_runs=runs, run_later=lambda work: work(), logger=self.logger,
+            )
+
+    def test_the_chat_is_restarted_and_told_to_go_on(self) -> None:
+        from kato_core_lib.data_layers.service.restart_resume.mode_change import MODE_CHANGE_PROMPT
+        self._continue()
+        self.assertEqual(self.delivery.deliver.call_args.args[:2], ('UNA-1', MODE_CHANGE_PROMPT))
+        # The new mode is not a yes to a plan or question it cut off.
+        self.assertIn('they have not: ask again', MODE_CHANGE_PROMPT)
+        self.logger.warning.assert_not_called()
+
+    def test_not_once_it_is_in_plan_again_or_the_operator_wrote_first(self) -> None:
+        for case in ({'mode': 'plan'}, {'mode': 'explain'}, {'busy': True}):
+            with self.subTest(case):
+                self._continue(**case)
+                self.delivery.deliver.assert_not_called()
+                self.logger.warning.assert_called()
+
+
 class WiringTests(unittest.TestCase):
     def test_read_then_resumed_then_kept_current(self) -> None:
         folder = tempfile.TemporaryDirectory()

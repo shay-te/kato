@@ -10420,7 +10420,7 @@ body.kato-resizing {
 
 .toast-report {
   display: grid;
-  grid-template-columns: 12px fit-content(40%) minmax(0, 1fr);
+  grid-template-columns: 12px max-content minmax(0, 1fr);
   column-gap: 12px;
   list-style: none;
   padding: 0;

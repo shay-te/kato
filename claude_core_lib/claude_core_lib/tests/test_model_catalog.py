@@ -32,6 +32,10 @@ class ModelCatalogTests(unittest.TestCase):
         # under this dir.
         self._config_dir = tempfile.mkdtemp(prefix='the orchestrator-claude-cfg-')
         self.addCleanup(lambda: __import__('shutil').rmtree(self._config_dir, ignore_errors=True))
+        # ...nor ask the machine's own CLI; a test that wants its answer sets one.
+        offered = patch.object(model_catalog, 'offered_model_ids', return_value=[])
+        self._offered = offered.start()
+        self.addCleanup(offered.stop)
         creds = dict(_NO_CREDS, CLAUDE_CONFIG_DIR=self._config_dir)
         ctx = patch.dict(os.environ, creds, clear=False)
         ctx.start()
@@ -133,6 +137,18 @@ class ModelCatalogTests(unittest.TestCase):
             model_catalog.reset_models_cache()
             models = {m['id']: m for m in model_catalog.discover_models()}
         self.assertEqual(models['fable']['label'], 'Fable 5')
+
+    def test_fable_is_offered_when_the_signed_in_cli_lists_it(self) -> None:
+        # The regression: an empty config list and no fable run lately hid Fable
+        # from an account that has it. The CLI's own answer is enough.
+        self._write_cli_config({'additionalModelOptionsCache': []})
+        self._offered.return_value = ['claude-opus-5-6', 'claude-fable-5-2', 'claude-fable-5-1']
+        labels = {m['id']: m['label'] for m in model_catalog.discover_models()}
+        self.assertEqual(labels['fable'], 'Fable 5.2')
+        self.assertEqual(labels['opus'], 'Opus 5.6')
+        ids = self._pinned_ids()
+        self.assertIn('claude-fable-5-2', ids)
+        self.assertIn('claude-fable-5-1', ids)
 
     def test_fable_is_hidden_when_discovery_cannot_confirm_it(self) -> None:
         # No credential + no CLI config + no session log mentioning fable →

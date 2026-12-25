@@ -187,10 +187,11 @@ def _export_agent_env_from_kato_config() -> None:
         'AGENT_LESSONS_GATE_STATE_DIR',
         str(kato_home_path('lessons-gate', env_key='KATO_LESSONS_GATE_STATE_DIR')),
     )
-    # The Grok and OpenCode transports read their model lists (and OpenCode its
-    # session store) by running the CLI itself; name the binary the operator
+    # The Claude, Grok and OpenCode transports read their model lists (and
+    # OpenCode its session store) by running the CLI itself; name the binary the operator
     # configured, so a CLI outside PATH is found there too.
     for kato_key, agent_key in (
+        ('KATO_CLAUDE_BINARY', 'CLAUDE_CLI_BINARY'),
         ('KATO_GROK_BINARY', 'GROK_CLI_BINARY'),
         ('KATO_OPENCODE_BINARY', 'OPENCODE_CLI_BINARY'),
     ):

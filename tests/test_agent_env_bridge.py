@@ -48,13 +48,16 @@ class AgentEnvBridgeTests(unittest.TestCase):
             os.environ.get('AGENT_IGNORED_REPOSITORY_FOLDERS'), 'explicit-wins',
         )
 
-    def test_the_grok_and_opencode_binaries_reach_their_libs(self) -> None:
+    def test_the_cli_binaries_reach_their_libs(self) -> None:
         with patch.dict(os.environ, {
+            'KATO_CLAUDE_BINARY': '/opt/claude',
             'KATO_GROK_BINARY': '/opt/grok', 'KATO_OPENCODE_BINARY': '/opt/opencode',
         }):
+            os.environ.pop('CLAUDE_CLI_BINARY', None)
             os.environ.pop('GROK_CLI_BINARY', None)
             os.environ.pop('OPENCODE_CLI_BINARY', None)
             _export_agent_env_from_kato_config()
+            self.assertEqual(os.environ['CLAUDE_CLI_BINARY'], '/opt/claude')
             self.assertEqual(os.environ['GROK_CLI_BINARY'], '/opt/grok')
             self.assertEqual(os.environ['OPENCODE_CLI_BINARY'], '/opt/opencode')
 

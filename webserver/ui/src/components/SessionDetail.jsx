@@ -405,11 +405,18 @@ export default function SessionDetail({
     }));
   }, [taskId]);
 
+  const reconnectStreamRef = useRef(stream.reconnect);
+  reconnectStreamRef.current = stream.reconnect;
   const handleAgentModeChange = useCallback(async (mode) => {
     const next = String(mode ?? '');
     setAgentMode(next);
     const result = await setSessionAgentMode(taskId, next);
-    if (!result || result.ok !== false) { return; }
+    if (!result || result.ok !== false) {
+      // The change ended the agent's process, and kato restarts one that was
+      // working. The page stops listening when a process ends: listen again.
+      if (result?.body?.session_stopped) { reconnectStreamRef.current(); }
+      return;
+    }
     // Refused. Put the picker back where the server left it, and say why.
     // (The planning tag does NOT refuse a pick: it only sets the starting
     // mode, and yields to whatever the operator picks.)

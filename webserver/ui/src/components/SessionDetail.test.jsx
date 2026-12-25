@@ -1480,6 +1480,20 @@ describe('SessionDetail — agent mode held by a ticket tag', () => {
     setSessionAgentMode.mockResolvedValue({ ok: true });
   });
 
+  test('listens again after a mode change ended the process, and only then', async () => {
+    // Kato restarts an agent that was working; a page left on the ended
+    // process never showed what it went on to do.
+    for (const [stopped, times] of [[false, 0], [true, 1]]) {
+      const stream = idleStream();
+      useSessionStream.mockReturnValue(stream);
+      setSessionAgentMode.mockResolvedValue({ ok: true, body: { mode: '', session_stopped: stopped } });
+      const { unmount } = renderTask();
+      await act(async () => { fireEvent.click(screen.getByText('mock-pick-edit-automatically')); });
+      expect(stream.reconnect).toHaveBeenCalledTimes(times);
+      unmount();
+    }
+  });
+
   test('the composer gets the held mode and the tag holding it', async () => {
     fetchSessionAgentMode.mockResolvedValue({ ...HELD });
     renderTask();

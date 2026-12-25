@@ -10,21 +10,23 @@ go stale. Only the human-facing LABEL can drift.
 access gets "Claude Fable 5 is currently unavailable" at spawn. So it is only
 OFFERED once a source positively confirms this host can run it.
 
-We enrich the labels with the live version (e.g. "Opus 5") from three sources,
+We enrich the labels with the live version (e.g. "Opus 5") from four sources,
 in order of authority:
 
 1. the Anthropic models API, when a credential is available;
-2. the ``claude`` CLI's OWN config cache (``~/.claude.json``) — credential-free
+2. the signed-in ``claude`` CLI itself, asked for its own model list
+   (``offered_models``) — the usual answer;
+3. the ``claude`` CLI's OWN config cache (``~/.claude.json``) — credential-free
    AND account-scoped: the CLI stores the model options the server offered this
-   account, so a model shows up here BEFORE it has ever been run locally;
-3. the resolved model id the CLI already wrote into its own session logs (e.g.
+   account ON TOP of its built-in list (so a model that became built in, as
+   fable did, is no longer named here);
+4. the resolved model id the CLI already wrote into its own session logs (e.g.
    ``claude-opus-5``) — proof the host has actually run it.
 
-Source 2 exists because 1 + 3 alone were a chicken-and-egg trap: with no API
+Source 2 exists because the rest were a chicken-and-egg trap: with no API
 credential (the common case — the operator is logged in via the CLI's keychain)
-the ONLY signal was "a model I already ran", so a newly-released model could
-never appear until it had somehow already been used, and the gated ``fable``
-tier could never appear at all.
+and nothing extra in the config, the ONLY signal was "a model I already ran", so
+the gated ``fable`` tier vanished from an account that has it.
 
 When no source yields a version we fall back to version-less labels ("Opus" /
 "Sonnet" / "Haiku") — so the host never ships a hardcoded stale version like
@@ -41,6 +43,7 @@ import urllib.request
 from pathlib import Path
 
 from claude_core_lib.claude_core_lib.helpers.model_pricing import priced_model_ids
+from claude_core_lib.claude_core_lib.helpers.offered_models import offered_model_ids
 
 _ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models?limit=100'
 _ANTHROPIC_VERSION = '2023-06-01'
@@ -153,8 +156,8 @@ def discover_pinned_models(force: bool = False) -> list[dict]:
     take. Two parts: every released model the price table knows (so a fresh
     install offers the older versions too, with no second list to keep), and
     every version this host's sources name — the models API's list (with a
-    credential), the options the CLI's config says the server offered this
-    account, the versions its session logs show were run — so one newer than
+    credential), the models the signed-in CLI offers, the options its config
+    says the server added for this account, the versions its session logs show were run — so one newer than
     the table still shows. A gated family's versions (fable) only once a source
     confirms the account has it, like its alias. Cached with the same TTL;
     never raises.
@@ -177,6 +180,7 @@ def _every_known_model_id() -> list[str]:
     data = _fetch_models_api()
     if data:
         ids.extend(str(entry.get('id') or '') for entry in data if isinstance(entry, dict))
+    ids.extend(offered_model_ids())
     try:
         with _cli_config_path().open('r', encoding='utf-8') as handle:
             config = json.load(handle)
@@ -250,15 +254,15 @@ def _latest_by_family() -> dict[str, str]:
     """Map family → its newest model's label (e.g. ``{'opus': 'Opus 5'}``).
 
     Sources are consulted in order of authority — the models API (account-scoped
-    and authoritative) wins, then the CLI's own config cache, then the session
-    logs — and each only fills families the previous ones did not cover. We stop
+    and authoritative) wins, then the signed-in CLI's own answer, then its config
+    cache, then the session logs — and each only fills families the previous ones did not cover. We stop
     as soon as every family is covered: the log scan opens hundreds of files
     (~1-2s on a busy host) and there is nothing left for it to answer once the
     cheaper sources have. Returns ``{}`` only when every source is empty, so
     callers fall back to the version-less entries. Best-effort — never raises.
     """
     latest = _labels_from_models_api()
-    for source in (_labels_from_cli_config, _labels_from_session_logs):
+    for source in (_labels_from_cli, _labels_from_cli_config, _labels_from_session_logs):
         if len(latest) == len(_FAMILIES):
             break
         try:
@@ -299,6 +303,11 @@ def _labels_from_models_api() -> dict[str, str]:
     return _highest_per_family(
         str(entry.get('id') or '') for entry in data if isinstance(entry, dict)
     )
+
+
+def _labels_from_cli() -> dict[str, str]:
+    """Family → label from the models the signed-in CLI offers its account."""
+    return _highest_per_family(offered_model_ids())
 
 
 def _labels_from_cli_config() -> dict[str, str]:

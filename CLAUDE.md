@@ -1655,7 +1655,7 @@ Settings → Claude agent → "Model override" and "Safeguard fallback model" ar
 "Always the newest" (the aliases), then "Specific versions" (`model_catalog.discover_pinned_models`: every model
 the PRICE TABLE knows — `model_pricing.priced_model_ids`, so a fresh install offers the older ones with no second
 list — plus any version the account's sources name: the models API, the CLI config's offered options, the session
-logs; a `[1m]` marker dropped, the undated id preferred; a gated family (fable) only once confirmed), then "Other —
+logs; a `[1m]` marker dropped, the undated id preferred; a gated family (fable) only once confirmed — by the signed-in CLI's own answer, `helpers/offered_models.py`: `initialize`, no tokens; its config file names only extras, so Fable vanished once it was built in; a signed-out CLI lists Fable too, so that answer is ignored), then "Other —
 type a model id…", which opens a box (picking it never saves the marker). EVERY `--model` the claude lib builds goes through `helpers/model_ids.model_flags`, so "Sonnet 4.6" /
 "sonnet:4.6" / "claude sonnet 4.6" reach the CLI as `claude-sonnet-4-6` and a bare family as its alias; anything
 else (a dated id, Bedrock, `[1m]`) passes as written. The CLI's own "There's an issue with the selected model" was
@@ -1727,6 +1727,10 @@ token) and the footnote says so. Do not add a second price table or compute cost
   session read working for 11h: kato's own run waited out its 30-min idle limit and three review loops each
   waited 2h ("the chat was not free for 7200s"). A job outlives a newer turn (the operator asking "still
   running?" must not drop it); only its report, the session closing, or the server's busy correction ends it.
+- **A mode change never leaves a working agent silent.** Leaving Plan / Explain needs a new process, so the route stops
+  the live one; one that was mid-turn (or waiting for an approval inside it) is restarted in the new mode and told to go on
+  (`restart_resume/mode_change.py` `continue_after_mode_change`, the restart's own resumer). Entering Plan / Explain only
+  stops it. LOCAL-6: plan approved, Auto picked 30s later, and the chat was dead until "working?".
 - **A deleted chat says so.** Claude Code deletes transcripts unused for ~30 days, and `--resume` then fails for good
   (UNA-3211). Rejected AND no transcript on disk → `ChatHistoryGoneError` (`agent_core_lib/session/chat_history_gone.py`)
   → 409 `chat_history_gone` → `ChatHistoryGoneBanner` "Start new chat". Pressed by the operator, never automatic

@@ -6342,6 +6342,11 @@ def _stop_live_session_on_restriction_change(
     would throw away an in-flight turn for nothing. That case falls out of
     the comparison below — neither side is a restriction, so they match.
 
+    An agent cut off mid-turn by LEAVING a restriction is restarted in the new
+    mode and told to carry on (``continue_after_mode_change``): nothing did, and
+    approving a plan then picking Auto left a silent chat. Entering one only
+    stops it, which is what the operator asked for.
+
     Returns whether a session was actually stopped, for the response body.
     """
     manager = app.config.get('SESSION_MANAGER')
@@ -6358,6 +6363,8 @@ def _stop_live_session_on_restriction_change(
         )
         if same_restriction and not requires_restart:
             return False
+        from kato_core_lib.data_layers.service.restart_resume.running_agents import is_mid_turn
+        cut_off = not _requested_restriction(requested) and is_mid_turn(manager, task_id)
         # Keep the record: the mode change must not lose the chat history
         # or the resume id — the next message picks the session back up.
         manager.terminate_session(task_id, remove_record=False)
@@ -6365,7 +6372,26 @@ def _stop_live_session_on_restriction_change(
         # A failed stop must not fail the operator's choice; the override is
         # already persisted and the next spawn honours it either way.
         return False
+    if cut_off:
+        _continue_after_mode_change(app, task_id)
     return True
+
+
+def _continue_after_mode_change(app: Flask, task_id: str) -> None:
+    """Best effort: the mode change itself already went through."""
+    comment_runs = getattr(app.config.get('AGENT_SERVICE'), 'comment_runs', None)
+    if comment_runs is None:
+        return
+    try:
+        from kato_core_lib.data_layers.service.restart_resume.mode_change import (
+            continue_after_mode_change,
+        )
+        continue_after_mode_change(
+            task_id, session_manager=app.config['SESSION_MANAGER'],
+            workspace_manager=app.config['WORKSPACE_MANAGER'], comment_runs=comment_runs,
+        )
+    except Exception:
+        app.logger.exception('could not continue %s after its mode change', task_id)
 
 
 def _requested_restriction(requested: str) -> str:

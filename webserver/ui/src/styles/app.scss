@@ -10488,7 +10488,8 @@ $FILES-PANE-INSET: $SPACE-6;
 
 .toast-report {
   display: grid;
-  grid-template-columns: $SPACE-12 fit-content(40%) minmax(0, 1fr);
+  // The longest name sets the column (and the card grows): a name never breaks.
+  grid-template-columns: $SPACE-12 max-content minmax(0, 1fr);
   column-gap: $SPACE-12;
   list-style: none;
   padding: 0;
