@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from youtrack_core_lib.youtrack_core_lib.client.youtrack_client_base import (
     UNTRUSTED_ISSUE_COMMENTS_SECTION_TITLE,
-    UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE,
     UNTRUSTED_TEXT_ATTACHMENTS_SECTION_TITLE,
     YouTrackClientBase,
 )
@@ -230,36 +229,30 @@ class BuildTaskDescriptionTests(unittest.TestCase):
 
     def test_description_only(self):
         result = self.client._build_task_description_with_attachment_sections(
-            'Main description', [], text_attachment_lines=[], screenshot_lines=[],
+            'Main description', [], text_attachment_lines=[],
         )
         self.assertEqual(result, 'Main description')
 
     def test_no_description_fallback(self):
         result = self.client._build_task_description_with_attachment_sections(
-            None, [], text_attachment_lines=[], screenshot_lines=[],
+            None, [], text_attachment_lines=[],
         )
         self.assertIn('No description provided', result)
 
     def test_includes_comment_section(self):
         comments = [{'author': 'alice', 'body': 'note'}]
         result = self.client._build_task_description_with_attachment_sections(
-            'Desc', comments, text_attachment_lines=[], screenshot_lines=[],
+            'Desc', comments, text_attachment_lines=[],
         )
         self.assertIn(UNTRUSTED_ISSUE_COMMENTS_SECTION_TITLE, result)
         self.assertIn('alice', result)
 
     def test_includes_text_attachment_section(self):
         result = self.client._build_task_description_with_attachment_sections(
-            'Desc', [], text_attachment_lines=['Attachment file.txt:\ncontent'], screenshot_lines=[],
+            'Desc', [], text_attachment_lines=['Attachment file.txt:\ncontent'],
         )
         self.assertIn(UNTRUSTED_TEXT_ATTACHMENTS_SECTION_TITLE, result)
         self.assertIn('file.txt', result)
-
-    def test_includes_screenshot_section(self):
-        result = self.client._build_task_description_with_attachment_sections(
-            'Desc', [], text_attachment_lines=[], screenshot_lines=['- img.png'],
-        )
-        self.assertIn(UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE, result)
 
     def test_operational_comments_excluded_from_description(self):
         client = _make_base(operational_comment_prefixes=('Op:',))
@@ -268,7 +261,7 @@ class BuildTaskDescriptionTests(unittest.TestCase):
             {'author': 'bot', 'body': 'Op: filtered'},
         ]
         result = client._build_task_description_with_attachment_sections(
-            'Desc', comments, text_attachment_lines=[], screenshot_lines=[],
+            'Desc', comments, text_attachment_lines=[],
         )
         self.assertIn('real note', result)
         self.assertNotIn('Op: filtered', result)
@@ -276,7 +269,7 @@ class BuildTaskDescriptionTests(unittest.TestCase):
     def test_sections_joined_with_double_newline(self):
         comments = [{'author': 'alice', 'body': 'note'}]
         result = self.client._build_task_description_with_attachment_sections(
-            'Desc', comments, text_attachment_lines=[], screenshot_lines=[],
+            'Desc', comments, text_attachment_lines=[],
         )
         self.assertIn('\n\n', result)
 
@@ -423,16 +416,12 @@ class SectionTitleConstantsTests(unittest.TestCase):
     def test_text_attachments_title_not_empty(self):
         self.assertTrue(UNTRUSTED_TEXT_ATTACHMENTS_SECTION_TITLE)
 
-    def test_screenshot_attachments_title_not_empty(self):
-        self.assertTrue(UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE)
-
     def test_titles_are_distinct(self):
         titles = {
             UNTRUSTED_ISSUE_COMMENTS_SECTION_TITLE,
             UNTRUSTED_TEXT_ATTACHMENTS_SECTION_TITLE,
-            UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE,
-        }
-        self.assertEqual(len(titles), 3)
+                }
+        self.assertEqual(len(titles), 2)
 
 
 def _make_base_with_login(bot_login=''):

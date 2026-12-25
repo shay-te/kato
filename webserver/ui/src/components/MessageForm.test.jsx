@@ -104,6 +104,13 @@ function effortSelect() {
   return screen.getByRole('combobox', { name: /select reasoning effort/i });
 }
 
+// Open a picker of the menu and choose the row with this label.
+function choose(picker, label) {
+  fireEvent.pointerDown(picker);
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole('option', { name: label }));
+}
+
 function openActions() {
   fireEvent.click(screen.getByRole('button', { name: /actions/i }));
 }
@@ -625,7 +632,7 @@ describe('MessageForm — model selector', () => {
 
     const select = modelSelect();
     expect(select).toBeInTheDocument();
-    expect(select).toHaveValue('opus');
+    expect(select).toHaveTextContent('Opus');
   });
 
   test('does NOT render a model selector when availableModels is empty', () => {
@@ -646,9 +653,10 @@ describe('MessageForm — model selector', () => {
     });
     const select = modelSelect();
     // The actual default model is shown selected — not an ambiguous "Default".
-    expect(select).toHaveValue('sonnet');
+    expect(select).toHaveTextContent('Sonnet 4.6');
+    fireEvent.click(select);
     expect(screen.queryByRole('option', { name: 'Default' })).not.toBeInTheDocument();
-    const labels = [...select.querySelectorAll('option')].map((o) => o.textContent);
+    const labels = screen.getAllByRole('option').map((o) => o.textContent);
     expect(labels).toEqual(['Opus 4.8', 'Sonnet 4.6', 'Haiku']);
   });
 
@@ -661,7 +669,7 @@ describe('MessageForm — model selector', () => {
       ],
       selectedModel: 'opus',
     });
-    expect(modelSelect()).toHaveValue('opus');
+    expect(modelSelect()).toHaveTextContent('Opus 4.8');
   });
 
   test('changing the selected model fires onModelChange', () => {
@@ -676,9 +684,7 @@ describe('MessageForm — model selector', () => {
       onModelChange,
     });
 
-    fireEvent.change(modelSelect(), {
-      target: { value: 'sonnet' },
-    });
+    choose(modelSelect(), 'Sonnet');
     expect(onModelChange).toHaveBeenCalledWith('sonnet');
   });
 });
@@ -694,7 +700,7 @@ describe('MessageForm — effort selector', () => {
     });
     const select = effortSelect();
     expect(select).toBeInTheDocument();
-    expect(select).toHaveValue('high');
+    expect(select).toHaveTextContent('high');
   });
 
   test('does NOT render an effort selector when effortLevels is empty', () => {
@@ -711,10 +717,7 @@ describe('MessageForm — effort selector', () => {
       selectedEffort: 'low',
       onEffortChange,
     });
-    fireEvent.change(
-      effortSelect(),
-      { target: { value: 'max' } },
-    );
+    choose(effortSelect(), 'max');
     expect(onEffortChange).toHaveBeenCalledWith('max');
   });
 
@@ -726,7 +729,8 @@ describe('MessageForm — effort selector', () => {
       effortDefault: 'high',
     });
     const select = effortSelect();
-    const optionValues = Array.from(select.querySelectorAll('option')).map((o) => o.value);
+    fireEvent.click(select);
+    const optionValues = screen.getAllByRole('option').map((o) => o.textContent);
     // No empty-value "Auto" option, and the label is gone too.
     expect(optionValues).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     expect(screen.queryByText(/Effort: Auto/i)).not.toBeInTheDocument();
@@ -740,7 +744,7 @@ describe('MessageForm — effort selector', () => {
       effortDefault: 'high',
     });
     expect(effortSelect())
-      .toHaveValue('high');
+      .toHaveTextContent('high');
   });
 
   test('an explicit override wins over the default', () => {
@@ -751,7 +755,7 @@ describe('MessageForm — effort selector', () => {
       effortDefault: 'high',
     });
     expect(effortSelect())
-      .toHaveValue('max');
+      .toHaveTextContent('max');
   });
 
   test('falls back to the first level when neither override nor default is set', () => {
@@ -762,7 +766,7 @@ describe('MessageForm — effort selector', () => {
       effortDefault: '',
     });
     expect(effortSelect())
-      .toHaveValue('low');
+      .toHaveTextContent('low');
   });
 });
 
@@ -1261,7 +1265,7 @@ describe('MessageForm — Remote Control is Claude-only', () => {
     renderForm({
       agentBackend: 'claude', remoteControl: SUPPORTED, onRemoteControlChange,
     });
-    fireEvent.change(remoteControlSelect(), { target: { value: 'on' } });
+    choose(remoteControlSelect(), 'On');
     expect(onRemoteControlChange).toHaveBeenCalledWith(true);
   });
 });

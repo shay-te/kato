@@ -23,6 +23,13 @@ function open(props = {}) {
   return onRun;
 }
 
+// Open a picker of the menu and choose the row with this label.
+function choose(picker, label) {
+  fireEvent.pointerDown(picker);
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole('option', { name: label }));
+}
+
 describe('ComposerActionsMenu', () => {
   test('closed until asked for', () => {
     render(<ComposerActionsMenu onRun={vi.fn()} />);
@@ -85,7 +92,7 @@ describe('ComposerActionsMenu', () => {
 
   test('the model picker shows the concrete model that will run', () => {
     open({ models: MODELS, selectedModel: 'opus' });
-    expect(screen.getByRole('combobox', { name: /select model/i })).toHaveValue('opus');
+    expect(screen.getByRole('combobox', { name: /select model/i })).toHaveTextContent('Opus 5');
   });
 
   // A release pinned by a ``kato:model:<family>:<version>`` tag is not in the
@@ -94,20 +101,21 @@ describe('ComposerActionsMenu', () => {
   test('a model the catalog does not list is shown as itself, not as the first option', () => {
     open({ models: MODELS, selectedModel: 'claude-sonnet-5-5' });
     const select = screen.getByRole('combobox', { name: /select model/i });
-    expect(select).toHaveValue('claude-sonnet-5-5');
+    expect(select).toHaveTextContent('claude-sonnet-5-5');
+    fireEvent.click(select);
     expect(screen.getByRole('option', { name: 'claude-sonnet-5-5' })).toBeInTheDocument();
   });
 
   test('a listed model gets no extra option', () => {
     open({ models: MODELS, selectedModel: 'sonnet' });
+    fireEvent.click(screen.getByRole('combobox', { name: /select model/i }));
     expect(screen.getAllByRole('option')).toHaveLength(MODELS.length);
   });
 
   test('changing the model reports the id', () => {
     const onModelChange = vi.fn();
     open({ models: MODELS, selectedModel: 'opus', onModelChange });
-    fireEvent.change(screen.getByRole('combobox', { name: /select model/i }),
-                     { target: { value: 'sonnet' } });
+    choose(screen.getByRole('combobox', { name: /select model/i }), 'Sonnet 5');
     expect(onModelChange).toHaveBeenCalledWith('sonnet');
   });
 
@@ -115,14 +123,13 @@ describe('ComposerActionsMenu', () => {
     open({ effortLevels: EFFORTS, selectedEffort: 'high' });
     expect(
       screen.getByRole('combobox', { name: /reasoning effort/i }),
-    ).toHaveValue('high');
+    ).toHaveTextContent('high');
   });
 
   test('changing effort reports the level', () => {
     const onEffortChange = vi.fn();
     open({ effortLevels: EFFORTS, selectedEffort: 'high', onEffortChange });
-    fireEvent.change(screen.getByRole('combobox', { name: /reasoning effort/i }),
-                     { target: { value: 'low' } });
+    choose(screen.getByRole('combobox', { name: /reasoning effort/i }), 'low');
     expect(onEffortChange).toHaveBeenCalledWith('low');
   });
 
@@ -152,8 +159,7 @@ describe('ComposerActionsMenu', () => {
     const onModelChange = vi.fn();
     open({ models: MODELS, selectedModel: 'opus', onModelChange });
     const select = screen.getByRole('combobox', { name: /select model/i });
-    fireEvent.pointerDown(select);
-    fireEvent.change(select, { target: { value: 'sonnet' } });
+    choose(select, 'Sonnet 5');
     expect(onModelChange).toHaveBeenCalledWith('sonnet');
   });
 
@@ -161,8 +167,7 @@ describe('ComposerActionsMenu', () => {
     const onEffortChange = vi.fn();
     open({ effortLevels: EFFORTS, selectedEffort: 'high', onEffortChange });
     const select = screen.getByRole('combobox', { name: /reasoning effort/i });
-    fireEvent.pointerDown(select);
-    fireEvent.change(select, { target: { value: 'low' } });
+    choose(select, 'low');
     expect(onEffortChange).toHaveBeenCalledWith('low');
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
@@ -170,6 +175,52 @@ describe('ComposerActionsMenu', () => {
   test('clicking outside still closes the menu', () => {
     open({ models: MODELS });
     fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  // The report: with a list open (or just used), it took two clicks outside.
+  test('one click outside closes an open list and the menu together', () => {
+    open({ models: MODELS, selectedModel: 'opus' });
+    fireEvent.click(screen.getByRole('combobox', { name: /select model/i }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('after a choice the list is gone, nothing keeps focus, and one click closes the menu', () => {
+    open({ models: MODELS, selectedModel: 'opus', onModelChange: vi.fn() });
+    choose(screen.getByRole('combobox', { name: /select model/i }), 'Sonnet 5');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('opening one list closes the other; picking the current value changes nothing', () => {
+    const onEffortChange = vi.fn();
+    open({ models: MODELS, selectedModel: 'opus', effortLevels: EFFORTS, selectedEffort: 'high', onEffortChange });
+    fireEvent.click(screen.getByRole('combobox', { name: /select model/i }));
+    choose(screen.getByRole('combobox', { name: /reasoning effort/i }), 'high');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onEffortChange).not.toHaveBeenCalled();
+  });
+
+  test('arrows move in the list and Escape closes only the list', () => {
+    open({ models: MODELS, selectedModel: 'opus' });
+    const picker = screen.getByRole('combobox', { name: /select model/i });
+    fireEvent.click(picker);
+    const [first, second] = screen.getAllByRole('option');
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(picker).toHaveFocus();
+    fireEvent.keyDown(picker, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -194,22 +245,20 @@ describe('ComposerActionsMenu', () => {
     open({ remoteControl: RC_LIVE });
     expect(
       screen.getByRole('combobox', { name: /remote control/i }),
-    ).toHaveValue('on');
+    ).toHaveTextContent('On');
   });
 
   test('turning it on reports a boolean, not a string', () => {
     const onRemoteControlChange = vi.fn();
     open({ remoteControl: RC_OFF, onRemoteControlChange });
-    fireEvent.change(screen.getByRole('combobox', { name: /remote control/i }),
-                     { target: { value: 'on' } });
+    choose(screen.getByRole('combobox', { name: /remote control/i }), 'On');
     expect(onRemoteControlChange).toHaveBeenCalledWith(true);
   });
 
   test('turning it off reports false', () => {
     const onRemoteControlChange = vi.fn();
     open({ remoteControl: RC_LIVE, onRemoteControlChange });
-    fireEvent.change(screen.getByRole('combobox', { name: /remote control/i }),
-                     { target: { value: 'off' } });
+    choose(screen.getByRole('combobox', { name: /remote control/i }), 'Off');
     expect(onRemoteControlChange).toHaveBeenCalledWith(false);
   });
 
@@ -315,10 +364,7 @@ describe('ComposerActionsMenu — non-default model', () => {
       modelIsNonDefault: true,
       onModelChange,
     });
-    fireEvent.change(
-      screen.getByRole('combobox', { name: /select model/i }),
-      { target: { value: 'opus' } },
-    );
+    choose(screen.getByRole('combobox', { name: /select model/i }), 'Opus 5.5');
     expect(onModelChange).toHaveBeenCalledWith('opus');
   });
 });

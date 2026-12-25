@@ -881,7 +881,6 @@ class YouTrackClient(YouTrackClientBase):
             description,
             comment_entries,
             text_attachment_lines=self._format_text_attachments(attachments),
-            screenshot_lines=self._format_screenshot_attachments(attachments),
         )
 
     def _task_comment_entries(self, comments: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -908,30 +907,14 @@ class YouTrackClient(YouTrackClientBase):
             attachment_name=self._attachment_name,
         )
 
-    @staticmethod
-    def _format_screenshot_attachments(attachments: list[dict[str, Any]]) -> list[str]:
-        lines: list[str] = []
-        for attachment in attachments:
-            if not isinstance(attachment, dict):
-                continue
-            mime_type = attachment.get(YouTrackAttachmentFields.MIME_TYPE) or ''
-            if not mime_type.startswith('image/'):
-                continue
-            metadata = attachment.get(YouTrackAttachmentFields.METADATA) or 'no metadata'
-            url = attachment.get(YouTrackAttachmentFields.URL) or ''
-            lines.append(
-                f'- {YouTrackClient._attachment_name(attachment)} ({metadata}) {url}'.strip()
-            )
-        return lines
-
     def _image_attachment_sources(self, issue_id: str) -> list[dict[str, str]]:
         """``[{'name', 'url'}]`` for the issue's image attachments.
 
         YouTrack's attachment ``url`` is HOST-LESS (``/api/files/bug.png``), so
         it is useful only to a caller that resolves it against the configured
         base URL and sends the token — which is exactly what the shared
-        downloader does. Handing that string to the agent, as the screenshot
-        section used to, named a file nothing could open.
+        downloader does. So it is never put in the task's description: the
+        agent is given the downloaded files instead.
         """
         return [
             {

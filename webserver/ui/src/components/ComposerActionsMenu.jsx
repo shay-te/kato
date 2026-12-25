@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { commandsForBackend } from '../constants/claudeCommands.js';
 import { cx } from '../utils/cx.js';
 import { scrollToBottom } from '../utils/scrollUtils.js';
+import ComposerActionsPicker from './ComposerActionsPicker.jsx';
 import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutsidePointerOrEscape.js';
 
 /**
@@ -62,6 +63,12 @@ export default function ComposerActionsMenu({
     if (typeof onRun === 'function') { onRun(entry.command); }
   }
 
+  // A model the catalog does not list — a release pinned by a
+  // ``kato:model:<family>:<version>`` tag, or the pinned safeguard fallback —
+  // is an option of its own, so the list marks the model that will run.
+  const modelOptions = selectedModel && !models.some((model) => model.id === selectedModel)
+    ? [...models, { id: selectedModel, label: selectedModel }]
+    : models;
   const hasModelRow = models.length > 0 || effortLevels.length > 0;
   const claudeChat = ['', 'claude'].includes(String(agentBackend || '').trim().toLowerCase());
   const commands = open && commandsForBackend(agentBackend).map((entry) => {
@@ -142,39 +149,23 @@ export default function ComposerActionsMenu({
                       </span>
                     )}
                   </span>
-                  <select
-                    className="composer-actions-select"
-                    aria-label="Select model"
+                  <ComposerActionsPicker
+                    label="Select model"
                     value={selectedModel}
-                    onChange={(e) => onModelChange && onModelChange(e.target.value)}
-                  >
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>{m.label}</option>
-                    ))}
-                    {/* A model the catalog does not list — a release pinned by
-                        a ``kato:model:<family>:<version>`` tag, or the pinned
-                        safeguard fallback. Without an option of its own the
-                        <select> shows the FIRST entry, i.e. a model that will
-                        not actually run. */}
-                    {selectedModel && !models.some((m) => m.id === selectedModel) && (
-                      <option key={selectedModel} value={selectedModel}>{selectedModel}</option>
-                    )}
-                  </select>
+                    options={modelOptions}
+                    onChange={onModelChange}
+                  />
                 </div>
               )}
               {effortLevels.length > 0 && (
                 <div className="composer-actions-row">
                   <span className="composer-actions-row-label">Effort</span>
-                  <select
-                    className="composer-actions-select"
-                    aria-label="Select reasoning effort"
+                  <ComposerActionsPicker
+                    label="Select reasoning effort"
                     value={selectedEffort}
-                    onChange={(e) => onEffortChange && onEffortChange(e.target.value)}
-                  >
-                    {effortLevels.map((level) => (
-                      <option key={level} value={level}>{level}</option>
-                    ))}
-                  </select>
+                    options={effortLevels.map((level) => ({ id: level, label: level }))}
+                    onChange={onEffortChange}
+                  />
                 </div>
               )}
             </>
@@ -187,18 +178,13 @@ export default function ComposerActionsMenu({
                 <span className="composer-actions-row-label">
                   Remote Control
                 </span>
-                <select
-                  className="composer-actions-select"
-                  aria-label="Remote Control"
+                <ComposerActionsPicker
+                  label="Remote Control"
                   value={remoteControl.enabled ? 'on' : 'off'}
+                  options={ON_OFF}
                   disabled={!!remoteControl.busy}
-                  onChange={(e) => (
-                    onRemoteControlChange && onRemoteControlChange(e.target.value === 'on')
-                  )}
-                >
-                  <option value="off">Off</option>
-                  <option value="on">On</option>
-                </select>
+                  onChange={(id) => onRemoteControlChange && onRemoteControlChange(id === 'on')}
+                />
               </div>
               <p className="composer-actions-note">
                 {remoteControlNote(remoteControl)}
@@ -221,6 +207,7 @@ export default function ComposerActionsMenu({
   );
 }
 
+const ON_OFF = [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }];
 const NOT_CLAUDE = 'Skills run in Claude chats. Switch to the Claude tab to use one.';
 
 function skillCount(claudeChat, skills) {

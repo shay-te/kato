@@ -14,7 +14,6 @@ from unittest.mock import DEFAULT, call, patch
 from youtrack_core_lib.youtrack_core_lib.client.youtrack_client import YouTrackClient
 from youtrack_core_lib.youtrack_core_lib.client.youtrack_client_base import (
     UNTRUSTED_ISSUE_COMMENTS_SECTION_TITLE,
-    UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE,
     UNTRUSTED_TEXT_ATTACHMENTS_SECTION_TITLE,
 )
 from youtrack_core_lib.youtrack_core_lib.data.fields import TaskCommentFields
@@ -417,10 +416,10 @@ class F10_TextAttachmentInDescription(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# F11 — Screenshot attachment in description
+# F11 — A screenshot attachment stays out of the description
 # ---------------------------------------------------------------------------
 class F11_ScreenshotAttachmentInDescription(unittest.TestCase):
-    """Flow: image/* attachments are listed in the screenshot section."""
+    """Flow: image/* links are not put in the description (nothing can open them)."""
 
     def test_flow(self):
         client = _client()
@@ -451,8 +450,7 @@ class F11_ScreenshotAttachmentInDescription(unittest.TestCase):
             tasks = client.get_assigned_tasks('PROJ', 'me', ['Open'])
 
         task = tasks[0]
-        self.assertIn(UNTRUSTED_SCREENSHOT_ATTACHMENTS_SECTION_TITLE, task.description)
-        self.assertIn('screen.png', task.description)
+        self.assertEqual(task.description, 'd')
 
 
 # ---------------------------------------------------------------------------

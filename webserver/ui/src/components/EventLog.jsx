@@ -28,7 +28,9 @@ import { refusedToolsText, resultFailureText } from '../utils/resultFailure.js';
 import { anchoredScrollTop, isNearTop, isPinnedToBottom, revealInView, scrollElementToTop, scrollToBottom } from '../utils/scrollUtils.js';
 import { cx } from '../utils/cx.js';
 import { countNoun, withImageCountSuffix } from '../utils/pluralize.js';
-import { drawablePromptImages, localImageRefs, promptImageRefs } from '../utils/promptImages.js';
+import {
+  drawablePromptImages, localImageRefs, promptImageRefs, textWithoutDrawnImages,
+} from '../utils/promptImages.js';
 import PromptImages from './PromptImages.jsx';
 import { parseTaskLaunchPrompt } from './taskLaunchPrompt.js';
 import {
@@ -972,7 +974,9 @@ export function StickyPrompt({ text, images = [], imageCount = 0, onOpenFile, ep
   const originalText = String(text || '');
   const drawable = drawablePromptImages(images, { hasTask: !!taskId, text: originalText });
   const taskLaunch = useMemo(() => parseTaskLaunchPrompt(originalText), [originalText]);
-  const displayText = taskLaunch && !showFullPrompt ? taskLaunch.text : originalText;
+  const displayText = taskLaunch && !showFullPrompt
+    ? textWithoutDrawnImages(taskLaunch.text, drawable)
+    : originalText;
   const promptText = drawable.length ? displayText : withImageCountSuffix(displayText, imageCount);
   const messagePurpose = taskLaunch ? '' : promptText;
   // A comment-run prompt (kato addressing an operator diff comment) gets

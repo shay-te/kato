@@ -13970,8 +13970,15 @@ button.agent-map-card {
   word-break: break-all;
 }
 
-.composer-actions-select {
+.composer-actions-picker {
+  position: relative;
   max-width: 60%;
+}
+
+.composer-actions-select {
+  display: flex;
+  align-items: center;
+  gap: $SPACE-6;
   padding: $SPACE-3 $SPACE-8;
   border: 1px solid $C-NEUTRAL-100-A10;
   border-radius: $RADIUS-6;
@@ -13981,6 +13988,51 @@ button.agent-map-card {
   font-size: $TEXT-12;
   cursor: pointer;
 }
+
+.composer-actions-select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.composer-actions-select-arrow { color: $C-NEUTRAL-64; }
+
+/* Opens upward over the menu (these rows are its last), above the pinned
+ * Skills row, and moves nothing. */
+.composer-actions-options {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + #{$SPACE-3});
+  z-index: 2;
+  min-width: 100%;
+  padding: $SPACE-3;
+  border: 1px solid $C-NEUTRAL-100-A10;
+  border-radius: $RADIUS-10;
+  background: $C-NEUTRAL-16;
+  box-shadow: $SHADOW-25;
+}
+
+.composer-actions-option {
+  display: block;
+  width: 100%;
+  padding: $SPACE-6 $SPACE-8;
+  border: 0;
+  border-radius: $RADIUS-6;
+  background: transparent;
+  color: $C-NEUTRAL-96;
+  font: inherit;
+  font-size: $TEXT-12;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.composer-actions-option:hover,
+.composer-actions-option:focus-visible {
+  outline: none;
+  background: $C-NEUTRAL-100-A06;
+}
+
+.composer-actions-option.is-active { background: $C-NEUTRAL-100-A10; }
 
 /* A model pinned to something OTHER than the configured default.
  *
