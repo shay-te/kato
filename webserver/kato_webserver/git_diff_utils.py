@@ -706,6 +706,22 @@ def file_text_at_ref(cwd: str, ref: str, path: str) -> str | None:
     return run_git(cwd, ['show', f'{safe_ref}:{safe_path}'], timeout=15)
 
 
+def file_bytes_at_ref(cwd: str, ref: str, path: str) -> bytes | None:
+    """``path``'s bytes at ``ref`` (an image), or None when git cannot read it."""
+    safe_path = str(path or '').strip().lstrip('/')
+    safe_ref = str(ref or '').strip()
+    if not cwd or not safe_ref or not safe_path:
+        return None
+    try:
+        result = subprocess.run(
+            build_safe_git_command(cwd, ['cat-file', 'blob', f'{safe_ref}:{safe_path}']),
+            capture_output=True, check=False, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
 def diff_against_base(cwd: str, base_ref: str, full_paths=()) -> str:
     """Unified diff that surfaces committed AND uncommitted work vs ``base_ref``.
 

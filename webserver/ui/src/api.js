@@ -1273,6 +1273,14 @@ export function recheckRepositoryPush(taskId, repoId) {
  * ever see, so only the server confirming the mtime still matches
  * makes it safe to reuse cached content.
  */
+// URL for an image as it was at the diff base (a change's "before").
+export function baseFileRawUrl(taskId, repoId, path, version = '') {
+  if (!taskId || !path) { return ''; }
+  const query = new URLSearchParams({ repo: repoId || '', path });
+  if (version) { query.set('v', version); }
+  return `/api/sessions/${encodeURIComponent(taskId)}/base-file/raw?${query}`;
+}
+
 // URL for a workspace file's BYTES — images, SVG, PDFs. Used as an ``<img>``
 // src rather than fetched: the browser streams it and caches it per URL, and
 // there is nothing for JS to do with the bytes.

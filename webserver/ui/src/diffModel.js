@@ -54,7 +54,7 @@ function parseDiffCached(repoId, raw) {
   const key = `${repoId}|${raw.length}|${raw}`;
   const hit = PARSED_DIFF_CACHE.get(key);
   if (hit) { return hit; }
-  const parsed = parseDiff(raw);
+  const parsed = parseDiff(raw).map(withBinaryKind);
   PARSED_DIFF_CACHE.set(key, parsed);
   if (PARSED_DIFF_CACHE.size > PARSED_DIFF_CACHE_MAX) {
     // Drop the oldest entry. Map preserves insertion order.
@@ -62,6 +62,17 @@ function parseDiffCached(repoId, raw) {
     PARSED_DIFF_CACHE.delete(oldestKey);
   }
   return parsed;
+}
+
+// The parser swallows a binary file's "Binary files … differ" line, so an added
+// or deleted one comes out as "modify". Its index line still says which: the
+// missing side's blob id is all zeros.
+function withBinaryKind(file) {
+  if (file.type !== 'modify' || file.hunks?.length) { return file; }
+  const missing = (revision) => /^0+$/.test(revision || '');
+  if (missing(file.newRevision)) { return { ...file, type: 'delete' }; }
+  if (missing(file.oldRevision)) { return { ...file, type: 'add' }; }
+  return file;
 }
 
 function normalizeDiff(entry) {

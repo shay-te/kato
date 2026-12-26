@@ -44,6 +44,8 @@ import {
   katoTriggeredMessage,
 } from './CommentWidgets.jsx';
 import StickyHeader from './StickyHeader.jsx';
+import ImageDiff from './ImageDiff.jsx';
+import { isRasterImagePath } from '../utils/markdownView.js';
 import {
   basePathForDiffFile,
   buildDiffRenderItems,
@@ -852,7 +854,11 @@ function DiffFileWithComments({
       )}
     </div>
   ) : null;
-  const diffBody = expanded ? (
+  // A picture has no lines to compare: show the pictures themselves.
+  const imageBody = expanded && isRasterImagePath(path) ? (
+    <ImageDiff file={file} repoId={repoId} repoCwd={repoCwd} taskId={taskId} />
+  ) : null;
+  const textBody = expanded ? (
     <>
       <Diff
         viewType="unified"
@@ -867,6 +873,7 @@ function DiffFileWithComments({
       {showFullDiffButton}
     </>
   ) : null;
+  const diffBody = imageBody || textBody;
   // The standalone "+ Add file-level comment" entry button and its
   // empty-state hint paragraph were removed on request — the diff
   // view no longer offers a file-level-comment entry point. Inline

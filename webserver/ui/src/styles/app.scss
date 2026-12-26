@@ -6646,6 +6646,45 @@ code {
   padding: $SPACE-16;
 }
 
+/* A changed picture, in the diff tab: before and after, side by side where
+ * they fit. */
+.image-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: $SPACE-20;
+  padding: $SPACE-20;
+}
+
+.image-diff-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 1 240px;
+  gap: $SPACE-8;
+  min-width: 0;
+  margin: 0;
+}
+
+.image-diff-side figcaption {
+  font-size: $TEXT-11;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: $C-NEUTRAL-96-A65;
+}
+
+.image-diff-side.is-before figcaption { color: $C-RED-60; }
+.image-diff-side.is-after figcaption { color: $C-GREEN-52; }
+
+.image-diff-side img { border: 1px solid $C-NEUTRAL-100-A10; }
+
+.image-diff-missing {
+  margin: 0;
+  color: $C-NEUTRAL-96-A65;
+}
+
 .editor-pane-asset-image {
   /* Never upscaled: a 16px favicon blown up to the pane is not a preview of
    * what shipped. Large art is bounded by the pane instead. */
@@ -14883,18 +14922,23 @@ button.agent-map-card {
   color: $C-NEUTRAL-96;
 }
 
+/* How the loop ended: a centred card of its own, tinted by the outcome. */
 .review-loop-end-notice {
-  margin: 0 0 $SPACE-8;
-  padding-left: $SPACE-8;
-  border-left: 2px solid $C-NEUTRAL-100-A10;
+  margin: $SPACE-12 $SPACE-12 0;
+  padding: $SPACE-10 $SPACE-16;
+  border: 1px solid $C-NEUTRAL-100-A10;
+  border-radius: $RADIUS-8;
   font-size: $TEXT-12_5;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
   color: $C-NEUTRAL-96;
   overflow-wrap: anywhere;
 }
 
-.review-loop-end-notice.is-good { border-left-color: $C-GREEN-52; }
-.review-loop-end-notice.is-warn { border-left-color: $C-ORANGE-50; }
-.review-loop-end-notice.is-bad { border-left-color: $C-RED-60; }
+.review-loop-end-notice.is-good { border-color: $C-GREEN-52; }
+.review-loop-end-notice.is-warn { border-color: $C-ORANGE-50; }
+.review-loop-end-notice.is-bad { border-color: $C-RED-60; }
 
 .review-loop-round-reason {
   margin: $SPACE-8 0 $SPACE-4;
@@ -15116,7 +15160,12 @@ button.agent-map-card {
 .review-loop-round.is-max_rounds .review-loop-round-outcome { color: $C-ORANGE-50; }
 .review-loop-round.is-failed .review-loop-round-outcome { color: $C-RED-60; }
 
-.review-loop-round-body { padding: 0 $SPACE-14 $SPACE-12; }
+.review-loop-round-body {
+  padding: 0 $SPACE-14 $SPACE-12;
+  /* A test's id or a path has no space to break at; unbroken, one of them
+   * gave the whole pane a sideways scroll. Inherited by everything below. */
+  overflow-wrap: anywhere;
+}
 
 /* "Clean-room" — a sweep round: a reviewer told nothing of the fixes,
  * confirming the clean round before it. Indigo, the loop's accent. */
@@ -15227,20 +15276,33 @@ button.agent-map-card {
 .review-loop-findings ul {
   display: flex;
   flex-direction: column;
-  gap: $SPACE-6;
+  gap: $SPACE-10;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One issue, one block: its id and severity, then the title and the file
+ * each on their own line. */
 .review-loop-finding {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: $SPACE-4 $SPACE-8;
+  padding: $SPACE-10 $SPACE-12;
+  border: 1px solid $C-NEUTRAL-100-A06;
+  border-radius: $RADIUS-8;
   font-size: $TEXT-12_5;
+  line-height: 1.5;
   color: $C-NEUTRAL-96;
 }
+
+.review-loop-finding-title,
+.review-loop-finding-location {
+  flex-basis: 100%;
+}
+
+.review-loop-finding-title { font-weight: 700; }
 
 .review-loop-severity {
   padding: $SPACE-1 $SPACE-6;
@@ -15299,6 +15361,9 @@ button.agent-map-card {
   border-left: 2px solid $C-NEUTRAL-100-A10;
   color: $C-NEUTRAL-96-A65;
 }
+
+.review-loop-decision > b { flex-shrink: 0; }
+.review-loop-decision > span { min-width: 0; }
 
 .review-loop-decision.is-good { border-left-color: $C-GREEN-52; }
 .review-loop-decision.is-good b { color: $C-GREEN-52; }

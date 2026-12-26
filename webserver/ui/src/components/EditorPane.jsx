@@ -716,7 +716,7 @@ export default function EditorPane({
         File is too large for the in-browser preview (max 1 MB).
       </div>
     );
-  } else if (showImage) {
+  } else if (showImage && !state.error) {
     // An asset the pane can SHOW. It used to answer "Binary file — no text
     // preview available" for exactly the files an operator most wants to look
     // at: a logo the agent just changed, an icon, a screenshot.

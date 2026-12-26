@@ -6666,6 +6666,52 @@ code {
   padding: 16px;
 }
 
+/* A changed picture, in the diff tab: before and after, side by side where
+ * they fit. */
+.image-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 20px;
+  padding: 20px;
+}
+
+.image-diff-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 1 240px;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.image-diff-side figcaption {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 245, 247, 0.65);
+}
+
+.image-diff-side.is-before figcaption {
+  color: #ef4444;
+}
+
+.image-diff-side.is-after figcaption {
+  color: #34d399;
+}
+
+.image-diff-side img {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.image-diff-missing {
+  margin: 0;
+  color: rgba(245, 245, 247, 0.65);
+}
+
 .editor-pane-asset-image {
   /* Never upscaled: a 16px favicon blown up to the pane is not a preview of
    * what shipped. Large art is bounded by the pane instead. */
@@ -15056,25 +15102,30 @@ button.agent-map-card:not(:last-child)::after {
   color: #f5f5f7;
 }
 
+/* How the loop ended: a centred card of its own, tinted by the outcome. */
 .review-loop-end-notice {
-  margin: 0 0 8px;
-  padding-left: 8px;
-  border-left: 2px solid rgba(255, 255, 255, 0.1);
+  margin: 12px 12px 0;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
   font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
   color: #f5f5f7;
   overflow-wrap: anywhere;
 }
 
 .review-loop-end-notice.is-good {
-  border-left-color: #34d399;
+  border-color: #34d399;
 }
 
 .review-loop-end-notice.is-warn {
-  border-left-color: #f59e0b;
+  border-color: #f59e0b;
 }
 
 .review-loop-end-notice.is-bad {
-  border-left-color: #ef4444;
+  border-color: #ef4444;
 }
 
 .review-loop-round-reason {
@@ -15333,6 +15384,9 @@ button.agent-map-card:not(:last-child)::after {
 
 .review-loop-round-body {
   padding: 0 14px 12px;
+  /* A test's id or a path has no space to break at; unbroken, one of them
+   * gave the whole pane a sideways scroll. Inherited by everything below. */
+  overflow-wrap: anywhere;
 }
 
 /* "Clean-room" — a sweep round: a reviewer told nothing of the fixes,
@@ -15452,19 +15506,34 @@ button.agent-map-card:not(:last-child)::after {
 .review-loop-findings ul {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One issue, one block: its id and severity, then the title and the file
+ * each on their own line. */
 .review-loop-finding {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
   font-size: 12.5px;
+  line-height: 1.5;
   color: #f5f5f7;
+}
+
+.review-loop-finding-title,
+.review-loop-finding-location {
+  flex-basis: 100%;
+}
+
+.review-loop-finding-title {
+  font-weight: 700;
 }
 
 .review-loop-severity {
@@ -15542,6 +15611,14 @@ button.agent-map-card:not(:last-child)::after {
   padding-left: 8px;
   border-left: 2px solid rgba(255, 255, 255, 0.1);
   color: rgba(245, 245, 247, 0.65);
+}
+
+.review-loop-decision > b {
+  flex-shrink: 0;
+}
+
+.review-loop-decision > span {
+  min-width: 0;
 }
 
 .review-loop-decision.is-good {

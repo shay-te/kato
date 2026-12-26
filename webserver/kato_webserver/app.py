@@ -124,6 +124,7 @@ from kato_webserver.http_payload import (
 )
 from kato_webserver.git_diff_utils import (
     blob_size_at_ref,
+    file_bytes_at_ref,
     changed_paths,
     conflicted_paths,
     current_branch,
@@ -1668,6 +1669,10 @@ def ui_build_id(static_root: Path) -> str:
 #: Deliberately an allowlist: these bytes come from an agent, and anything
 #: not listed is handed back as an opaque download rather than something the
 #: browser will execute or render in the operator's own origin.
+# A workspace file served as bytes is agent-written: nothing in it may run.
+_RAW_FILE_CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+_BASE_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+
 _INLINE_MEDIA_TYPES = {
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
@@ -3555,9 +3560,7 @@ def _register_http_routes(app: Flask) -> None:
         # navigated to directly. ``img-src``-only plus a strict CSP keeps an
         # agent-authored file from executing in the operator's origin.
         response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['Content-Security-Policy'] = (
-            "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
-        )
+        response.headers['Content-Security-Policy'] = _RAW_FILE_CSP
         return response
 
     @app.get('/api/sessions/<task_id>/file')
@@ -3642,15 +3645,16 @@ def _register_http_routes(app: Flask) -> None:
             'content': content,
         })
 
-    @app.get('/api/sessions/<task_id>/base-file')
-    def get_session_base_file(task_id: str):
-        """Return a file as it exists at the configured diff base."""
+    def _base_file_location():
+        """``(found, None)`` — the clone, path and ref this request names
+        at the diff base — or ``(None, error_response)``."""
+        task_id = request.view_args['task_id']
         path_arg = (request.args.get('path') or '').strip()
         repo_id = (request.args.get('repo') or '').strip()
         if not path_arg:
-            return jsonify({'error': 'path query parameter is required'}), 400
+            return None, (jsonify({'error': 'path query parameter is required'}), 400)
         if path_arg == '/dev/null':
-            return jsonify({'error': 'file not found at base'}), 404
+            return None, (jsonify({'error': 'file not found at base'}), 404)
         workspace_manager = app.config.get('WORKSPACE_MANAGER')
         manager = app.config['SESSION_MANAGER']
         agent_service = app.config.get('AGENT_SERVICE')
@@ -3660,16 +3664,50 @@ def _register_http_routes(app: Flask) -> None:
             else _record_cwd_or_none(manager, task_id)
         )
         if cwd is None:
-            return jsonify({'error': 'no workspace for this task'}), 404
+            return None, (jsonify({'error': 'no workspace for this task'}), 404)
         rel_path = _repo_relative_path(path_arg, cwd)
         if rel_path is None:
-            return jsonify({'error': 'path is outside the task repository'}), 403
+            return None, (jsonify({'error': 'path is outside the task repository'}), 403)
         base = _resolve_diff_base(repo_id, cwd, agent_service)
         ref, is_local = resolve_base_ref(cwd, base)
         if is_local and has_origin_remote(cwd):
-            return jsonify({'error': _no_base_error_message(repo_id)}), 404
+            return None, (jsonify({'error': _no_base_error_message(repo_id)}), 404)
         # For a no-remote local clone ``ref`` is HEAD — the base the diff is
         # computed against — so context expansion reads the right blob.
+        return (repo_id, cwd, rel_path, base, ref), None
+
+    @app.get('/api/sessions/<task_id>/base-file/raw')
+    def get_session_base_file_raw(task_id: str):
+        """An image's BYTES as they were at the diff base — the "before"
+        of a changed or deleted picture. Images only."""
+        found, error = _base_file_location()
+        if error is not None:
+            return error
+        _repo_id, cwd, rel_path, _base, ref = found
+        media_type = _INLINE_MEDIA_TYPES.get(Path(rel_path).suffix.lower(), '')
+        if not media_type.startswith('image/'):
+            return jsonify({'error': 'not an image'}), 415
+        size = blob_size_at_ref(cwd, ref, rel_path)
+        if size is None:
+            return jsonify({'error': 'file not found at base'}), 404
+        if size > _BASE_IMAGE_MAX_BYTES:
+            return jsonify({'error': 'image too large to preview'}), 413
+        content = file_bytes_at_ref(cwd, ref, rel_path)
+        if content is None:
+            return jsonify({'error': 'file not found at base'}), 404
+        response = Response(content, mimetype=media_type)
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Content-Security-Policy'] = _RAW_FILE_CSP
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+    @app.get('/api/sessions/<task_id>/base-file')
+    def get_session_base_file(task_id: str):
+        """Return a file as it exists at the configured diff base."""
+        found, error = _base_file_location()
+        if error is not None:
+            return error
+        repo_id, cwd, rel_path, base, ref = found
         size = blob_size_at_ref(cwd, ref, rel_path)
         if size is None:
             return jsonify({'error': 'file not found at base'}), 404
