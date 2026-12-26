@@ -1,10 +1,12 @@
 import { closeTab } from '../utils/fileTabs.js';
+import { sideChatId, sideChatLabel } from '../utils/sideChat.js';
 import { readOpenBrowserIds, writeOpenBrowserIds } from '../utils/pinnedTabs.js';
 import { isExternalHttpLink } from '../utils/tauriLinks.js';
 
 export const EMPTY_BROWSER = { tabs: [], activeKey: null, open: false };
 export const BROWSER_ICON = 'globe';
 export const TERMINAL_ICON = 'terminal';
+export const CHAT_ICON = 'comment';
 
 // Restore layout only. URLs can contain tokens, and reloading must never start a shell.
 export function restoreBrowserTasks() {
@@ -50,7 +52,7 @@ export function addBrowserTabs(state, firstKey, files) {
     return { key: firstKey + index, entries: [], index: -1, file };
   });
   const active = state.tabs.find((tab) => tab.key === state.activeKey);
-  const reuseBlank = files[0] && active && !active.terminal && !active.file && !active.entries.length;
+  const reuseBlank = files[0] && active && !active.terminal && !active.chat && !active.file && !active.entries.length;
   const tabs = reuseBlank ? state.tabs.filter((tab) => tab !== active) : state.tabs;
   return { open: true, tabs: [...tabs, ...added], activeKey: firstKey };
 }
@@ -86,7 +88,21 @@ export function addTerminalTab(state, key, taskId) {
   return { open: true, tabs: [...state.tabs, tab], activeKey: key };
 }
 
+// The lowest number not open: a chat whose tab was closed keeps its history, and
+// is the next one opened.
+export function addChatTab(state, key, taskId) {
+  const open = new Set(state.tabs.map((tab) => tab.chat));
+  let number = 1;
+  while (open.has(number)) { number += 1; }
+  const tab = { key, taskId, chat: number, entries: [], index: -1 };
+  return { open: true, tabs: [...state.tabs, tab], activeKey: key };
+}
+
 export function browserTabInfo(tab) {
+  if (tab.chat) {
+    const label = sideChatLabel(tab.chat);
+    return { label, title: `${label} · ${sideChatId(tab.taskId, tab.chat)}`, icon: CHAT_ICON };
+  }
   if (tab.terminal) {
     const label = `Terminal ${tab.terminal}`;
     return { label, title: `${label} · ${tab.taskId}`, icon: TERMINAL_ICON };

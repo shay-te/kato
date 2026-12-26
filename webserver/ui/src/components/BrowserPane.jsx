@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { BROWSER_ICON, TERMINAL_ICON, browserTabInfo } from './browserTabs.js';
+import { BROWSER_ICON, CHAT_ICON, TERMINAL_ICON, browserTabInfo } from './browserTabs.js';
+import { sideChatId } from '../utils/sideChat.js';
 import { useHorizontalWheelScroll } from '../hooks/useHorizontalWheelScroll.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useFileSelection } from '../hooks/useFileSelection.js';
@@ -20,6 +21,7 @@ function preloadTerminal() {
 }
 
 const TerminalPage = lazy(loadTerminal);
+const SideChat = lazy(() => { return import('./SideChat.jsx'); });
 
 function AddTabButton({ icon, ...props }) {
   return (
@@ -36,7 +38,8 @@ function BrowserTab({ tab, browser }) {
   const className = cx('file-tab', active && 'active');
   const select = () => { browser.select(tab.key); };
   const close = () => { browser.close(tab.key); };
-  const closeHint = tab.terminal ? 'Close this tab and end its shell session' : 'Close this tab';
+  let closeHint = tab.terminal ? 'Close this tab and end its shell session' : 'Close this tab';
+  if (tab.chat) { closeHint = 'Close this tab. The chat keeps its history: open a new chat tab to return to it'; }
   return (
     <li className={className}>
       <button type="button" className="browser-select" data-tooltip={title} aria-pressed={active} onClick={select}>
@@ -50,7 +53,7 @@ function BrowserTab({ tab, browser }) {
   );
 }
 
-export default function BrowserPane({ browser, onResizePointerDown }) {
+export default function BrowserPane({ browser, onResizePointerDown, onOpenFile }) {
   const wheelRef = useHorizontalWheelScroll(useRevealActive('.file-tab.active', browser.visible));
   const { pick, inputProps, dragging, dropProps } = useFileSelection(browser.openFiles);
   if (!browser.tasks.size) { return null; }
@@ -72,6 +75,16 @@ export default function BrowserPane({ browser, onResizePointerDown }) {
           </Suspense>
         );
       }
+      if (tab.chat) {
+        // Mounted only while on show: each open chat holds a live connection,
+        // and the browser allows only a few.
+        const chatId = sideChatId(tab.taskId, tab.chat);
+        return active && (
+          <Suspense key={tab.key} fallback={null}>
+            <SideChat key={chatId} chatId={chatId} onOpenFile={onOpenFile} />
+          </Suspense>
+        );
+      }
       if (tab.file) {
         return <BrowserDocument key={tab.key} file={tab.file} active={active} />;
       }
@@ -89,6 +102,9 @@ export default function BrowserPane({ browser, onResizePointerDown }) {
           <input {...inputProps} aria-label="Choose local files" />
           <AddTabButton icon="folder-open" aria-label="Open local files"
             data-tooltip="Open local files here without attaching them to the chat" onClick={pick} />
+          <AddTabButton icon={CHAT_ICON} aria-label="New chat tab"
+            data-tooltip="Another chat on this task, running beside the main one. Both work in the same files"
+            onClick={browser.addChat} />
           <AddTabButton icon={TERMINAL_ICON} aria-label="New terminal tab"
             data-tooltip="Open a local shell in this task’s workspace with your user permissions"
             onPointerEnter={preloadTerminal} onFocus={preloadTerminal}

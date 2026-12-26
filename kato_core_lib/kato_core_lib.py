@@ -14,6 +14,7 @@ from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
 # therefore intentionally lives outside ``AgentProvider``.
 from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
 from claude_core_lib.claude_core_lib import ClaudeSessionManager
+from kato_core_lib.data_layers.service.side_chats import SessionsWithSideChats
 from kato_core_lib.data_layers.service.agent_session_router import (
     AgentSessionRouter,
 )
@@ -531,10 +532,15 @@ class KatoCoreLib(CoreLib):
                     'chats are unavailable', name, name,
                 )
                 return None
-        return AgentSessionRouter(
+        router = AgentSessionRouter(
             managers=managers,
             record_manager=record_owner,
             default_backend=backend.value,
+        )
+        if chat_only:
+            return router
+        return SessionsWithSideChats(
+            router, ClaudeSessionManager(state_dir=f'{state_dir}-side-chats'),
         )
 
     def _build_agent_service(self, open_cfg: DictConfig) -> AgentService:

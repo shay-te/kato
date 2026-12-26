@@ -586,6 +586,22 @@ body {
   #layout.has-browser > .browser-pane {
     animation: browser-pane-in 220ms ease-out;
   }
+  #layout.has-browser.is-browser-closing > .browser-pane {
+    animation: browser-pane-out 200ms ease-in forwards;
+  }
+}
+.side-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+@keyframes browser-pane-out {
+  to {
+    transform: translateX(calc(100% + 8px));
+  }
 }
 @keyframes browser-pane-in {
   from {
@@ -3021,6 +3037,10 @@ button#session-task-summary:hover {
 }
 .browser-workspace .file-tab {
   padding-block: 9px 7px;
+}
+
+.session-action:has(> .browser-add-plus) {
+  position: relative;
 }
 
 .browser-add-plus {

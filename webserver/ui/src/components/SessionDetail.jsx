@@ -35,13 +35,15 @@ import {
   resumeQueuedMessages,
 } from '../utils/queuedMessagesStore.js';
 import { readSteerWhileWorking } from '../utils/composerSteerPref.js';
-import { useSessionOption } from '../hooks/useSessionOption.js';
+import { useModelAndEffort } from '../hooks/useModelAndEffort.js';
+import { useAgentMode } from '../hooks/useAgentMode.js';
+import { deliverChatMessage } from '../utils/deliverChatMessage.js';
 import { permissionStore } from '../stores/permissionStore.js';
 import { usePendingPermissions } from '../hooks/usePendingPermissions.js';
 import { unpackPermissionEnvelope } from '../utils/permissionEnvelope.js';
 import { toast, toastResult } from '../stores/toastStore.js';
 import { PREDEFINED_PROMPTS } from '../predefined_prompts/index.js';
-import { fetchEffortLevels, fetchModels, startChatFromHandoff, fetchSessionAgentMode, fetchSessionEffort, fetchSessionModel, fetchSessionRemoteControl, postChatMessage, setSessionAgentMode, setSessionEffort, setSessionModel, setSessionRemoteControl,
+import { startChatFromHandoff, fetchSessionRemoteControl, setSessionRemoteControl,
   refreshAgentBackends, releasePlanningHold,
 } from '../api.js';
 import { useContextUsage } from '../hooks/useContextUsage.js';
@@ -52,16 +54,6 @@ import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 // to arrive (no needless reset on the common race), short enough that a
 // silently-dropped EventSource self-heals without a manual page refresh.
 const PERMISSION_RECONNECT_GRACE_MS = 2000;
-
-// What the confirmation bubble says. "delivered" means WRITTEN TO THE
-// AGENT'S STDIN — not read, and not acted on. Idle, those are the same
-// thing. MID-TURN they are not: the CLI picks the message up on its next
-// pump, and a second one sent before that pump supersedes the first.
-export function deliveredTextFor(midTurn, agentName) {
-  if (!midTurn) { return '✓ delivered'; }
-  return `✓ sent mid-turn — ${agentName} reads it on its next pump; `
-    + 'a newer message can supersede it';
-}
 
 export default function SessionDetail({
   session,
@@ -275,40 +267,8 @@ export default function SessionDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 
-  // Model + effort selectors share one fetch-list / fetch-current /
-  // on-change state block (see useSessionOption). The model catalogue
-  // and the effort levels are both discovered from the agent CLI (not
-  // hardcoded); they differ only in the API fns and result keys.
-  // For the agent tab on show: each agent has its own models and effort
-  // levels (the Codex tab offered Claude's), and the task's pick is kept per
-  // agent on the server.
-  const fetchAgentModels = useCallback((force) => fetchModels(force, activeBackend), [activeBackend]);
-  const fetchAgentEffortLevels = useCallback((force) => fetchEffortLevels(force, activeBackend), [activeBackend]);
-  const [availableModels, selectedModel, handleModelChange] = useSessionOption(
-    taskId,
-    {
-      fetchOptions: fetchAgentModels,
-      optionsKey: 'models',
-      catalogKey: `models:${activeBackend}`,
-      fetchCurrent: fetchSessionModel,
-      currentKey: 'model',
-      setCurrent: setSessionModel,
-    },
-  );
-  const [effortLevels, selectedEffort, handleEffortChange, effortDefault] = useSessionOption(
-    taskId,
-    {
-      fetchOptions: fetchAgentEffortLevels,
-      optionsKey: 'levels',
-      catalogKey: `levels:${activeBackend}`,
-      fetchCurrent: fetchSessionEffort,
-      currentKey: 'effort',
-      setCurrent: setSessionEffort,
-      // ``/api/effort-levels`` carries the concrete default kato falls back
-      // to (no more "Auto"); the picker shows it when the task has no override.
-      defaultKey: 'default',
-    },
-  );
+  // Model + effort pickers, for the agent tab on show.
+  const modelAndEffort = useModelAndEffort(taskId, activeBackend);
   // Plan mode is NOT tracked separately here. It used to be: a ``planMode``
   // boolean with its own fetch, its own setter, its own endpoint — and a line
   // in handleAgentModeChange hand-syncing it against ``agentMode``, because
@@ -317,25 +277,9 @@ export default function SessionDetail({
   // read. ``agentMode === 'plan'`` is the whole of it.
   const contextUsage = useContextUsage(taskId, stream.turnInFlight);
 
-  const [agentMode, setAgentMode] = useState('');
-  // The ticket tag that started the task in its mode ('' when none) — today
-  // only ``kato:wait-planning``, which starts it in Plan until a pick.
-  const [agentModeHeldBy, setAgentModeHeldBy] = useState('');
-  const refreshAgentMode = useCallback(() => {
-    if (!taskId) { setAgentMode(''); setAgentModeHeldBy(''); return undefined; }
-    let current = true;
-    fetchSessionAgentMode(taskId)
-      .then((result) => {
-        if (!current) { return; }
-        setAgentMode(String((result && result.mode) || ''));
-        setAgentModeHeldBy(String((result && result.held_by_tag) || ''));
-      })
-      .catch(() => {});
-    return () => { current = false; };
-  }, [taskId]);
-  // Re-read at every turn boundary as well as on a task switch: the hold is
-  // kato's reading of the ticket, and the tag can change while this tab is open.
-  useEffect(() => refreshAgentMode(), [refreshAgentMode, stream.turnInFlight]);
+  const {
+    mode: agentMode, heldByTag: agentModeHeldBy, change: handleAgentModeChange, refresh: refreshAgentMode,
+  } = useAgentMode(taskId, stream);
   // Remote Control — the composer's ``/`` menu toggle that hands this task's
   // live Claude session to claude.ai / the Claude app. Server-owned state
   // (whether the CLI supports it, whether a subprocess is bridged right now),
@@ -404,30 +348,6 @@ export default function SessionDetail({
       busy: false,
     }));
   }, [taskId]);
-
-  const reconnectStreamRef = useRef(stream.reconnect);
-  reconnectStreamRef.current = stream.reconnect;
-  const handleAgentModeChange = useCallback(async (mode) => {
-    const next = String(mode ?? '');
-    setAgentMode(next);
-    const result = await setSessionAgentMode(taskId, next);
-    if (!result || result.ok !== false) {
-      // The change ended the agent's process, and kato restarts one that was
-      // working. The page stops listening when a process ends: listen again.
-      if (result?.body?.session_stopped) { reconnectStreamRef.current(); }
-      return;
-    }
-    // Refused. Put the picker back where the server left it, and say why.
-    // (The planning tag does NOT refuse a pick: it only sets the starting
-    // mode, and yields to whatever the operator picks.)
-    refreshAgentMode();
-    toastResult({
-      kind: 'error',
-      title: 'Agent mode not changed',
-      message: (result.body && result.body.error) || result.error || 'could not reach kato',
-      taskId,
-    });
-  }, [taskId, refreshAgentMode]);
 
   // Leaving Plan without opening the tracker. The server takes the tag OFF
   // the ticket and then drops the hold — a local-only unlock would be undone
@@ -559,61 +479,9 @@ export default function SessionDetail({
   async function deliverMessage(text, images = [], { fromKato = false } = {}) {
     if (stopping) { return false; }
     resumeQueuedMessages(taskId);
-    stream.appendLocalEvent({
-      source: ENTRY_SOURCE.LOCAL,
-      kind: fromKato ? BUBBLE_KIND.SYSTEM : BUBBLE_KIND.USER,
-      text: fromKato ? `↻ ${text}` : text,
-      // What was actually SENT, whatever the bubble looks like — the replay
-      // of this prompt is matched against it (see echoTextOf), or it would
-      // come back rendered as the operator's own message.
-      echoText: text,
-      imageCount: images.length,
-      // Drawn as thumbnails under the prompt (the CLI does not echo the
-      // message back; after a reload the transcript's copy is drawn instead).
-      // Memory only: the stream cache is never written to browser storage.
-      images: fromKato ? [] : images,
+    return deliverChatMessage({
+      stream, chatId: taskId, text, images, backend: activeBackend, agentName, fromKato,
     });
-    // Sampled BEFORE ``markTurnBusy`` flips it — afterwards every send looks
-    // mid-turn, including the idle one that just started the turn.
-    const midTurn = !!stream.turnInFlight;
-    stream.markTurnBusy(true);
-    const result = await postChatMessage(
-      taskId, text, images, activeBackend,
-    );
-    if (result.ok) {
-      const status = result.body?.status;
-      if (status === 'spawned') {
-        stream.appendLocalEvent({
-          source: ENTRY_SOURCE.LOCAL, kind: BUBBLE_KIND.SYSTEM,
-          text: `✓ resumed — spawning ${agentName}…`,
-        });
-        stream.reconnect();
-      } else {
-        // "delivered" means WRITTEN TO THE AGENT'S STDIN — not read, and not
-        // acted on. Idle, those are the same thing. MID-TURN they are not:
-        // the CLI picks the message up on its next pump, and a second one
-        // sent before that pump supersedes the first. Two bubbles both
-        // saying "delivered" while only the last one changed anything is
-        // kato over-claiming — the operator asked "how come the previous
-        // prompt didn't land and it jumped to the second?" precisely
-        // because both lines promised the same thing.
-        stream.appendLocalEvent({
-          source: ENTRY_SOURCE.LOCAL,
-          kind: BUBBLE_KIND.SYSTEM,
-          text: deliveredTextFor(midTurn, agentName),
-        });
-      }
-      return true;
-    }
-    stream.appendLocalEvent({
-      source: ENTRY_SOURCE.LOCAL, kind: BUBBLE_KIND.ERROR,
-      text: `send failed: ${result.error}`,
-      ...(result.chatHistoryGone ? { historyGoneFor: activeBackend } : {}),
-    });
-    stream.markTurnBusy(false);
-    // Return false so MessageForm preserves the operator's draft —
-    // they can edit + retry instead of having to retype.
-    return false;
   }
 
   // Composer entry point. When Claude is idle, always deliver immediately.
@@ -1111,13 +979,7 @@ export default function SessionDetail({
           onSubmit={onSendMessage}
           disabled={composerDisabled}
           disabledReason={composerHint}
-          availableModels={availableModels}
-          selectedModel={selectedModel}
-          onModelChange={handleModelChange}
-          effortLevels={effortLevels}
-          selectedEffort={selectedEffort}
-          effortDefault={effortDefault}
-          onEffortChange={handleEffortChange}
+          {...modelAndEffort}
           agentMode={agentMode}
           onAgentModeChange={handleAgentModeChange}
           agentModeHeldBy={agentModeHeldBy}

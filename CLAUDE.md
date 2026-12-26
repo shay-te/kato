@@ -792,6 +792,16 @@ override (`repository_service.py`'s `_pr_description_from_task_folder`, resolved
 `_publish_branch_updates`) still wins over this either way — this only replaces what `pull_request_description(task,
 execution)` computes as the structured DEFAULT, used when the agent wrote no override.
 
+### Side chats (the right pane's "New chat tab")
+A side chat is `<task>~chat<n>` (`helpers/side_chat_utils.py`; JS `utils/sideChat.js`): its own Claude session and
+history, running BESIDE the task's chat in the same task folder. `data_layers/service/side_chats.py`
+`SessionsWithSideChats` wraps the session router: side ids go to their own `ClaudeSessionManager`
+(`~/.kato/sessions-side-chats`), so the tab list, cleanup, restart resume and Done never see one. Anything that
+belongs to the TASK asks `owning_task(id)` (folder, branch, planning hold, approval asks). Deleting the task
+removes its side chats; Stop on the main chat does not stop them. `side_records()` is how the permission feed, the
+git-busy guard and lid-awake include them. Closing a tab keeps the chat: a new tab takes the lowest free number.
+Not resumed by a restart (lazy resume on the next message), and not counted in the Usage dialog.
+
 ### Review loop (from the review loop view, or a `kato:review-loop` ticket tag)
 **One automatic review per task.** `kato:review-loop` (default rounds) or `kato:review-loop:<n>` requests an
 initial loop. `AutopilotFinisher._review_or_wait` handles both a task parking after tests and the done token

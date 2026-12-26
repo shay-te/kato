@@ -112,6 +112,8 @@ from claude_core_lib.claude_core_lib.session.wire_protocol import (
     SSE_EVENT_STATUS_ENTRY,
 )
 from kato_webserver.agent_git_busy import agent_git_busy_reason
+from kato_core_lib.data_layers.service.side_chats import side_records
+from kato_core_lib.helpers.side_chat_utils import is_side_chat, owning_task
 from kato_webserver.file_tree_cache import (
     CACHE_HIT_HEADER,
     CACHE_HIT_VALUE,
@@ -1214,8 +1216,9 @@ def _task_mode_of(app: Flask, task_id: str) -> str:
     """
     from kato_core_lib.helpers.plan_mode_store import unpicked_task_mode
     from kato_core_lib.helpers.planning_hold_store import held_permission_mode
+    # A planning hold on the task holds its side chats too.
     return held_permission_mode(
-        task_id,
+        owning_task(task_id),
         (app.config.get('TASK_PLAN_MODE_OVERRIDES') or {}).get(str(task_id), '')
         or unpicked_task_mode(task_id),
     )
@@ -1449,6 +1452,25 @@ def _register_csrf_guard(app: Flask) -> None:
         return None
 
 
+def _register_side_chat_scope(app: Flask) -> None:
+    """Point a side chat's file requests at its task's folder.
+
+    The composer lists files for ``@`` and saves attachments there. Its draft is
+    not one of these: it would overwrite the task's own.
+    """
+    @app.url_value_preprocessor
+    def task_folder_of_side_chat(endpoint, values):
+        if endpoint in ('list_session_files', 'upload_session_attachment'):
+            values['task_id'] = owning_task(values['task_id'])
+
+    @app.before_request
+    def side_chat_draft_stays_in_the_browser():
+        if request.endpoint in ('get_session_draft', 'set_session_draft'):
+            if is_side_chat(request.view_args.get('task_id')):
+                return jsonify({'text': '', 'images': [], 'ok': True})
+        return None
+
+
 def create_app(
     *,
     session_manager=None,
@@ -1477,6 +1499,7 @@ def create_app(
     app.config['SESSION_MANAGER'] = session_manager
     app.config['WORKSPACE_MANAGER'] = workspace_manager
     app.config['PLANNING_SESSION_RUNNER'] = planning_session_runner
+    _register_side_chat_scope(app)
     app.config['STATUS_BROADCASTER'] = status_broadcaster
     app.config['AGENT_SERVICE'] = agent_service
     app.config['FORCE_SCAN_EVENT'] = force_scan_event
@@ -5076,14 +5099,15 @@ def _register_post_message_route(app: Flask) -> None:
         resume_comment_queue = _agent_method(app.config.get('AGENT_SERVICE'), 'comment_runs.resume_queue')
         if callable(resume_comment_queue):
             resume_comment_queue(task_id)
-        _capture_prompt_lesson_candidate(app, task_id, text)
+        _capture_prompt_lesson_candidate(app, owning_task(task_id), text)
         manager = app.config['SESSION_MANAGER']
         # The TAB the operator typed into is authoritative. The backend used
         # to be re-derived from the record alone, so a UI whose session poll
         # had not caught up could send from the Claude tab into a record that
         # said Codex — and kato launched the wrong CLI (reported on Windows
         # as "failed to launch codex: [WinError 2]" from the CLAUDE tab).
-        _align_backend_with_caller(app, manager, task_id, payload)
+        if not is_side_chat(task_id):
+            _align_backend_with_caller(app, manager, task_id, payload)
         # WHICH agent this message will actually run on, every time. Routing
         # is decided across the browser, the record and the router, and when
         # an operator reports "it went to the wrong agent" there was no way
@@ -5862,7 +5886,8 @@ def _register_get_pending_permissions_route(app: Flask) -> None:
         """
         manager = app.config['SESSION_MANAGER']
         pending: list[dict] = []
-        for record, session in _iter_live_sessions(manager, _session_records(manager)):
+        records = _session_records(manager) + side_records(manager)
+        for record, session in _iter_live_sessions(manager, records):
             # A stopped/dead subprocess can't act on a permission, so never
             # surface its (now-stale) asks — otherwise the operator keeps
             # seeing approval popups for a session they already stopped.
@@ -6498,11 +6523,13 @@ def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
         return jsonify({'error': 'session is not running'}), 409
     manager = app.config['SESSION_MANAGER']
     workspace_manager = app.config.get('WORKSPACE_MANAGER')
+    # A side chat works in its task's folder, on its task's branch.
+    owner = owning_task(task_id)
     cwd, summary, description = _chat_resume_context(
-        manager, workspace_manager, task_id,
+        manager, workspace_manager, owner,
     )
-    additional_dirs = _chat_additional_dirs(workspace_manager, task_id)
-    branch_name = _chat_branch_name(app, task_id)
+    additional_dirs = _chat_additional_dirs(workspace_manager, owner)
+    branch_name = _chat_branch_name(app, owner)
     model_override = _get_task_override(app, 'TASK_MODEL_OVERRIDES', task_id)
     # No per-task override (or it was cleared) → pass the concrete chat default
     # explicitly, so kato never falls through to the CLI's opaque built-in
@@ -6526,7 +6553,7 @@ def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
             # leave the task". It scopes the prompt's STRICT BOUNDARY block
             # and, in docker mode, is what the container bind-mounts (cwd is
             # one repo clone, so mounting that hides the task's other repos).
-            workspace_root=task_workspace_root(workspace_manager, task_id),
+            workspace_root=task_workspace_root(workspace_manager, owner),
             additional_dirs=additional_dirs,
             model=model_override,
             effort=effort_override,
@@ -6814,7 +6841,11 @@ def _event_stream_generator(
         if workspace_manager is not None
         else None
     )
-    if record is None and workspace is None:
+    # A side chat that has not started yet exists wherever its task does.
+    if record is None and workspace is None and not (
+        is_side_chat(task_id) and workspace_manager is not None
+        and workspace_manager.get(owning_task(task_id)) is not None
+    ):
         yield _sse_message(SSE_EVENT_SESSION_MISSING, {})
         return
     session = manager.get_session(task_id) if manager is not None else None
@@ -7697,7 +7728,8 @@ def _pending_permission_tool_by_task(session_manager, app=None, *, sessions=None
     other paths resolve it, same as before this feature existed).
     """
     if sessions is None:
-        sessions = _iter_live_sessions(session_manager, _session_records(session_manager))
+        records = _session_records(session_manager) + side_records(session_manager)
+        sessions = _iter_live_sessions(session_manager, records)
     pending: dict[str, str] = {}
     for record, session in sessions:
         tool_name = _session_pending_permission_tool(session)

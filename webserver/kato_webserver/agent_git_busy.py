@@ -17,6 +17,7 @@ always been allowed there and still is.
 from __future__ import annotations
 
 from agent_core_lib.agent_core_lib.helpers.command_floor import GIT_ACCESS_LOCAL
+from kato_core_lib.data_layers.service.side_chats import side_records
 
 AGENT_GIT_BUSY_MESSAGE = (
     'the agent is working and may be running git in this task\'s clones '
@@ -28,14 +29,19 @@ def agent_git_busy_reason(manager, task_id: str) -> str:
     """Why a kato git action must wait right now, or ``''`` when it may run."""
     if manager is None:
         return ''
+    # The task's side chats run git in the same clones.
+    chat_ids = [task_id, *(record.task_id for record in side_records(manager, task_id))]
+    busy = any(_runs_git(manager, chat_id) for chat_id in chat_ids)
+    return AGENT_GIT_BUSY_MESSAGE if busy else ''
+
+
+def _runs_git(manager, chat_id: str) -> bool:
     try:
-        session = manager.get_session(task_id)
+        session = manager.get_session(chat_id)
     except Exception:  # noqa: BLE001 - a lookup failure must not block a button
-        return ''
+        return False
     if session is None or not getattr(session, 'is_alive', False):
-        return ''
+        return False
     if str(getattr(session, 'git_access', '') or '') != GIT_ACCESS_LOCAL:
-        return ''
-    if not getattr(session, 'is_working', False):
-        return ''
-    return AGENT_GIT_BUSY_MESSAGE
+        return False
+    return bool(getattr(session, 'is_working', False))

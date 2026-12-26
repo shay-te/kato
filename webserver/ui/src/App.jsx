@@ -1247,7 +1247,9 @@ export default function App() {
         />
       }
       browserOpen={browser.visible}
-      browser={<BrowserPane browser={browser} onResizePointerDown={browserResizer.onPointerDown} />}
+      browserClosing={browser.closing}
+      browser={<BrowserPane browser={browser} onResizePointerDown={browserResizer.onPointerDown}
+        onOpenFile={handleOpenFile} />}
       left={
         <RightPane
           activeTaskId={activeTaskId}

@@ -1840,7 +1840,7 @@ describe('SessionDetail — a mid-turn send does not over-claim', () => {
     // first. Two bubbles both saying "delivered" while only the last one
     // changed anything is kato over-claiming — which is exactly what the
     // operator asked about ("how come the previous prompt didn't land?").
-    const { deliveredTextFor } = await import('./SessionDetail.jsx');
+    const { deliveredTextFor } = await import('../utils/deliverChatMessage.js');
     expect(typeof deliveredTextFor).toBe('function');
     expect(deliveredTextFor(false, 'Claude')).toBe('✓ delivered');
     const midTurn = deliveredTextFor(true, 'Claude');

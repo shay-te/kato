@@ -7,6 +7,7 @@ import { postSession } from '../api.js';
 import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 import { permissionStore } from '../stores/permissionStore.js';
 import { usePendingPermissions } from '../hooks/usePendingPermissions.js';
+import { chatName, owningTask } from '../utils/sideChat.js';
 import { useChatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
 import { unpackPermissionEnvelope } from '../utils/permissionEnvelope.js';
 import { countNoun } from '../utils/pluralize.js';
@@ -81,7 +82,8 @@ export default function GlobalPermissionContainer({
   // that is the whole difference between the two modes. The store itself
   // watches every task either way, so nothing is missed in either.
   const mine = globalMode ? list : list.filter(
-    (entry) => unpackPermissionEnvelope(entry).taskId === activeTaskId,
+    // A side chat's ask is its task's: it shows on that task.
+    (entry) => owningTask(unpackPermissionEnvelope(entry).taskId) === activeTaskId,
   );
   // Hold the dialog back while the operator is mid-sentence somewhere.
   //
@@ -179,7 +181,8 @@ export default function GlobalPermissionContainer({
   const waiting = [];
   const seenTasks = new Set();
   for (const entry of list) {
-    const { taskId, taskSummary } = unpackPermissionEnvelope(entry);
+    const { taskId: chatId, taskSummary } = unpackPermissionEnvelope(entry);
+    const taskId = owningTask(chatId);
     if (!taskId || seenTasks.has(taskId)) { continue; }
     seenTasks.add(taskId);
     waiting.push({ taskId, taskSummary });
@@ -261,7 +264,7 @@ export default function GlobalPermissionContainer({
       onSubmit={submit}
       onStop={stopAgent}
       onAuditBubble={auditBubble}
-      taskCode={currentTaskId}
+      taskCode={chatName(currentTaskId)}
       taskSummary={unpackPermissionEnvelope(current).taskSummary}
       // Only this task's other asks. One on a DIFFERENT task is not queued
       // behind this dialog — it waits on its own row in the roster above.

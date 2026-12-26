@@ -630,6 +630,24 @@ body {
   #layout.has-browser > .browser-pane {
     animation: browser-pane-in 220ms ease-out;
   }
+
+  // Lasts as long as ``BROWSER_CLOSE_MS`` (useTaskBrowser.js).
+  #layout.has-browser.is-browser-closing > .browser-pane {
+    animation: browser-pane-out 200ms ease-in forwards;
+  }
+}
+
+// A side chat fills the pane under its tabs, like the main chat its column.
+.side-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+@keyframes browser-pane-out {
+  to { transform: translateX(calc(100% + #{$SPACE-8})); }
 }
 
 @keyframes browser-pane-in {
@@ -3008,6 +3026,12 @@ button#session-task-summary:hover { text-decoration: underline; }
 
   // Balance the bottom border so tab icons line up with the toolbar.
   .file-tab { padding-block: $SPACE-9 $SPACE-7; }
+}
+
+// Each button anchors its own badge; without this they all stacked in the
+// pane's corner.
+.session-action:has(> .browser-add-plus) {
+  position: relative;
 }
 
 .browser-add-plus {
