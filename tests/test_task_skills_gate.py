@@ -11,7 +11,10 @@ class TaskSkillsGateTests(unittest.TestCase):
         helpers = root / 'agent_core_lib' / 'agent_core_lib' / 'helpers'
         selector = helpers / 'task_skills.py'
         hook = helpers / 'lessons_gate.py'
+        filer = root / 'kato_core_lib/data_layers/service/skill_lesson_filer.py'
+        spawn = root / 'claude_core_lib/claude_core_lib/helpers/spawn_utils.py'
         owners = {
+            'lessons_skills_directory': {selector, helpers / 'lessons_doc_utils.py', spawn, filer},
             '_matched_links': {selector},
             'existing_skill_path': {selector, helpers / 'lessons_doc_utils.py'},
             '_record_read': {hook},
@@ -35,4 +38,4 @@ class TaskSkillsGateTests(unittest.TestCase):
                     if name == 'required_skill_paths':
                         consumers.add(path)
         self.assertEqual(violations, [], 'Use required_skill_paths and the lessons gate')
-        self.assertTrue({hook, root / 'claude_core_lib/claude_core_lib/helpers/spawn_utils.py'} <= consumers)
+        self.assertTrue({hook, spawn} <= consumers)

@@ -3,6 +3,7 @@ import { adoptTask, fetchAllAssignedTasks } from '../api.js';
 import { toast } from '../stores/toastStore.js';
 import { REPOSITORY_TAG_PREFIX } from '../utils/katoTags.js';
 import { usePickerData } from '../hooks/usePickerData.js';
+import { cloneSummary } from './repositoryReport.js';
 import SearchPickerModal from './SearchPickerModal.jsx';
 
 // Left-panel "+ Add task" picker. Lists every task assigned to kato,
@@ -48,9 +49,7 @@ export default function AdoptTaskModal({
     toast.show({
       kind: 'success',
       title: `Adopted ${body.task_id || task.id}`,
-      message: cloned.length
-        ? `✓ cloned ${cloned.length} repo(s): ${cloned.join(', ')}`
-        : '✓ workspace ready (no repositories required cloning)',
+      message: cloned.length ? cloneSummary(cloned) : 'Workspace ready. No cloning needed.',
       durationMs: 8000,
     });
     if (typeof onAdopted === 'function') { onAdopted(body); }

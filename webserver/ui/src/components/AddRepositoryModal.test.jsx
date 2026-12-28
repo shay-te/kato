@@ -39,6 +39,7 @@ vi.mock('../stores/toastStore.js', () => {
   };
 });
 
+import { addRepositoryReport } from './repositoryReport.js';
 import AddRepositoryModal from './AddRepositoryModal.jsx';
 import { addTaskRepositories, fetchInventoryRepositories } from '../api.js';
 import { toast } from '../stores/toastStore.js';
@@ -307,8 +308,7 @@ describe('AddRepositoryModal — selection + submit', () => {
     const lines = shown.message.split('\n');
     expect(lines[0]).toBe('✗ ticket NOT tagged: 400 Client Error: Bad Request');
     // Kato's own tag and the clone still succeeded, and say so.
-    expect(shown.message).toContain('✓ tagged task with kato:repo:alpha');
-    expect(shown.message).toContain('✓ cloned 1 repo(s): alpha');
+    expect(shown.message).toContain('Added and cloned alpha');
   });
 
   test('a refused ticket with no reason given still says why it matters', async () => {
@@ -332,7 +332,7 @@ describe('AddRepositoryModal — selection + submit', () => {
 
     expect(shown.kind).toBe('success');
     expect(shown.durationMs).toBe(8000);
-    expect(shown.message).toContain('✓ tagged the ticket too');
+    expect(shown.message).toContain('Ticket updated');
     expect(shown.message).not.toContain('✗');
   });
 
@@ -525,9 +525,8 @@ describe('AddRepositoryModal — several repositories at once', () => {
     // Problems first — the refused repository, then the ticket the tracker would not tag.
     expect(lines[0]).toBe("✗ not added — ghost: repository 'ghost' is not in the kato inventory");
     expect(lines[1]).toBe('✗ ticket NOT tagged (beta): 400 Bad Request');
-    expect(shown.message).toContain('✓ tagged task with kato:repo:alpha, kato:repo:beta');
-    expect(shown.message).toContain('✓ cloned 2 repo(s): alpha, beta');
-    expect(shown.message).toContain('✓ tagged the ticket with alpha');
+    expect(shown.message).toContain('Added and cloned alpha, beta');
+    expect(shown.message).toContain('Ticket updated for alpha');
     expect(shown.kind).toBe('warning');
     expect(shown.durationMs).toBe(0);
   });
@@ -550,8 +549,7 @@ describe('AddRepositoryModal — several repositories at once', () => {
     await waitFor(() => expect(toast.show).toHaveBeenCalled());
 
     const shown = toast.show.mock.calls[0][0];
-    expect(shown.message.match(/tagged the ticket/g)).toHaveLength(1);
-    expect(shown.message).toContain('✓ tagged the ticket too');
+    expect(shown.message).toContain('Ticket updated');
     expect(shown.kind).toBe('success');
     expect(shown.durationMs).toBe(8000);
   });
@@ -579,4 +577,24 @@ describe('AddRepositoryModal — close affordances', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+test('a bulk success summarizes the same repositories once, regardless of clone order', () => {
+  const ids = Array.from({ length: 24 }, (_, i) => `lib-${i}`);
+  const report = addRepositoryReport({
+    repositories: ids.map((repository_id) => ({ repository_id, tag_added: true, ticket_tag: { status: 'added' } })),
+    sync: { added_repositories: [...ids].reverse() },
+  });
+  expect(report.lines).toEqual(['Added and cloned 24 repositories', 'Ticket updated']);
+});
+
+test('different additions and clones stay separate even with equal counts', () => {
+  const report = addRepositoryReport({
+    repositories: [{ repository_id: 'alpha', tag_added: true }, { repository_id: 'beta', tag_added: false }],
+    sync: { added_repositories: ['beta'], failed_repositories: [{ repository_id: 'alpha', error: 'offline' }] },
+  });
+  expect(report.lines).toEqual([
+    '✗ clone failed: alpha: offline', 'Added to task · alpha', 'Already on task · beta', 'Cloned beta',
+  ]);
+  expect(report.needsAttention).toBe(true);
 });

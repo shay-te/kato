@@ -267,7 +267,7 @@ class KatoCoreLibTests(unittest.TestCase):
         self.assertIs(observer(), app.done_announcements)
         told = [get() for get in app.done_announcements._observers]
         self.assertEqual(told, [app.release_notes_service, app.task_containers,
-                                app.plan_queue_done_nudge, app.shared_skills_publisher])
+                                app.plan_queue_done_nudge, app.service.publish])
         self.assertIs(app.done_announcements._slack(), app.slack_done_announcer)
         self.assertIsNotNone(app.release_notes_service)
         self.assertIsNotNone(app.slack_done_announcer)

@@ -1509,15 +1509,10 @@ class TaskPublishService(object):
                     'failed to move task %s to In Review during finish',
                     normalized,
                 )
-        # Lesson capture (best-effort, non-blocking). When configured,
-        # ``LessonsService`` extracts a one-line rule from the task and
-        # writes it to the per-task lesson file. Runs in a background
-        # thread so the finish call's response time isn't tied to an
-        # LLM round-trip; failures stay inside the worker.
-        self._kick_lesson_extraction(normalized, push_result, pr_result)
+        # Direct Done moves already notify task_done through the state service.
         finished = moved_to_review or moved_to_done
-        if by_operator and moved_to_review and self._shared_skills_publisher is not None:
-            self._shared_skills_publisher.task_done(normalized)
+        if moved_to_review:
+            self._kick_lesson_extraction(normalized, push_result, pr_result, publish=by_operator)
         if finished:
             # A task kato ran by itself parked its work for "Approve push"; it
             # has just been published, so there is nothing left to approve.
@@ -1553,11 +1548,16 @@ class TaskPublishService(object):
             self.logger.exception('could not tell anyone task %s is done', task_id)
             return {'status': 'failed', 'error': str(exc) or exc.__class__.__name__}
 
+    def task_done(self, task_id: str) -> None:
+        """File lessons before optional skills publication on a confirmed Done move."""
+        self._kick_lesson_extraction(task_id, None, None, publish=True)
+
     def _kick_lesson_extraction(
         self,
         task_id: str,
         push_result,
         pr_result,
+        *, publish=False,
     ) -> None:
         """Fire lesson extraction for a just-finished task in a worker thread.
 
@@ -1566,7 +1566,10 @@ class TaskPublishService(object):
         publish did. The extractor is constrained to output a single
         concrete rule or NO_LESSON — long context isn't useful.
         """
-        if self._lesson_service is None:
+        publisher = self._shared_skills_publisher if publish else None
+        if self._lesson_service is None or not self._lesson_service.enabled:
+            if publisher is not None:
+                publisher.task_done(task_id)
             return
         try:
             task = self._task_service.get_task(task_id)
@@ -1583,7 +1586,7 @@ class TaskPublishService(object):
         context_parts.append(f'Pull request result: {pr_result!r}')
         task_context = '\n\n'.join(context_parts)
 
-        self._lesson_service.capture_task_lesson(task_id, task_context)
+        self._lesson_service.capture_task_lesson(task_id, task_context, publisher=publisher)
 
     def _find_pull_requests_safe(self, repository, branch_name: str):
         """``(pull_requests, permanent_error)`` for the publish-state check.

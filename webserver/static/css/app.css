@@ -4925,13 +4925,8 @@ button#session-task-summary:hover {
   letter-spacing: 0.02em;
 }
 
-/* The four queued-message row buttons share ONE box. Each used to restate
- * all thirteen declarations; only their hover colours differ, and those
- * stay on their own rules below. */
 .queued-message-remove,
-.queued-message-edit,
-.queued-message-save,
-.queued-message-cancel {
+.queued-message-edit {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
@@ -4953,58 +4948,13 @@ button#session-task-summary:hover {
 }
 
 .queued-message-remove svg,
-.queued-message-edit svg,
-.queued-message-save svg,
-.queued-message-cancel svg {
+.queued-message-edit svg {
   width: 10px;
   height: 10px;
 }
 
-/* Edit affordance — small circular icon button (like remove) that flips
- * the row into in-place edit mode. Neutral by default, cyan accent on
- * hover to read as a non-destructive action. */
 .queued-message-edit:hover {
   background: rgba(10, 132, 255, 0.4);
-  color: #f5f5f7;
-}
-
-/* In-place edit mode: the text span is replaced by a compact textarea
- * flanked by Save (✓) and Cancel (✕) circular buttons. */
-.queued-message-row.is-editing {
-  align-items: center;
-}
-
-.queued-message-edit-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  resize: none;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(10, 132, 255, 0.55);
-  border-radius: 8px;
-  color: #f5f5f7;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 4px 10px;
-}
-
-.queued-message-edit-input:focus {
-  outline: none;
-  border-color: rgba(10, 132, 255, 0.95);
-}
-
-.queued-message-save:hover {
-  background: rgba(10, 132, 255, 0.55);
-  color: #f5f5f7;
-}
-
-.queued-message-save:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.queued-message-cancel:hover {
-  background: rgba(255, 255, 255, 0.1);
   color: #f5f5f7;
 }
 

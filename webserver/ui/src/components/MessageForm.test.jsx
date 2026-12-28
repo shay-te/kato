@@ -210,7 +210,7 @@ describe('MessageForm — draft persistence (operator scenario)', () => {
 
   test.each([
     ['claude', '/code-review high main'], ['codex', '/review --base main'],
-    ['codex', '/code-review'], ['claude', '/review'],
+    ['codex', '/code-review'], ['claude', '/review'], ['claude', 'ultracode\n\nreview'],
   ])('%s keeps a typed %s intact with ultracode on', (agentBackend, message) => {
     const { onSubmit } = renderForm({ agentBackend });
     const textarea = screen.getByRole('textbox');
@@ -413,6 +413,33 @@ describe('MessageForm — draft persistence (operator scenario)', () => {
 
     expect(screen.getByRole('textbox')).toHaveValue('');
     expect(window.localStorage.getItem(`${DRAFT_STORAGE_PREFIX}T1`)).toBeNull();
+  });
+
+  test('editing a queued message restores text, focus and images without overwriting a draft', () => {
+    const ref = createRef();
+    const onSubmit = vi.fn();
+    const { container } = render(<MessageForm ref={ref} taskId="queue-edit" onSubmit={onSubmit} />);
+    const images = [{ media_type: 'image/png', data: 'AAAA' }];
+    act(() => { expect(ref.current.editQueued({ text: 'review this', images })).toBe(true); });
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveFocus();
+    expect(input.selectionStart).toBe('review this'.length);
+    expect(container.querySelector('.message-attachment img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    act(() => { expect(ref.current.editQueued({ text: 'other' })).toBe(false); });
+    expect(input).toHaveValue('review this');
+    fireEvent.change(input, { target: { value: 'review this file' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith('review this file', images);
+  });
+
+  test('an image-only queued message focuses the composer and protects its draft', () => {
+    const ref = createRef();
+    render(<MessageForm ref={ref} taskId="queue-image" onSubmit={vi.fn()} />);
+    const images = [{ media_type: 'image/png', data: 'AAAA' }];
+    act(() => { ref.current.editQueued({ text: '', images }); });
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    act(() => { expect(ref.current.editQueued({ text: 'other' })).toBe(false); });
   });
 
   test('imperative appendFragment merges into the existing draft', () => {

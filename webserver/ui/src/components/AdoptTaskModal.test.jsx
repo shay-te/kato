@@ -232,6 +232,7 @@ describe('AdoptTaskModal — submit', () => {
     await waitFor(() => expect(adoptTask).toHaveBeenCalledWith('KAT-7'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onAdopted).toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'Cloned repo-x' }));
   });
 
   test('failure: surfaces toast error, modal stays open', async () => {

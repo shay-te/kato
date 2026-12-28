@@ -924,6 +924,21 @@ describe('SessionDetail — outgoing message queue', () => {
     expect(postChatMessage).not.toHaveBeenCalled();
   });
 
+  test('Edit removes a queued message only once the composer accepts it', () => {
+    useSessionStream.mockReturnValue(_stream({ turnInFlight: true }));
+    const editQueued = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const composerRef = { current: { editQueued } };
+    render(<SessionDetail session={{ task_id: 'T1' }} composerRef={composerRef} />);
+    fireEvent.click(screen.getByRole('button', { name: 'mock-send' }));
+    const edit = screen.getByRole('button', { name: 'Edit queued message' });
+    fireEvent.click(edit);
+    expect(editQueued).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello', images: [] }));
+    expect(readQueuedMessages('T1')).toHaveLength(1);
+    fireEvent.click(edit);
+    expect(readQueuedMessages('T1')).toEqual([]);
+    expect(screen.queryByRole('list', { name: 'Queued messages' })).toBeNull();
+  });
+
   test('queued/steer messages SURVIVE leaving and returning to a task (reported bug)', async () => {
     // Regression for "steer messages disappear when moving between tasks".
     // SessionDetail is keyed per task in the real app, so switching tabs fully

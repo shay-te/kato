@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { tooltipPlacement } from '../utils/tooltipModel.js';
+import QueuedMessageList from './QueuedMessageList.jsx';
 import TooltipLayer from './TooltipLayer.jsx';
 
 beforeEach(() => {
@@ -235,4 +236,16 @@ test('moving to an unlabelled element keeps a replacement accessible description
   fireEvent.mouseOver(screen.getByText('Outside'));
   expect(screen.queryByRole('tooltip')).toBeNull();
   expect(button).toHaveAttribute('aria-describedby', 'updated-by-control');
+});
+
+test('queued Edit explains the move to the composer on hover and focus', () => {
+  render(<QueuedMessageList items={[{ id: 'q1', text: 'review' }]} onEdit={vi.fn()} />);
+  const edit = screen.getByRole('button', { name: 'Edit queued message' });
+  fireEvent.mouseOver(edit.querySelector('svg'));
+  expect(waitForCard()).toHaveTextContent('main text box');
+  fireEvent.mouseOut(edit);
+  fireEvent.focusIn(edit);
+  expect(waitForCard()).toHaveTextContent('Send it again');
+  fireEvent.keyDown(edit, { key: 'Escape' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });

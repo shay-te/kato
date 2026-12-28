@@ -1,6 +1,7 @@
 import { addTaskRepositories } from '../api.js';
 import { toast } from '../stores/toastStore.js';
 import { REPOSITORY_TAG_PREFIX } from '../utils/katoTags.js';
+import { addRepositoryReport } from './repositoryReport.js';
 import RepositoryPickerModal from './RepositoryPickerModal.jsx';
 
 // "+ Add repository" picker for the Files tab: the shared repository picker
@@ -58,60 +59,4 @@ export default function AddRepositoryModal({
       onPick={onConfirm}
     />
   );
-}
-
-const plural = (count, one, many) => (count === 1 ? one : many);
-
-// What one add did, as the lines of a toast. A problem is listed FIRST: it is
-// what the operator has to act on, and under a pile of green lines it is the
-// one that gets missed. Exported for tests.
-export function addRepositoryReport(body) {
-  const repos = body.repositories || [];
-  const rejected = body.rejected || [];
-  const sync = body.sync || {};
-  const cloned = sync.added_repositories || [];
-  const cloneFailures = sync.failed_repositories || [];
-  const one = repos.length === 1;
-  const ticketFailed = repos.filter((repo) => repo.ticket_tag?.status === 'failed');
-  const ticketAdded = repos.filter((repo) => repo.ticket_tag?.status === 'added');
-  const tagged = repos.filter((repo) => repo.tag_added).map((repo) => repo.tag_name);
-  const alreadyTagged = repos.filter((repo) => !repo.tag_added).map((repo) => repo.tag_name);
-  const lines = [];
-  rejected.forEach((entry) => {
-    lines.push(`✗ not added — ${entry.repository_id}: ${entry.error}`);
-  });
-  ticketFailed.forEach((repo) => {
-    const why = repo.ticket_tag.error || 'the issue tracker refused it';
-    lines.push(one ? `✗ ticket NOT tagged: ${why}` : `✗ ticket NOT tagged (${repo.repository_id}): ${why}`);
-  });
-  if (tagged.length) {
-    lines.push(`✓ tagged task with ${tagged.join(', ')}`);
-  }
-  if (alreadyTagged.length) {
-    lines.push(`• ${plural(alreadyTagged.length, 'tag', 'tags')} ${alreadyTagged.join(', ')} ${
-      plural(alreadyTagged.length, 'was', 'were')} already on the task`);
-  }
-  if (cloned.length) {
-    lines.push(`✓ cloned ${cloned.length} repo(s): ${cloned.join(', ')}`);
-  }
-  if (cloneFailures.length) {
-    const errors = cloneFailures.map((entry) => `${entry.repository_id}: ${entry.error}`).join('; ');
-    lines.push(`✗ clone failed: ${errors}`);
-  }
-  if (!cloned.length && !cloneFailures.length) {
-    lines.push(`• ${plural(repos.length, 'repository was', 'repositories were')} already cloned`);
-  }
-  if (repos.length && ticketAdded.length === repos.length) {
-    lines.push('✓ tagged the ticket too');
-  } else if (ticketAdded.length) {
-    lines.push(`✓ tagged the ticket with ${ticketAdded.map((repo) => repo.repository_id).join(', ')}`);
-  }
-  [...new Set(
-    repos.filter((repo) => repo.ticket_tag?.status === 'unsupported').map((repo) => repo.ticket_tag.error),
-  )].forEach((why) => lines.push(`• ticket not tagged: ${why}`));
-  return {
-    lines,
-    needsAttention: Boolean(ticketFailed.length || cloneFailures.length || rejected.length),
-    nothingNew: !cloned.length && !tagged.length,
-  };
 }

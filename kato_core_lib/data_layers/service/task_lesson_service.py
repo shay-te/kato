@@ -51,6 +51,8 @@ class TaskLessonService(object):
 
     def __init__(self, *, lessons_service=None, logger=None) -> None:
         self._get_lessons_service = provider_for(lessons_service)
+        self._staging = set()
+        self._staged = threading.Condition()
         self._logger_getter = provider_for(
             logger if logger is not None else configure_logger('TaskLessonService'),
         )
@@ -87,11 +89,18 @@ class TaskLessonService(object):
         """
         if not self.enabled:
             return
-        self._in_background(f'lesson-candidate-{candidate_id}', lambda: (
-            self._lessons_service.extract_candidate_and_save(
-                candidate_id, source_context,
-            )
-        ))
+        with self._staged:
+            self._staging.add(candidate_id)
+
+        def _stage() -> None:
+            try:
+                self._lessons_service.extract_candidate_and_save(candidate_id, source_context)
+            finally:
+                with self._staged:
+                    self._staging.discard(candidate_id)
+                    self._staged.notify_all()
+
+        self._in_background(f'lesson-candidate-{candidate_id}', _stage)
 
     def promote_candidates(self, prefix: str, *, file: bool = True) -> list[str]:
         """Promote every candidate staged under ``prefix`` to a real lesson.
@@ -159,7 +168,7 @@ class TaskLessonService(object):
 
         self._in_background(f'lesson-release-{task_id}', _run)
 
-    def capture_task_lesson(self, task_id: str, task_context: str) -> None:
+    def capture_task_lesson(self, task_id: str, task_context: str, *, publisher=None) -> None:
         """Wrap up a finished task: promote its candidates, then mine the task itself.
 
         One background pass, one write to the document at the end — the candidates staged
@@ -170,11 +179,17 @@ class TaskLessonService(object):
             return
 
         def _run() -> None:
-            promoted = self.promote_candidates(
-                task_lesson_candidate_prefix(task_id), file=False,
-            )
+            prefix = task_lesson_candidate_prefix(task_id)
+            # Done can arrive while the last prompt is still being extracted.
+            with self._staged:
+                self._staged.wait_for(lambda: not any(key.startswith(prefix) for key in self._staging))
+            promoted = self.promote_candidates(prefix, file=False)
             lesson = self._lessons_service.extract_and_save(task_id, task_context)
-            if lesson or promoted:
+            if publisher is not None:
+                self._lessons_service.file_pending(wait=True)
+                if not self._lessons_service.has_pending():
+                    publisher.task_done(task_id)
+            elif lesson or promoted:
                 self._lessons_service.file_pending()
 
         self._in_background(f'lesson-extract-{task_id}', _run)
@@ -189,7 +204,7 @@ class TaskLessonService(object):
             try:
                 work()
             except Exception:
-                pass
+                self.logger.exception('Lesson worker %s failed', name)
 
         threading.Thread(
             target=_guarded, name=f'kato-{name}', daemon=True,

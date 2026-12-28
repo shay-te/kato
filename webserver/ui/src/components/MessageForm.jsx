@@ -113,6 +113,7 @@ const MENTION_MENUS = {
   },
 };
 const MENTION_LIMIT = 50;
+const ULTRACODE_PREFIX = 'ultracode\n\n';
 
 const MessageForm = forwardRef(function MessageForm({
   taskId,
@@ -268,7 +269,7 @@ const MessageForm = forwardRef(function MessageForm({
     }
     el.setSelectionRange(caret, caret);
     el.scrollTop = el.scrollHeight;
-  }, [value, autoResize]);
+  }, [value, attachments, autoResize]);
 
   // Mirror every text change into localStorage so the next mount
   // (on tab return) hydrates with the same in-progress draft.
@@ -306,7 +307,7 @@ const MessageForm = forwardRef(function MessageForm({
         if (draft && Array.isArray(draft.images) && draft.images.length > 0) {
           setAttachments((current) => (current.length
             ? current
-            : draft.images.map((part) => ({ part, previewUrl: _previewUrl(part) }))));
+            : draft.images.map(imageAttachment)));
         }
       }
       draftSyncReadyRef.current = true;
@@ -335,7 +336,7 @@ const MessageForm = forwardRef(function MessageForm({
     readImageDraft(taskId).then((parts) => {
       if (cancelled || imagesSettledRef.current) { return; }
       if (parts.length > 0) {
-        setAttachments(parts.map((part) => ({ part, previewUrl: _previewUrl(part) })));
+        setAttachments(parts.map(imageAttachment));
       }
       imagesSettledRef.current = true;
     });
@@ -363,6 +364,20 @@ const MessageForm = forwardRef(function MessageForm({
         return next;
       });
     },
+    editQueued({ text = '', images }) {
+      if (value || attachments.length) {
+        toast.show({
+          kind: 'warning',
+          title: 'Message still queued',
+          message: 'Send or clear your current draft before editing a queued message.',
+        });
+        return false;
+      }
+      markDraftSettled();
+      pendingCaretRef.current = text.length;
+      restoreComposer(text, (images || []).map(imageAttachment));
+      return true;
+    },
     clear() {
       markDraftSettled(); // live state owns the draft; block a late hydrate
       setValue('');
@@ -372,11 +387,8 @@ const MessageForm = forwardRef(function MessageForm({
       saveDraft(taskId, { text: '', images: [] }); // clear the server draft now
     },
     getValue() { return value; },
-  }), [taskId, value]);
+  }), [taskId, value, attachments]);
 
-  // Put the composer text + images back after a FAILED send so the operator
-  // can retry — the optimistic clear in submit() wiped them the instant we
-  // sent. (Losing text on a network failure was a real operator pain point.)
   function restoreComposer(text, atts) {
     setValue(text);
     setAttachments(atts);
@@ -393,8 +405,8 @@ const MessageForm = forwardRef(function MessageForm({
     // Prepend the ultracode keyword only when the toggle is on, the CLI
     // actually supports workflows, and there's text — so a stale localStorage
     // toggle never injects an inert keyword on an unsupported CLI.
-    const outgoing = ultracode && supportsWorkflows && trimmed && !isNativeReview(trimmed)
-      ? `ultracode\n\n${trimmed}`
+    const outgoing = ultracode && supportsWorkflows && trimmed && !trimmed.startsWith(ULTRACODE_PREFIX) && !isNativeReview(trimmed)
+      ? `${ULTRACODE_PREFIX}${trimmed}`
       : trimmed;
     // Clear the composer IMMEDIATELY: the message is already shown in the
     // chat, so it shouldn't linger in the input for the send round-trip.
@@ -752,7 +764,7 @@ const MessageForm = forwardRef(function MessageForm({
       // The operator is actively attaching — the live state owns the draft, so
       // a still-in-flight hydrate read must not clobber it.
       markDraftSettled();
-      const next = parts.map((part) => ({ part, previewUrl: _previewUrl(part) }));
+      const next = parts.map(imageAttachment);
       setAttachments((prev) => [...prev, ...next]);
     }
     for (const rejection of rejections) {
@@ -1005,10 +1017,8 @@ function ComposerSelect({ id, value, onChange, tooltip, ariaLabel, children }) {
 }
 
 
-function _previewUrl(part) {
-  // Already-base64; embed directly so React's <img> can render it
-  // without having to round-trip through createObjectURL.
-  return `data:${part.media_type};base64,${part.data}`;
+function imageAttachment(part) {
+  return { part, previewUrl: `data:${part.media_type};base64,${part.data}` };
 }
 
 

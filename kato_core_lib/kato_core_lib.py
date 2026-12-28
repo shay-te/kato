@@ -1,5 +1,6 @@
 import os
 import time
+from functools import partial
 
 from omegaconf import DictConfig
 
@@ -612,11 +613,6 @@ class KatoCoreLib(CoreLib):
         # A plan's sub-task reaching Done moves its board card at once.
         self.plan_queue_done_nudge = PlanQueueDoneNudge(agent_service=later(self, 'service'))
         self.shared_skills_publisher = SharedSkillsPublisher()
-        self.done_announcements = DoneAnnouncements([
-            later(self, 'release_notes_service'),
-            later(self, 'task_containers'), later(self, 'plan_queue_done_nudge'),
-            self.shared_skills_publisher,
-        ], slack=later(self, 'slack_done_announcer'))
         notification_service = self._build_notification_service(open_cfg)
         # Persist processed-review-comment marks to ~/.kato so a restart does
         # not re-work every still-open PR comment (they're left unresolved for
@@ -776,6 +772,11 @@ class KatoCoreLib(CoreLib):
                 task_service, task_state_service, local_tasks,
             ),
         )
+        self.done_announcements = DoneAnnouncements([
+            later(self, 'release_notes_service'),
+            later(self, 'task_containers'), later(self, 'plan_queue_done_nudge'),
+            service.publish,
+        ], slack=later(self, 'slack_done_announcer'))
         # The Done button (push, PR, In Review) posts the task to Slack too,
         # and its toast says so.
         service.publish.announce_finished = self.slack_done_announcer.announce
@@ -943,12 +944,13 @@ class KatoCoreLib(CoreLib):
         # that one file and three tools — read, search, edit — and nothing
         # else; ``cwd`` stays the scratch dir, so the file is reached through
         # its allow rule and nothing near it comes along.
-        document_editor = make_file_editor(
-            str(lessons_path), binary=binary, model=model, cwd=cwd,
+        editor_factory = partial(
+            make_file_editor, binary=binary, model=model, cwd=cwd,
             timeout_seconds=_LESSONS_EDITOR_TIMEOUT_SECONDS,
         )
         service = LessonsService(
-            data_access, llm_one_shot, document_editor=document_editor,
+            data_access, llm_one_shot, document_editor=editor_factory(str(lessons_path)),
+            skill_editor_factory=editor_factory,
         )
         self._bring_lessons_document_up_to_date(service)
         self._point_lessons_gate_at(lessons_path)

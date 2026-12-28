@@ -3,7 +3,7 @@
 The agent reads the lessons document at the start of every task. A skills
 index directs the agent to the files it can read and update for that task.
 This service captures operator corrections even when the agent did not record
-them. The legacy single-file editor leaves captured rules queued in index mode.
+them. In index mode each topic is edited separately.
 
 **Every write to the document is an AI edit.** That is the property the whole
 design turns on: a rule is never appended, it is FILED — the editor searches
@@ -31,7 +31,7 @@ Lifecycle of a captured lesson:
   3. **File** — :meth:`file_pending` hands the validated lessons to the
      document editor, an AI run that can read, search and edit that one file
      and nothing else. The pending files are removed only once it reports the
-     lessons filed; until then they wait. A skills index keeps them pending.
+     lessons filed; until then they wait.
 
 Filing used to be a "compaction": one tool-less completion that REGENERATED
 the whole document from the old text plus the new lessons. It was told to
@@ -60,6 +60,7 @@ from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
 from kato_core_lib.data_layers.data_access.lessons_data_access import (
     LessonsDataAccess,
 )
+from kato_core_lib.data_layers.service.skill_lesson_filer import SkillLessonFiler
 from kato_core_lib.helpers.logging_utils import configure_logger
 from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
@@ -116,8 +117,7 @@ def bounded_context(text: str) -> str:
 # with two standards is how one document ends up in two styles.
 FILING_INSTRUCTIONS = (
     'You maintain ONE file: {path}\n'
-    'It is the lessons document every future task in this workspace reads in '
-    'full before it starts. Its value is that it is accurate, organised and '
+    'Preserve the document’s scope and any Markdown front matter. Keep it accurate, organised and '
     'free of duplicates — each thing said once, in the place a reader would '
     'look for it.\n'
     '\n'
@@ -186,6 +186,7 @@ class LessonsService(object):
         llm_one_shot: Callable[[str], str],
         *,
         document_editor: Callable[[str], str] | None = None,
+        skill_editor_factory=None,
         logger=None,
     ) -> None:
         self._data_access = data_access
@@ -196,6 +197,9 @@ class LessonsService(object):
         self._document_editor = document_editor
         self._file_lock = threading.Lock()
         self.logger = logger or configure_logger(self.__class__.__name__)
+        self._skill_filer = SkillLessonFiler(
+            data_access.global_path, llm_one_shot, skill_editor_factory, self.logger,
+        ) if skill_editor_factory else None
 
     @property
     def data_access(self) -> LessonsDataAccess:
@@ -300,6 +304,11 @@ class LessonsService(object):
         if not normalized_task_id:
             self.logger.warning('extract_and_save called with empty task id; skipping')
             return ''
+        # A second Done must retry an unfinished skill edit before replacing its input.
+        if self._skill_filer and is_skills_index(self._data_access.read_global()):
+            pending = self._data_access.read_per_task(normalized_task_id)
+            if pending:
+                return pending.strip()
         prompt = self._build_extraction_prompt(normalized_task_id, task_context)
         response = self._ask(prompt, f'the lesson of task {normalized_task_id}')
         if response is None:
@@ -318,7 +327,7 @@ class LessonsService(object):
 
     # ----- file into the lessons document -----
 
-    def file_pending(self) -> bool:
+    def file_pending(self, *, wait=False) -> bool:
         """File every pending lesson into the document through the editor.
 
         Returns True when at least one pending file was consumed. A pending
@@ -326,7 +335,7 @@ class LessonsService(object):
         run that fails, times out or stops early leaves it for the next call
         (the next promotion, or the next boot) rather than losing a lesson.
 
-        One filing at a time, and a second caller does NOT wait for it: a run
+        Only Done workers wait for active filing before publishing. A run
         takes minutes and a backlog takes many runs. It returns False at once
         instead — what it just promoted is already on disk as a pending file,
         and the filing in progress re-reads the pending files before every
@@ -335,7 +344,7 @@ class LessonsService(object):
         """
         if self._document_editor is None:
             return False
-        if not self._file_lock.acquire(blocking=False):
+        if not self._file_lock.acquire(blocking=wait):
             self.logger.info('lessons are already being filed; leaving these pending')
             return False
         try:
@@ -387,7 +396,13 @@ class LessonsService(object):
             return True
         before = self._data_access.read_global()
         if is_skills_index(before):
-            self.logger.info('lessons is a skills index; keeping validated lessons pending')
+            if self._skill_filer is not None:
+                try:
+                    return self._skill_filer.file(
+                        lessons, self._build_filing_prompt, FILED_MARKER, _MIN_SURVIVING_FRACTION,
+                    )
+                except Exception:
+                    self.logger.exception('Skill filing failed. Keeping lessons pending.')
             return False
         if not before.strip():
             if not self._data_access.write_global(EMPTY_DOCUMENT):
@@ -424,7 +439,7 @@ class LessonsService(object):
         )
         return True
 
-    def _build_filing_prompt(self, lessons: list[str], document: str) -> str:
+    def _build_filing_prompt(self, lessons: list[str], document: str, path=None) -> str:
         size = len(document)
         size_rule = (
             _SIZE_RULE_OVER_BUDGET.format(
@@ -433,7 +448,7 @@ class LessonsService(object):
             ) if size > LESSONS_BUDGET_CHARS else _SIZE_RULE_WITHIN_BUDGET
         )
         return FILING_INSTRUCTIONS.format(
-            path=self._data_access.global_path,
+            path=path or self._data_access.global_path,
             size_rule=size_rule,
             marker=FILED_MARKER,
             # Lessons are extracted from operator prompts and review comments

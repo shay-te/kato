@@ -60,7 +60,7 @@ export default function SessionDetail({
   onActivity,
   onPendingPermissionChange,
   needsAttention = false,
-  composerRef = null,
+  composerRef: suppliedComposerRef,
   onResizePointerDown,
   browserOpen,
   onToggleBrowser,
@@ -216,6 +216,8 @@ export default function SessionDetail({
   // every change back to it, so the operator's queued/steer messages survive
   // switching away and back (they used to vanish). The store is keyed by task,
   // so task A's queue never leaks into task B.
+  const localComposerRef = useRef(null);
+  const composerRef = suppliedComposerRef || localComposerRef;
   const [queuedMessages, setQueuedMessages] = useState(() => readQueuedMessages(taskId));
   const queuedMessagesRef = useRef(queuedMessages);
   // "The live queue owns the durable backup": set true once the async reload-
@@ -520,14 +522,15 @@ export default function SessionDetail({
     commitQueue((prev) => prev.filter((item) => item.id !== id));
   }
 
-  // Operator edited a queued row's text in place (Edit affordance) →
-  // update just that item's text, preserving its id/images/queue
-  // position so a revised steer message keeps its place in line
-  // instead of forcing a delete-and-retype.
-  function editQueuedMessage(id, text) {
-    commitQueue((prev) => prev.map(
-      (item) => (item.id === id ? { ...item, text } : item),
-    ));
+  function queuedMessageById(id) {
+    return queuedMessagesRef.current.find((item) => item.id === id);
+  }
+
+  function editQueuedMessage(id) {
+    const target = queuedMessageById(id);
+    if (target && composerRef.current.editQueued(target)) {
+      removeQueuedMessage(id);
+    }
   }
 
   // Operator clicked "Steer" on a queued row → deliver it NOW even
@@ -543,11 +546,9 @@ export default function SessionDetail({
   // synchronously-current snapshot of what's queued right now.
   async function steerQueuedMessage(id) {
     if (stopping) { return; }
-    const target = (queuedMessagesRef.current || []).find(
-      (item) => item.id === id,
-    );
+    const target = queuedMessageById(id);
     if (!target) { return; }
-    commitQueue((prev) => prev.filter((item) => item.id !== id));
+    removeQueuedMessage(id);
     await deliverMessage(target.text, target.images);
   }
 
