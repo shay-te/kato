@@ -1,3 +1,4 @@
+import { DependencyPicker } from '../TaskDependencies.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '../../utils/cx.js';
 import { createLocalTask } from '../../api.js';
@@ -29,7 +30,7 @@ import {
 // (quick start's pick — Codex, Grok, OpenCode). The model and effort lists are
 // the default agent's, so they are not offered then: the task runs on its own
 // agent's default, and its chat's picker changes it.
-export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, chatAgent = '' }) {
+export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSettings = null, chatAgent = '' }) {
   const draft = useNewTaskDraft();
   const [previewing, setPreviewing] = useState(false);
   const choices = useAgentChoices();
@@ -75,7 +76,9 @@ export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, 
     toastResult({
       kind: 'success',
       title: `${taskId} created`,
-      message: 'Cloning its repositories — the chat starts when they are ready.',
+      message: draft.dependsOn?.length
+        ? 'Waiting for the selected tasks to be done and merged.'
+        : 'Cloning its repositories — the chat starts when they are ready.',
       taskId,
     });
     discardNewTaskDraft();
@@ -169,6 +172,8 @@ export default function NewTaskPane({ onCreated, onHide, onOpenSettings = null, 
             onChange={(repositories) => updateNewTaskDraft({ repositories })}
             onOpenSettings={onOpenSettings}
           />
+          <DependencyPicker sessions={sessions} selected={draft.dependsOn || []}
+            onChange={(dependsOn) => updateNewTaskDraft({ dependsOn })} />
           <NewTaskAttachments files={files} onChange={handleFilesChange} />
           <label className="new-task-section new-task-field">
             <span className="new-task-field-label">Branch name</span>

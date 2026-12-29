@@ -620,6 +620,10 @@ export function adoptTask(taskId) {
 // ``attachments`` field per file: megabytes as base64 JSON would be a third
 // larger for no benefit, same reasoning as ``uploadAttachment``. No files
 // (the common case) keeps the plain JSON POST unchanged.
+export function saveTaskDependencies(taskId, dependsOn) {
+  return postEnvelope(`/api/sessions/${encodeURIComponent(taskId)}/dependencies`, { depends_on: dependsOn }, 'PUT');
+}
+
 export function createLocalTask(body, files = []) {
   if (!files || files.length === 0) {
     return postEnvelope('/api/local-tasks', body || {});

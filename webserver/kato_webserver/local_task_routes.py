@@ -47,6 +47,18 @@ def register_local_task_routes(
     def _service():
         return getattr(app.config.get('AGENT_SERVICE'), 'local_tasks', None)
 
+    @app.put('/api/sessions/<task_id>/dependencies')
+    def edit_dependencies(task_id):
+        dependencies = getattr(app.config.get('AGENT_SERVICE'), 'task_dependencies', None)
+        if dependencies is None:
+            return jsonify(error='Task dependencies unavailable'), 503
+        body = request.get_json(silent=True)
+        try:
+            dependencies.set_dependencies(task_id, body.get('depends_on') if isinstance(body, dict) else None)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        return jsonify(ok=True)
+
     @app.post('/api/local-tasks')
     def create_local_task():
         service = _service()
@@ -64,6 +76,15 @@ def register_local_task_routes(
         repositories = body.get('repositories') or []
         if not isinstance(repositories, list):
             return jsonify({'error': 'repositories must be a list'}), 400
+        ids = body.get('depends_on', [])
+        dependencies = getattr(app.config.get('AGENT_SERVICE'), 'task_dependencies', None)
+        if ids != []:
+            if dependencies is None:
+                return jsonify(error='Task dependencies unavailable'), 503
+            try:
+                ids = dependencies.validate(ids)
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 400
         try:
             task = service.create(
                 str(body.get('summary') or ''),
@@ -80,7 +101,11 @@ def register_local_task_routes(
             # (after the clone), these files are already on disk and named
             # in it. No race against the upload.
             _save_created_task_attachments(app, task_id, attachments)
-        starter.start(task_id, start_mode, model=str(body.get('model') or ''), effort=effort)
+        model = str(body.get('model') or '')
+        if ids:
+            dependencies.set_dependencies(task_id, ids, launch=dict(start_mode=start_mode, model=model, effort=effort))
+        else:
+            starter.start(task_id, start_mode, model=model, effort=effort)
         return jsonify({
             'task_id': task_id, 'summary': task.summary, 'start_mode': start_mode,
         }), 202

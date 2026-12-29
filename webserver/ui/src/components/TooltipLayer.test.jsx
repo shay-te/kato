@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { tooltipPlacement } from '../utils/tooltipModel.js';
 import QueuedMessageList from './QueuedMessageList.jsx';
+import TabList from './TabList.jsx';
 import TooltipLayer from './TooltipLayer.jsx';
 
 beforeEach(() => {
@@ -248,4 +249,27 @@ test('queued Edit explains the move to the composer on hover and focus', () => {
   expect(waitForCard()).toHaveTextContent('Send it again');
   fireEvent.keyDown(edit, { key: 'Escape' });
   expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test('task grouping has one discoverable hint and explains the disabled current destination', () => {
+  localStorage.clear();
+  render(<TabList sessions={[{ task_id: 'ONE', task_summary: 'Review' }]} />);
+  const create = screen.getByRole('button', { name: 'New group' });
+  fireEvent.mouseOver(create.querySelector('svg'));
+  expect(waitForCard()).toHaveTextContent('Right-click');
+  fireEvent.mouseOut(create);
+  fireEvent.focusIn(create);
+  expect(waitForCard()).toHaveTextContent('Move to');
+  fireEvent.click(create);
+  fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Review' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+  fireEvent.contextMenu(screen.getByText('ONE'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Move to' }));
+  const current = screen.getByRole('menuitem', { name: 'Ungrouped' });
+  expect(current).toBeDisabled();
+  fireEvent.mouseOver(current);
+  expect(waitForCard()).toHaveTextContent('already in this group');
+  fireEvent.keyDown(current, { key: 'Escape' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  localStorage.clear();
 });

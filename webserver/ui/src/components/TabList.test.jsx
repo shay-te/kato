@@ -1166,3 +1166,201 @@ describe('TabList — filter the tasks by their ticket\'s status', () => {
     expect(ids()).toEqual(['UNA-2']);
   });
 });
+
+describe('custom task groups', () => {
+  const sessions = [_session('A'), _session('B'), _session('C')];
+  const button = (name) => { return screen.getByRole('button', { name }); };
+  const item = (name) => { return screen.getByRole('menuitem', { name }); };
+  test('edit dependencies from the waiting task and search by title', async () => {
+    const refresh = vi.fn();
+    const tasks = [_session('A', { depends_on: ['B'], waiting_for: ['B'] }), ...sessions.slice(1)];
+    render(<TabList sessions={tasks} onSelect={vi.fn()} onDependenciesSaved={refresh} />);
+    expect(screen.getByText('Waiting for B')).toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByText('A'));
+    fireEvent.click(item('Depends on…'));
+    expect(screen.queryByRole('checkbox', { name: /Summary A/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /Summary B/ })).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Search dependencies'), { target: { value: 'summary c' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Summary C/ }));
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}'));
+    try {
+      await act(async () => { fireEvent.click(button('Save dependencies')); });
+      expect(request).toHaveBeenCalledWith('/api/sessions/A/dependencies', expect.objectContaining({
+        method: 'PUT', body: JSON.stringify({ depends_on: ['B', 'C'] }),
+      }));
+      expect(refresh).toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  function submitGroup(name, action = 'Create') {
+    fireEvent.change(screen.getByLabelText('Group name'), { target: { value: name } });
+    fireEvent.click(button(action));
+  }
+  function create(name) {
+    fireEvent.click(button('New group'));
+    submitGroup(name);
+  }
+  function move(id, group) {
+    fireEvent.contextMenu(screen.getByText(id), { clientX: 10, clientY: 30 });
+    fireEvent.click(item('Move to'));
+    fireEvent.click(item(group));
+  }
+  function manage(name, action) {
+    fireEvent.click(button(`Manage ${name}`));
+    fireEvent.click(item(action));
+  }
+
+  beforeEach(() => { localStorage.clear(); _resetTicketStateFilter(); });
+  afterEach(() => { localStorage.clear(); });
+
+  test('right click creates a named group, keeps the row flat and persists moves and folds', () => {
+    const select = vi.fn();
+    const { unmount } = render(<TabList sessions={sessions} onSelect={select} />);
+    move('B', 'New group…');
+    submitGroup('  Client work  ');
+    const heading = button('Collapse Client work').closest('li');
+    const row = screen.getByText('B').closest('li');
+    expect(heading.nextElementSibling).toBe(row);
+    expect(row.parentElement.id).toBe('tab-list');
+    expect(select).not.toHaveBeenCalled();
+    move('C', 'Client work');
+    expect(button('Collapse Client work')).toHaveTextContent('2');
+    fireEvent.click(button('Collapse Client work'));
+    expect(screen.queryByText('B')).toBeNull();
+    unmount();
+    render(<TabList sessions={sessions} />);
+    expect(screen.queryByText('C')).toBeNull();
+    fireEvent.click(button('Expand Client work'));
+    move('B', 'Ungrouped');
+    expect(button('Collapse Client work')).toHaveTextContent('1');
+    expect(button('Collapse Ungrouped')).toHaveTextContent('2');
+  });
+
+  test('restores an older collapsed Ungrouped first and keeps it first after creation', () => {
+    localStorage.setItem('kato.taskGroups', JSON.stringify([
+      { name: 'Work', ids: ['A'] }, { name: 'Ungrouped', ids: [], collapsed: true },
+    ]));
+    const { unmount } = render(<TabList sessions={sessions} />);
+    expect(document.querySelector('#tab-list > li')).toContainElement(button('Expand Ungrouped'));
+    create('Later');
+    unmount();
+    render(<TabList sessions={sessions} />);
+    expect(document.querySelector('#tab-list > li')).toContainElement(button('Expand Ungrouped'));
+    fireEvent.contextMenu(screen.getByText('A'));
+    fireEvent.click(item('Move to'));
+    expect(screen.getAllByRole('menuitem')[0]).toBe(item('Ungrouped'));
+  });
+
+  test('renames and reorders headers, rejects duplicates, deletes groups without deleting tasks', () => {
+    const onForget = vi.fn();
+    render(<TabList sessions={sessions} onForget={onForget} />);
+    create('One');
+    create('Two');
+    move('A', 'One');
+    manage('One', 'Move up');
+    expect(document.querySelector('#tab-list > li')).toHaveTextContent('Ungrouped');
+    expect(document.querySelectorAll('.task-group')[1]).toHaveTextContent('One');
+    fireEvent.click(button('Manage One'));
+    expect(item('Move up')).toBeDisabled();
+    expect(item('Move up')).toHaveAttribute('data-tooltip', expect.stringContaining('Ungrouped'));
+    fireEvent.keyDown(item('Move up'), { key: 'Escape' });
+    manage('One', 'Rename group');
+    submitGroup('  tWo ', 'Save');
+    expect(button('Save')).toBeDisabled();
+    submitGroup('Other', 'Save');
+    manage('Other', 'Collapse all');
+    expect(screen.queryByText('A')).toBeNull();
+    expect(screen.queryByText('B')).toBeNull();
+    manage('Other', 'Expand all');
+    manage('Other', 'Delete group');
+    expect(button('Collapse Ungrouped')).toHaveTextContent('3');
+    manage('Two', 'Delete group');
+    expect(document.querySelectorAll('.task-group')).toHaveLength(0);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(onForget).not.toHaveBeenCalled();
+  });
+
+  test('a palette pick reveals a folded family, preserves attention and follows keyboard order', () => {
+    const order = vi.fn();
+    const props = {
+      sessions: [...sessions, _session('D', { plan_parent: 'C' })],
+      attentionTaskIds: new Set(['D']), onVisibleOrderChange: order, activeTaskId: 'B',
+    };
+    const { rerender } = render(<TabList {...props} />);
+    create('Plan');
+    move('D', 'Plan');
+    expect(order).toHaveBeenLastCalledWith(['A', 'B', 'C', 'D']);
+    fireEvent.click(button('Collapse Plan'));
+    expect(screen.getByLabelText('1 awaiting attention')).toBeInTheDocument();
+    expect(screen.queryByText('D')).toBeNull();
+    rerender(<TabList {...props} activeTaskId="D" revealRequestId={1} />);
+    expect(screen.getByText('D')).toBeInTheDocument();
+    expect(button('Collapse Plan')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('drop onto a folded heading moves and reveals the task', () => {
+    render(<TabList sessions={sessions} />);
+    create('QA');
+    fireEvent.click(button('Collapse QA'));
+    const dataTransfer = { setData() {} };
+    fireEvent.dragStart(screen.getByText('C').closest('li'), { dataTransfer });
+    const header = button('Expand QA');
+    fireEvent.dragOver(header, { dataTransfer });
+    fireEvent.drop(header, { dataTransfer });
+    expect(button('Collapse QA').closest('li').nextElementSibling).toHaveAttribute('data-task-id', 'C');
+  });
+
+  test('arrow navigation skips the current destination and leaves the task selected', () => {
+    const onSelect = vi.fn();
+    render(<TabList sessions={sessions} activeTaskId="A" onSelect={onSelect} />);
+    create('Work');
+    fireEvent.contextMenu(screen.getByText('A'));
+    fireEvent.click(item('Move to'));
+    const first = item('Work');
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(item('New group…')).toHaveFocus();
+    fireEvent.keyDown(item('New group…'), { key: 'ArrowDown' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test('filtering and unfiltering keep group membership', () => {
+    render(<TabList sessions={[_session('A', { ticket_state: 'Done' }), _session('B', { ticket_state: 'Open' })]} />);
+    create('Finished');
+    move('A', 'Finished');
+    const filter = screen.getByRole('combobox', { name: 'Show the tasks in one status' });
+    fireEvent.change(filter, { target: { value: 'Open' } });
+    expect(screen.queryByText('A')).toBeNull();
+    fireEvent.change(filter, { target: { value: '' } });
+    expect(button('Collapse Finished').closest('li').nextElementSibling).toHaveAttribute('data-task-id', 'A');
+  });
+
+  test('a damaged preference never duplicates tasks or hides the whole list', () => {
+    localStorage.setItem('kato.taskGroups', JSON.stringify([
+      null, { name: 'One', ids: ['A', 1, 'A'] }, { name: 'Two', ids: ['A', 'B'] }, { name: 'one', ids: ['C'] },
+    ]));
+    render(<TabList sessions={sessions} />);
+    expect(document.querySelectorAll('#tab-list > li.tab')).toHaveLength(3);
+    expect(button('Collapse One')).toHaveTextContent('1');
+    expect(button('Collapse Two')).toHaveTextContent('1');
+    expect(button('Collapse Ungrouped')).toHaveTextContent('1');
+  });
+
+  test('Escape cancels group creation and a long list can be collapsed', () => {
+    const many = Array.from({ length: 120 }, (_, i) => _session(`ID-${i}`));
+    render(<TabList sessions={many} />);
+    fireEvent.click(button('New group'));
+    fireEvent.keyDown(screen.getByLabelText('Group name'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    create('Inbox');
+    move('ID-119', 'Inbox');
+    fireEvent.click(button('Collapse Ungrouped'));
+    expect(document.querySelectorAll('#tab-list > li.tab')).toHaveLength(1);
+    expect(button('Expand Ungrouped')).toHaveTextContent('119');
+  });
+});

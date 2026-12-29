@@ -139,6 +139,17 @@ describe('NewTaskPane', () => {
     expect(onOpenSettings).toHaveBeenCalledWith('repositories');
   });
 
+  test('the selected prerequisites are sent at creation', async () => {
+    const kato = fakeKato();
+    const sessions = [{ task_id: 'T-1', task_summary: 'Backend' }];
+    render(<NewTaskPane sessions={sessions} onCreated={vi.fn()} onHide={vi.fn()} />);
+    await fillIn();
+    fireEvent.click(screen.getByText('Depends on'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Backend/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create/ })); });
+    expect(kato.created[0].depends_on).toEqual(['T-1']);
+  });
+
   test('Create sends what the pickers show and opens the new task', async () => {
     const kato = fakeKato();
     const { onCreated } = renderPane();

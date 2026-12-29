@@ -190,6 +190,14 @@ set +a
 python -m kato_core_lib.main
 ```
 
+## Make a task wait for another task
+
+In **New task**, open **Depends on** and search by task ID or title. Select one or more tasks already in the sidebar. To change the list later, right-click the waiting task, choose **Depends on…**, and save.
+
+Kato shows **Waiting for** in the sidebar. It starts preparing a new task automatically once every selected task is Done and Kato can confirm its merge through a pull request or Git history. For a task with no code changes, remove it from the list when you're ready to proceed. Clearing the list releases a waiting task immediately.
+
+These settings persist on this Kato installation across restarts. Editing dependencies affects future pickup and chat messages. It leaves work already running alone.
+
 ## Docker Compose
 
 You can also run OpenHands and this agent together with Docker Compose:

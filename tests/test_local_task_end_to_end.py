@@ -218,6 +218,47 @@ class NewTaskEndToEndTests(unittest.TestCase):
         self.assertIn('merges into', response.get_json()['error'])
         self.assertEqual(self.store.list(), [])
 
+    def test_deferred_task_starts_only_after_merge(self):
+        from kato_core_lib.main import _start_plan_queue
+        from kato_core_lib.data_layers.service.plan_queue.local_progress import LocalTaskProgress
+        from kato_core_lib.data_layers.service.task_dependencies import TaskDependencies
+        from plan_queue_core_lib.plan_queue_core_lib.service import PlanQueueService
+        from plan_queue_core_lib.plan_queue_core_lib.store import PlanQueueStore
+        from tests.test_task_dependencies import PullRequests
+
+        app = self.client.application
+        probe = PullRequests()
+        queue = PlanQueueService(
+            store=PlanQueueStore(self.workspaces.parent / 'plans'), proposer=None, wording=None,
+            progress=LocalTaskProgress(local_task_store=self.store, workspace_manager=self.workspace), probe=probe,
+        )
+        deps = TaskDependencies(queue, self.workspace, self.workspaces.parent / 'dependencies.json')
+        app.config['AGENT_SERVICE'].task_dependencies = deps
+        app.config['AGENT_SERVICE'].plan_queue = queue
+        self.addCleanup(queue.shutdown)
+        self.addCleanup(deps.stop)
+        self.assertEqual(self.create(depends_on=['missing']).status_code, 400)
+        first = self.store.create('first')
+        self.workspace.create(task_id=first.id, repository_ids=['api'])
+        response = self.create(depends_on=[first.id], model='opus', effort='high')
+        self.assertEqual(response.status_code, 202)
+        key = response.get_json()['task_id']
+        route = f'/api/sessions/{key}'
+        self.assertEqual(self.client.put(route + '/dependencies', json={'depends_on': [key]}).status_code, 400)
+        self.assertEqual(self.client.put(route + '/dependencies', json={'depends_on': [first.id]}).status_code, 200)
+        self.assertEqual(self.client.post(route + '/messages', json={'text': 'go'}).status_code, 409)
+        tabs = self.client.get('/api/sessions').get_json()
+        self.assertEqual(next(tab for tab in tabs if tab['task_id'] == key)['waiting_for'], [first.id])
+        self.store.set_state(first.id, LocalTaskState.DONE)
+        deps.tick()
+        self.assertFalse((self.workspaces / key / 'api').exists())
+        probe.states[first.id] = 'merged'
+        _start_plan_queue(SimpleNamespace(service=app.config['AGENT_SERVICE'], planning_flask_app=app, logger=app.logger))
+        argv = self.first_message()['argv']
+        self.assertEqual(argv[argv.index('--model') + 1], 'opus')
+        self.assertEqual(argv[argv.index('--effort') + 1], 'high')
+        self.assertFalse(deps.snapshot())
+
     def test_plan_is_the_default_and_the_agent_is_asked_for_a_plan(self) -> None:
         response = self.create(model='opus', effort='high')
         self.assertEqual(response.status_code, 202, response.get_json())

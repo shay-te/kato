@@ -1687,6 +1687,9 @@ def _start_plan_queue(app) -> None:
                 flask_app,
                 announce_task=step_source.announce if step_source is not None else None,
             ))
+            dependencies = getattr(app.service, 'task_dependencies', None)
+            if dependencies and flask_app.config.get('LOCAL_TASK_STARTER'):
+                dependencies.start(flask_app.config['LOCAL_TASK_STARTER'].start)
         queue.start()
     except Exception:
         app.logger.exception('failed to start the plan queue')

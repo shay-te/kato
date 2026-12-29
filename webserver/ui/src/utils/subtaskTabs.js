@@ -46,8 +46,12 @@ export function groupSubtaskTabs(sessions, { stateFilter = '', activeTaskId = ''
     childrenOf.delete(session.task_id);
     return false;
   });
-  const order = top.flatMap((session) => [session, ...(childrenOf.get(session.task_id) || [])]);
+  const order = familyOrder(top, childrenOf);
   return { top, childrenOf, order };
+}
+
+export function familyOrder(top, childrenOf) {
+  return top.flatMap((session) => [session, ...(childrenOf.get(session.task_id) || [])]);
 }
 
 // The top-most main task with a tab here: a sub-task of a sub-task folds into

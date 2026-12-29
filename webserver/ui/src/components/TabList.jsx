@@ -6,6 +6,9 @@ import { cx } from '../utils/cx.js';
 import { groupSubtaskTabs, subtaskListId } from '../utils/subtaskTabs.js';
 import Icon, { BusyIcon } from './Icon.jsx';
 import Tab from './Tab.jsx';
+import TaskGroupHeader from './TaskGroupHeader.jsx';
+import TaskGroupMenu from './TaskGroupMenu.jsx';
+import { useTaskGroups } from '../hooks/useTaskGroups.js';
 import { useDelayedFlag } from '../hooks/useDelayedFlag.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useHoverExpandPanel } from '../hooks/useHoverExpandPanel.js';
@@ -53,6 +56,7 @@ import {
  */
 export default function TabList({
   sessions,
+  onDependenciesSaved,
   // Has a session list ever arrived, and did the last poll reach kato? An
   // empty ``sessions`` alone cannot tell "you have no tasks" from "kato has
   // not answered yet" — and rendering the onboarding copy for the second
@@ -160,18 +164,13 @@ export default function TabList({
     () => orderByPinned(sessions, pinnedIds, tabOrder),
     [sessions, pinnedIds, tabOrder],
   );
-  const { top: topSessions, childrenOf, order: tabCycleOrder } = useMemo(
+  const { top: topSessions, childrenOf } = useMemo(
     () => groupSubtaskTabs(orderedSessions, { stateFilter, activeTaskId }),
     [orderedSessions, stateFilter, activeTaskId],
   );
-  // The row a task is drawn in: '' = the outer level, else its main task.
-  // A drag reorders among one level only (see ``canDrop`` below).
-  const levelOf = useCallback((taskId) => {
-    for (const [mainId, children] of childrenOf) {
-      if (children.some((child) => child.task_id === taskId)) { return mainId; }
-    }
-    return '';
-  }, [childrenOf]);
+  const grouping = useTaskGroups(topSessions, childrenOf, attentionTaskIds, activeTaskId, stateFilter, revealRequestId);
+  const { order: tabCycleOrder, parent, groupOf } = grouping;
+  const groupMenu = grouping.menu && <TaskGroupMenu model={grouping} sessions={sessions} refresh={onDependenciesSaved} />;
 
   // The menu's VISIBLE order, reported upward — each task with its
   // sub-tasks right after it (``tabCycleOrder``).
@@ -206,6 +205,10 @@ export default function TabList({
   // ``pinnedIds``, while the unpinned arrangement needs its own record or
   // the next sessions poll would undo it.
   const handleReorder = useCallback((fromId, toId) => {
+    if (groupOf(fromId) !== groupOf(toId)) {
+      grouping.move(fromId, groupOf(toId));
+      return;
+    }
     const ordered = orderByPinned(sessions, pinnedIds, tabOrder);
     const next = moveTab(ordered, fromId, toId, {
       keyOf: (session) => session.task_id,
@@ -222,7 +225,7 @@ export default function TabList({
     const nextOrder = ids.filter((id) => !pinnedSet.has(id));
     setTabOrder(nextOrder);
     writeTabOrder(nextOrder);
-  }, [sessions, pinnedIds, pinnedSet, tabOrder]);
+  }, [sessions, pinnedIds, pinnedSet, tabOrder, grouping, groupOf]);
 
   // Every handler a tab receives keeps its identity, or ``memo(Tab)`` is
   // defeated: a new function each render is a changed prop on every tab. What
@@ -285,7 +288,7 @@ export default function TabList({
         // Among its own level only: a sub-task dropped among the main tasks
         // (or into another task's group) would move somewhere the eye cannot
         // follow.
-        canDrop={levelOf(drag.id) === levelOf(session.task_id) && canDropOn(
+        canDrop={parent.get(drag.id) === parent.get(session.task_id) && canDropOn(
           draggedSession, session,
           (s) => pinnedSet.has(s.task_id),
         )}
@@ -300,7 +303,7 @@ export default function TabList({
   // A folded group still shows the sub-task on screen, so the menu always
   // says where you are (Tab / Ctrl+Tab still walk into a folded group). A
   // hidden one waiting for you is counted on the fold's toggle.
-  const rows = topSessions.flatMap((session) => {
+  const renderFamily = (session) => {
     const children = childrenOf.get(session.task_id) || [];
     if (!children.length) { return [renderTab(session)]; }
     const shown = !collapsedSet.has(session.task_id);
@@ -320,6 +323,15 @@ export default function TabList({
         </ul>
       </li>,
     ];
+  };
+  const rows = grouping.sections.flatMap((section) => {
+    const tasks = section.collapsed ? [] : section.tasks.flatMap(renderFamily);
+    if (!section.name) { return tasks; }
+    const header = (
+      <TaskGroupHeader key={`group:${section.name}`} section={section} model={grouping}
+        dragged={drag.id} endDrag={handleDragEnd} />
+    );
+    return [header, ...tasks];
   });
 
   // The active task's row is kept in view when the active task changes, or
@@ -430,6 +442,11 @@ export default function TabList({
       >
         <BusyIcon busy={scanPending} idle="refresh" />
       </button>
+      <button type="button" className="tabs-action tooltip-anchor-left" aria-label="New group"
+        data-tooltip="Create a task group. Right-click a task and choose Move to, or drag it onto a group heading."
+        onClick={(event) => grouping.open(event, 'create')}>
+        <Icon name="folder-plus" />
+      </button>
       <TicketStateFilter sessions={sessions} value={stateFilter} onChange={setStateFilter} showFamilies />
     </div>
   );
@@ -463,7 +480,7 @@ export default function TabList({
       id="tabs-pane"
       aria-label="Tasks"
       className={cx(
-        'tabs-pane-side', (menuOpen || heldOpen) && 'is-open', empty && 'is-empty',
+        'tabs-pane-side', (menuOpen || heldOpen || grouping.menu) && 'is-open', empty && 'is-empty',
         menuPinned && 'is-docked', menuResizing && 'is-resizing',
       )}
       style={{ '--task-rail-open-width': `${menuWidth}px` }}
@@ -474,13 +491,14 @@ export default function TabList({
       {menuPinned ? <TaskMenuResizer onResizingChange={setMenuResizing} /> : null}
       {handle}
       {trailingActions}
+      {groupMenu}
       {empty ? null : filterNote}
       {empty ? (
         <p id="empty-state" className="empty">
           {emptyStateMessage}
         </p>
       ) : (
-        <ul id="tab-list" ref={tabListRef}>
+        <ul id="tab-list" ref={tabListRef} onContextMenu={grouping.context}>
           {rows}
         </ul>
       )}

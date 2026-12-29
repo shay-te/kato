@@ -1,3 +1,4 @@
+import { waitingLabel } from '../utils/taskDependencies.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { latestAgentSkills } from '../utils/agentSkills.js';
 import { chatHistoryIsGone } from '../utils/chatHistoryGone.js';
@@ -768,8 +769,9 @@ export default function SessionDetail({
   const banner = lifecycleBanner(
     stream.lifecycle, taskId, hasVisible, agentName,
   );
-  const composerDisabled = stopping || !canSend(stream.lifecycle, session);
-  const composerHint = stopping ? 'The agent is stopping' : composerDisabledReason(stream.lifecycle, session);
+  const waiting = waitingLabel(session);
+  const composerDisabled = Boolean(waiting) || stopping || !canSend(stream.lifecycle, session);
+  const composerHint = waiting || (stopping ? 'The agent is stopping' : composerDisabledReason(stream.lifecycle, session));
   // Chat search state. Lifted here (not in EventLog) so the search
   // bar — which lives at the top of the chat area as a peer of
   // EventLog — and the highlight pass inside EventLog stay in sync

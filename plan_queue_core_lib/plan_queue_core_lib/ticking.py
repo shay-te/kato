@@ -277,10 +277,13 @@ class PlanTicker(object):
             if not _due(step, now):
                 continue
             budget -= 1
-            repos = [self._repo_state(step, repo) for repo in step.repositories]
-            in_history = self._merged_in_history(step, repos)
+            repos, in_history = self.merge_evidence(step)
             self._apply_merge(plan_id, step, repos, in_history, now)
         return budget
+
+    def merge_evidence(self, step: Step) -> tuple[list[RepoMerge], bool]:
+        repos = [self._repo_state(step, repo) for repo in step.repositories]
+        return repos, self._merged_in_history(step, repos)
 
     def _repo_state(self, step: Step, repository_id: str) -> RepoMerge:
         try:

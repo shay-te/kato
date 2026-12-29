@@ -412,6 +412,7 @@ class AgentService(MissionStepLoggerMixin, Service):
         # queue is ``plan_queue_core_lib``; ``plan_queue/`` holds kato's
         # adapters, one capability per module. Its steps run as local tasks,
         # so without the local task service there is no plan queue.
+        self.task_dependencies = None
         self._plan_queue_service = None
         self._plan_questions = None
         if self._local_task_service is not None:
@@ -432,6 +433,8 @@ class AgentService(MissionStepLoggerMixin, Service):
                 # never left half-done in the main task's clone.
                 pull_task=lambda task_id: self.publish.pull_task(task_id, keep_conflicts=False),
             )
+            from kato_core_lib.data_layers.service.task_dependencies import TaskDependencies
+            self.task_dependencies = TaskDependencies(self._plan_queue_service, later(self, '_workspace_manager'))
             # A plan sub-task's question, asked in the chat its plan was split in.
             self._plan_questions = build_parent_questions(
                 queue=later(self, '_plan_queue_service'),
@@ -562,6 +565,9 @@ class AgentService(MissionStepLoggerMixin, Service):
         if queue is None:
             return set()
         codes = queue.live_task_codes()
+        dependencies = getattr(self, 'task_dependencies', None)
+        if dependencies:
+            codes.update(key.lower() for key in dependencies.snapshot())
         finished = set(queue.finished_sources())
         if finished:
             codes.update(self.ticket_states.without_confirmed_done(finished))
@@ -810,6 +816,8 @@ class AgentService(MissionStepLoggerMixin, Service):
         except Exception:
             self.logger.exception('error stopping review loops')
         try:
+            if getattr(self, 'task_dependencies', None):
+                self.task_dependencies.stop()
             if self._plan_queue_service is not None:
                 from kato_core_lib.data_layers.service.plan_queue.wiring import (
                     shut_down_plan_queues,
@@ -1105,6 +1113,9 @@ class AgentService(MissionStepLoggerMixin, Service):
     def _plan_step_wait_reason(self, task: Task) -> str:
         """Why a plan's sub-task must not start yet ('' = it may)."""
         from kato_core_lib.data_layers.service.plan_queue.step_gate import plan_step_wait_reason
+        dependencies = getattr(self, 'task_dependencies', None)
+        if dependencies and (reason := dependencies.reason(str(task.id))):
+            return reason
         return plan_step_wait_reason(getattr(self, '_plan_queue_service', None), task)
 
     @staticmethod

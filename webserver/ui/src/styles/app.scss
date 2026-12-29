@@ -994,6 +994,109 @@ body.kato-resizing .browser-page :is(iframe, object),
   gap: $SPACE-4;
 }
 
+.tabs-pane-side.is-open .tabs-actions {
+  flex-wrap: wrap;
+}
+
+.task-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: $C-NEUTRAL-79;
+  background: $C-NEUTRAL-100-A06;
+  border-radius: $RADIUS-6;
+  margin-top: $SPACE-4;
+  font-size: $TEXT-12;
+
+  &.has-active, &.drop-target {
+    background: $C-CYAN-52-A18;
+    color: $C-CYAN-78;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    padding: $SPACE-6;
+    gap: $SPACE-6;
+    cursor: pointer;
+    border-radius: inherit;
+
+    &:hover, &:focus-visible {
+      background: $C-NEUTRAL-100-A10;
+      color: $C-NEUTRAL-96;
+    }
+  }
+
+  .task-group-toggle {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+  }
+
+  .anchored-menu-name { flex: 1; }
+
+  svg { flex-shrink: 0; }
+
+  .task-group-wait {
+    display: inline-flex;
+    align-items: center;
+    gap: $SPACE-2;
+    color: $C-AMBER-77;
+    padding: 0 $SPACE-4;
+    border-radius: $RADIUS-4;
+    background: $C-NEUTRAL-100-A10;
+  }
+}
+
+.tabs-pane-side:not(.is-open) .task-group-options { display: none; }
+
+.anchored-menu-backdrop.task-group-backdrop { z-index: 901; }
+
+.anchored-menu.task-group-menu {
+  z-index: 902;
+  max-height: min(70vh, 28em);
+  border: $SPACE-1 solid $C-NEUTRAL-100-A10;
+  border-radius: $RADIUS-8;
+
+  .anchored-menu-name { flex: 1; }
+  button:disabled { color: $C-NEUTRAL-64; cursor: default; }
+}
+
+.task-group-caption {
+  font-size: $TEXT-11;
+  padding: $SPACE-6 $SPACE-12;
+  color: $C-NEUTRAL-64;
+}
+
+.task-group-form {
+  display: grid;
+  gap: $SPACE-8;
+  padding: $SPACE-8 $SPACE-12;
+  font-size: $TEXT-13;
+  color: $C-NEUTRAL-96;
+
+  input, button {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: $SPACE-8;
+    border: $SPACE-1 solid $C-NEUTRAL-100-A10;
+    border-radius: $RADIUS-6;
+    color: inherit;
+    font: inherit;
+  }
+
+  input { background: $C-NEUTRAL-16; margin-top: $SPACE-8; }
+  button { background: $C-CYAN-47; cursor: pointer; }
+  button:disabled { background: $C-NEUTRAL-100-A06; }
+  small { color: $C-AMBER-77; }
+}
+
 /* A split plan's sub-tasks, under their main task: indented, with a guide
  * line so the group reads as one. A small indent: the collapsed rail still
  * has to fit a sub-task's code. */
@@ -16792,3 +16895,41 @@ a.plan-pr:hover { text-decoration: underline; }
   .plan-board-columns { grid-template-columns: minmax(0, 1fr); }
   .plan-board-head { flex-wrap: wrap; }
 }
+
+.task-waiting {
+  color: $C-AMBER-77;
+  font-size: $TEXT-12;
+  flex-shrink: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-dependencies {
+  min-width: 0;
+  font-size: $TEXT-13;
+  color: $C-NEUTRAL-96;
+  summary { cursor: pointer; font-weight: 600; }
+  p { color: $C-NEUTRAL-64; margin: $SPACE-8 0; white-space: normal; }
+  input[type="search"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: $SPACE-8;
+    border: $SPACE-1 solid $C-NEUTRAL-100-A10;
+    border-radius: $RADIUS-6;
+    background: $C-NEUTRAL-16;
+    color: inherit;
+  }
+  .dependency-list {
+    margin-top: $SPACE-8;
+    max-height: min(26vh, 14em);
+    overflow: auto;
+    label { display: flex; align-items: center; gap: $SPACE-8; padding: $SPACE-6; cursor: pointer; }
+    label:hover { background: $C-NEUTRAL-100-A06; }
+    input { width: auto; margin: 0; flex-shrink: 0; accent-color: $C-CYAN-47; }
+    span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+}
+
+.task-group-menu .task-dependencies { width: min(22em, 70vw); }

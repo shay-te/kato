@@ -146,6 +146,24 @@ class PlanQueueService(object):
     def start(self) -> bool:
         return self._thread.start()
 
+    def completed_tasks(self, tasks: dict[str, tuple[list[str], float]]) -> set[str]:
+        """Standalone prerequisites require both completion and merge evidence."""
+        from .ports import TaskPhase
+        from .merge import MergeVerdict, merge_verdict
+
+        observations = self._progress.observe(list(tasks))
+        completed = set()
+        for key, (repositories, created) in tasks.items():
+            observation = observations.get(key)
+            if observation is None or observation.phase != TaskPhase.DONE:
+                continue
+            step = Step(key, '', '', task_id=key, repositories=repositories,
+                        created_at=observation.created_at or created, status=StepStatus.AWAITING_MERGE)
+            repos, history = self._ticker.merge_evidence(step)
+            if history or merge_verdict(repos) == MergeVerdict.MERGED:
+                completed.add(key)
+        return completed
+
     def tick(self) -> None:
         """One pass now (the background thread does this every few seconds)."""
         self._ticker.tick()

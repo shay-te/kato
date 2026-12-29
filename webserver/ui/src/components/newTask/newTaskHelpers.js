@@ -34,6 +34,7 @@ export const EMPTY_DRAFT = Object.freeze({
   title: '',
   description: '',
   repositories: [],
+  dependsOn: [],
   branch: '',
   startMode: START_MODE.PLAN,
   model: '',
@@ -48,14 +49,15 @@ function text(value) {
 // falls back to Plan — never to something that edits code unasked.
 export function coerceDraft(parsed) {
   const source = parsed && typeof parsed === 'object' ? parsed : {};
-  const repositories = Array.isArray(source.repositories)
-    ? source.repositories.filter((id) => typeof id === 'string' && id)
-    : [];
+  function ids(values) {
+    return Array.isArray(values) ? values.filter((id) => typeof id === 'string' && id) : [];
+  }
   return {
     open: source.open === true,
     title: text(source.title),
     description: text(source.description),
-    repositories,
+    repositories: ids(source.repositories),
+    dependsOn: ids(source.dependsOn),
     branch: text(source.branch),
     startMode: START_MODE_VALUES.has(source.startMode) ? source.startMode : START_MODE.PLAN,
     model: text(source.model),
@@ -66,7 +68,7 @@ export function coerceDraft(parsed) {
 // Has the operator written anything that closing the tab would throw away?
 export function isDraftDirty(draft) {
   return Boolean(
-    draft.title.trim() || draft.description.trim() || draft.branch.trim() || draft.repositories.length,
+    draft.title.trim() || draft.description.trim() || draft.branch.trim() || draft.repositories.length || draft.dependsOn?.length,
   );
 }
 
@@ -86,6 +88,7 @@ export function draftPayload(draft, { model, effort }) {
     summary: draft.title.trim(),
     description: draft.description.trim(),
     repositories: draft.repositories,
+    ...(draft.dependsOn?.length ? { depends_on: draft.dependsOn } : {}),
     branch: draft.branch.trim(),
     start_mode: draft.startMode,
     model,

@@ -34,7 +34,7 @@ test('a stored draft is read defensively; an unknown start falls back to Plan', 
     startMode: 'yolo', model: 'opus', effort: null,
   });
   assert.deepEqual(read, {
-    open: false, title: '', description: 'd', repositories: ['api', 'web'], branch: '',
+    open: false, title: '', description: 'd', repositories: ['api', 'web'], dependsOn: [], branch: '',
     startMode: START_MODE.PLAN, model: 'opus', effort: '',
   });
   assert.equal(coerceDraft({ open: true, startMode: 'implement' }).startMode, 'implement');

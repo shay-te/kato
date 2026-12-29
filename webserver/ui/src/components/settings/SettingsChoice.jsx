@@ -40,17 +40,7 @@ export default function SettingsChoice({
     if (event.key === 'Escape' || event.key === 'Tab') {
       if (event.key === 'Escape') { event.stopPropagation(); }
       closeAndFocus();
-      return;
     }
-    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) { return; }
-    event.preventDefault();
-    const items = Array.from(menuRef.current?.querySelectorAll(ENABLED_ITEM) || []);
-    const index = items.indexOf(event.currentTarget);
-    let next = 0;
-    if (event.key === 'End') { next = items.length - 1; }
-    if (event.key === 'ArrowUp') { next = (index - 1 + items.length) % items.length; }
-    if (event.key === 'ArrowDown') { next = (index + 1) % items.length; }
-    items[next]?.focus();
   }
 
   const choices = options.map((option) => {

@@ -5089,6 +5089,11 @@ def _register_post_message_route(app: Flask) -> None:
 
     @app.post('/api/sessions/<task_id>/messages')
     def post_message(task_id: str):
+        dependencies = getattr(app.config.get('AGENT_SERVICE'), 'task_dependencies', None)
+        if dependencies:
+            reason = dependencies.reason(owning_task(task_id))
+            if isinstance(reason, str) and reason:
+                return jsonify(error=reason), 409
         payload = request.get_json(silent=True) or {}
         text = text_from_mapping(payload, 'text')
         images = payload.get('images') or []
@@ -7511,6 +7516,10 @@ def _records_as_dicts(
     plan_parent_by_task = _plan_parents(agent_service)
     automation_by_task = _automation_levels()
     ticket_state_by_task = _ticket_states(agent_service)
+    dependencies = getattr(agent_service, 'task_dependencies', None)
+    holds = dependencies.snapshot() if dependencies else {}
+    if not isinstance(holds, dict):
+        holds = {}
     return [
         _workspace_record_to_dict(
             record,
@@ -7527,7 +7536,7 @@ def _records_as_dicts(
             plan_parent_by_task=plan_parent_by_task,
             automation_by_task=automation_by_task,
             ticket_state_by_task=ticket_state_by_task,
-        )
+        ) | holds.get(record.task_id, {})
         for record in workspace_records
     ]
 

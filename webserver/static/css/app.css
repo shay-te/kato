@@ -947,6 +947,122 @@ body.kato-resizing .browser-page :is(iframe, object),
   gap: 4px;
 }
 
+.tabs-pane-side.is-open .tabs-actions {
+  flex-wrap: wrap;
+}
+
+.task-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: #c8c8cd;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.task-group.has-active, .task-group.drop-target {
+  background: rgba(10, 132, 255, 0.18);
+  color: #93c5fd;
+}
+.task-group button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  padding: 6px;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.task-group button:hover, .task-group button:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f5f5f7;
+}
+.task-group .task-group-toggle {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.task-group .anchored-menu-name {
+  flex: 1;
+}
+.task-group svg {
+  flex-shrink: 0;
+}
+.task-group .task-group-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #fde68a;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tabs-pane-side:not(.is-open) .task-group-options {
+  display: none;
+}
+
+.anchored-menu-backdrop.task-group-backdrop {
+  z-index: 901;
+}
+
+.anchored-menu.task-group-menu {
+  z-index: 902;
+  max-height: min(70vh, 28em);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+}
+.anchored-menu.task-group-menu .anchored-menu-name {
+  flex: 1;
+}
+.anchored-menu.task-group-menu button:disabled {
+  color: #a3a3a3;
+  cursor: default;
+}
+
+.task-group-caption {
+  font-size: 11px;
+  padding: 6px 12px;
+  color: #a3a3a3;
+}
+
+.task-group-form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #f5f5f7;
+}
+.task-group-form input, .task-group-form button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+.task-group-form input {
+  background: #2a2a2a;
+  margin-top: 8px;
+}
+.task-group-form button {
+  background: #0c66e4;
+  cursor: pointer;
+}
+.task-group-form button:disabled {
+  background: rgba(255, 255, 255, 0.06);
+}
+.task-group-form small {
+  color: #fde68a;
+}
+
 /* A split plan's sub-tasks, under their main task: indented, with a guide
  * line so the group reads as one. A small indent: the collapsed rail still
  * has to fit a sub-task's code. */
@@ -17456,4 +17572,67 @@ a.plan-pr:hover {
   .plan-board-head {
     flex-wrap: wrap;
   }
+}
+.task-waiting {
+  color: #fde68a;
+  font-size: 12px;
+  flex-shrink: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-dependencies {
+  min-width: 0;
+  font-size: 13px;
+  color: #f5f5f7;
+}
+.task-dependencies summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.task-dependencies p {
+  color: #a3a3a3;
+  margin: 8px 0;
+  white-space: normal;
+}
+.task-dependencies input[type=search] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: inherit;
+}
+.task-dependencies .dependency-list {
+  margin-top: 8px;
+  max-height: min(26vh, 14em);
+  overflow: auto;
+}
+.task-dependencies .dependency-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  cursor: pointer;
+}
+.task-dependencies .dependency-list label:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.task-dependencies .dependency-list input {
+  width: auto;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #0c66e4;
+}
+.task-dependencies .dependency-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-group-menu .task-dependencies {
+  width: min(22em, 70vw);
 }

@@ -1,3 +1,4 @@
+import { waitingLabel } from '../utils/taskDependencies.js';
 import { memo, useRef, useState } from 'react';
 import { cx } from '../utils/cx.js';
 import { AUTOMATION_LEVEL } from '../constants/automationLevel.js';
@@ -176,6 +177,8 @@ function Tab({
   // stays (short, stable, never truncated); the name is the wide part and
   // ellipsises when the tab hits its max-width. The hover card still carries
   // the untruncated name + the rest of the detail.
+  const waiting = waitingLabel(session);
+  const hold = waiting && <span className="task-waiting" data-tooltip={waiting}>{waiting}</span>;
   const summary = String(session?.task_summary || '').trim();
 
   const className = cx(
@@ -282,6 +285,7 @@ function Tab({
               <Icon name="subtask" />
             </span>
           ) : null}
+          {hold}
           {renaming ? (
             <input
               className="tab-label-rename"

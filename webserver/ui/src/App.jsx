@@ -1157,6 +1157,7 @@ export default function App() {
   } else if (showingNewTask) {
     underStripPane = (
       <NewTaskPane
+        sessions={sessions}
         onCreated={handleNewTaskCreated}
         onHide={hideNewTask}
         onOpenSettings={openSettings}
@@ -1209,6 +1210,7 @@ export default function App() {
       filesCollapsed={leftResizer.collapsed}
       top={
         <TabList
+          onDependenciesSaved={refresh}
           onOpenBulkForget={() => setBulkForgetOpen(true)}
           sessions={sessions}
           sessionsLoaded={sessionsLoaded}
