@@ -41,6 +41,7 @@ class Task:
         self.description = description
         self.branch_name = branch_name
         self.tags = list(tags or [])
+        self.tracker_dependencies: dict[str, list[str]] = {}
 
     def __repr__(self) -> str:
         return (
@@ -58,4 +59,5 @@ class Task:
             and self.description == other.description
             and self.branch_name == other.branch_name
             and self.tags == other.tags
+            and self.tracker_dependencies == other.tracker_dependencies
         )

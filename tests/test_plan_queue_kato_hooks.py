@@ -89,6 +89,7 @@ class PickupGateTests(unittest.TestCase):
         task = build_task(task_id='PROJ-12', tags=['kato:wait-planning'])
         result = agent.process_assigned_task(task)
         self.assertEqual(result['id'], 'PROJ-12')
+        agent._task_repository_service.reconcile_task_repositories.assert_not_called()
         agent._triage_service.handle_task.assert_not_called()
         agent._wait_planning_service.handle_task.assert_not_called()
         agent._task_preflight_service.prepare_task_execution_context.assert_not_called()

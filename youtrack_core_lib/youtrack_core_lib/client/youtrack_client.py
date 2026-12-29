@@ -38,6 +38,10 @@ class YouTrackClient(YouTrackClientBase):
     # gives it to clear it.
     ASSIGNEE_FIELD = 'Assignee'
     UNASSIGNED_VALUE = 'Unassigned'
+    TASK_FIELDS = (
+        'idReadable,summary,description,'
+        'links(direction,linkType(sourceToTarget,targetToSource),issues(idReadable,tags(name)))'
+    )
     ISSUE_STATUS_FIELDS = (
         f'{READABLE_ID},created,'
         'customFields(name,value(name,login,fullName)),'
@@ -124,7 +128,7 @@ class YouTrackClient(YouTrackClientBase):
         return self._normalize_issue_tasks(
             list(self._paged_items(
                 self.ISSUES_PATH,
-                {'query': query, 'fields': 'idReadable,summary,description'},
+                {'query': query, 'fields': self.TASK_FIELDS},
             )),
             to_task=self._to_task,
         )
@@ -150,7 +154,7 @@ class YouTrackClient(YouTrackClientBase):
             return None
         response = self._get_with_retry(
             f'/api/issues/{normalized}',
-            params={'fields': 'idReadable,summary,description'},
+            params={'fields': self.TASK_FIELDS},
         )
         if response.status_code == 404:
             return None
@@ -703,7 +707,7 @@ class YouTrackClient(YouTrackClientBase):
         tags = self._task_tags(issue_id)
         comment_entries = self._task_comment_entries(self._get_issue_comments(issue_id))
         attachments = self._get_issue_attachments(issue_id)
-        return self._build_task(
+        task = self._build_task(
             issue_id=issue_id,
             summary=payload.get(Task.summary.key),
             description=self._build_task_description(
@@ -714,6 +718,24 @@ class YouTrackClient(YouTrackClientBase):
             comment_entries=comment_entries,
             tags=tags,
         )
+        task.tracker_dependencies = self._dependencies(payload)
+        return task
+
+    @staticmethod
+    def _dependencies(payload: dict) -> dict[str, list[str]]:
+        """Read the label from this issue's end of each directed link."""
+        dependencies = {}
+        labels = {'INWARD': 'targetToSource', 'OUTWARD': 'sourceToTarget'}
+        for link in payload.get('links', []):
+            label = labels.get(link['direction'])
+            if not label or text_from_mapping(link['linkType'], label).casefold() != 'depends on':
+                continue
+            for issue in link['issues']:
+                key = text_from_mapping(issue, 'idReadable')
+                if not key:
+                    raise ValueError('Dependency without a readable issue ID')
+                dependencies[key] = [text_from_mapping(tag, 'name') for tag in list_from_mapping(issue, 'tags')]
+        return dependencies
 
     def _task_tags(self, issue_id: str) -> list[str]:
         response = self._get_with_retry(

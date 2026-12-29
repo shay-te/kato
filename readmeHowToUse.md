@@ -192,11 +192,15 @@ python -m kato_core_lib.main
 
 ## Make a task wait for another task
 
-In **New task**, open **Depends on** and search by task ID or title. Select one or more tasks already in the sidebar. To change the list later, right-click the waiting task, choose **Depends on…**, and save.
+For a shared dependency, open the task that should wait in YouTrack and choose **Add links → Depends on**. For example, set UNA-3724 to depend on UNA-3712. Each Kato installation reads these links when scanning assigned issues. **Relates to** and **Is required for** allow pickup as usual.
 
-Kato shows **Waiting for** in the sidebar. It starts preparing a new task automatically once every selected task is Done and Kato can confirm its merge through a pull request or Git history. For a task with no code changes, remove it from the list when you're ready to proceed. Clearing the list releases a waiting task immediately.
+Kato waits for every prerequisite to be Done and checks for a merge using its workspace repositories or repository tags on the linked issue. If no repository or merge can be verified, the task stays on hold. For a prerequisite with no code changes, remove its link in YouTrack when ready. Kato picks up link changes on the next scan.
 
-These settings persist on this Kato installation across restarts. Editing dependencies affects future pickup and chat messages. It leaves work already running alone.
+For an additional local dependency, in **New task**, open **Depends on** and search by task ID or title. Select one or more tasks already in the sidebar. To change the list later, right-click the waiting task, choose **Depends on…**, and save.
+
+Kato shows **Waiting for** in the sidebar. It starts preparing a new task automatically once every selected task is Done and Kato can confirm its merge through a pull request or Git history. For a task with no code changes, remove it from the list when you're ready to proceed. Clearing the local list leaves YouTrack links in place.
+
+Local selections persist on this Kato installation across restarts. Editing dependencies affects future pickup and chat messages. It leaves work already running alone.
 
 ## Docker Compose
 

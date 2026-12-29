@@ -12,6 +12,8 @@ from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
 from plan_queue_core_lib.plan_queue_core_lib.ports import PullRequestFact
 from plan_queue_core_lib.plan_queue_core_lib.service import PlanQueueService
 from plan_queue_core_lib.plan_queue_core_lib.store import PlanQueueStore
+from kato_core_lib.helpers.kato_tag_utils import build_repository_tag
+from youtrack_core_lib.youtrack_core_lib.data.task import Task as YouTrackTask
 from tests.chaos_lib import build_real_workspace_service
 from tests.test_plan_queue_tracker import FakeSubtaskTracker, Services
 
@@ -78,6 +80,7 @@ class TaskDependencyTests(unittest.TestCase):
         a, b, c = self.a, self.b, self.c
         self.deps.set_dependencies(a, [b])
         self.deps.set_dependencies(b, [c])
+        self.deps.tick()
         for invalid in (a, [None], ['missing'], [c], [a]):
             with self.assertRaises(ValueError):
                 self.deps.set_dependencies(c, invalid)
@@ -124,6 +127,70 @@ class TaskDependencyTests(unittest.TestCase):
             self.progress.forget(key)
             self.deps.tick()
             self.assertEqual(bool(self.deps.reason(self.a)), state != 'Done')
+
+    def test_assigned_issue_is_skipped_before_workspace_creation(self):
+        from unittest.mock import patch
+        from tests.test_plan_queue_wiring import _agent_service
+        from youtrack_core_lib.youtrack_core_lib.client.youtrack_client import YouTrackClient
+        from youtrack_core_lib.youtrack_core_lib.tests.utils import mock_response
+
+        tracker = YouTrackClient('https://youtrack.example', 'token', max_retries=1)
+        agent = _agent_service(self, local=True, tracker=tracker)
+        issue = {
+            'idReadable': 'PROJ-2', 'summary': 'Add reactions',
+            'links': [
+                {'direction': 'BOTH', 'linkType': {'sourceToTarget': 'relates to'},
+                 'issues': [{'idReadable': 'PROJ-3'}]},
+                {'direction': 'INWARD', 'linkType': {'targetToSource': 'depends on'},
+                 'issues': [{'idReadable': 'PROJ-1'}]},
+            ],
+        }
+        parent = {'idReadable': 'PROJ-1', 'customFields': [{'name': 'State', 'value': {'name': 'Open'}}]}
+        responses = [mock_response(json_data=items) for items in ([issue], [], [], [], [parent])]
+        with patch.object(tracker, '_get', side_effect=responses) as http:
+            task, = agent.get_assigned_tasks()
+            self.assertEqual(agent.process_assigned_task(task)['status'], 'skipped')
+            self.assertEqual(http.call_args.kwargs['params']['query'], 'issue id: PROJ-1')
+        self.assertIsNone(agent._workspace_manager.get(task.id))
+        self.assertEqual(agent.task_dependencies.reason(task.id), 'Waiting for PROJ-1')
+
+    def test_native_links_without_a_local_workspace_wait_for_all_done_and_merged(self):
+        agent = AgentService.__new__(AgentService)
+        agent.task_dependencies = self.deps
+        task = YouTrackTask(id='PROJ-3')
+        task.tracker_dependencies = {i: [build_repository_tag('api'), 'priority'] for i in ('PROJ-1', 'PROJ-2')}
+        self.tracker.issue('PROJ-1', state='Open')
+        self.tracker.issue('PROJ-2', state='Done')
+        self.probe.states['PROJ-1'] = 'merged'
+        self.assertEqual(agent._plan_step_wait_reason(task), 'Waiting for PROJ-1, PROJ-2')
+        self.assertEqual(self.deps.snapshot()[task.id]['depends_on'], [])
+        self.probe.states['PROJ-2'] = 'merged'
+        self.assertEqual(agent._plan_step_wait_reason(task), 'Waiting for PROJ-1')
+        self.tracker.issue('PROJ-1', state='Done')
+        self.progress.forget('PROJ-1')
+        self.assertEqual(agent._plan_step_wait_reason(task), '')
+        self.assertFalse(self.deps.snapshot())
+
+    def test_removing_tracker_links_preserves_local_selection(self):
+        task = YouTrackTask(id='PROJ-4')
+        self.workspace.create(task_id=task.id)
+        self.deps.set_dependencies(task.id, [self.a])
+        task.tracker_dependencies = {self.a: [], 'PROJ-5': []}
+        self.assertEqual(self.deps.pickup_reason(task), f'Waiting for {self.a}, PROJ-5')
+        task.tracker_dependencies = {}
+        self.assertEqual(self.deps.pickup_reason(task), 'Waiting for ' + self.a)
+
+    def test_new_scan_removes_a_link_during_merge_check(self):
+        task = YouTrackTask(id='PROJ-7')
+        task.tracker_dependencies = {'PROJ-5': [build_repository_tag('api')]}
+        self.tracker.issue('PROJ-5', state='Done')
+
+        def remove_link(task_id, repository_id):
+            self.deps.pickup_reason(YouTrackTask(id=task.id))
+            return []
+
+        self.probe.pull_requests = remove_link
+        self.assertFalse(self.deps.pickup_reason(task))
 
     def test_edit_during_probe_wins(self):
         self.deps.set_dependencies(self.a, [self.b])

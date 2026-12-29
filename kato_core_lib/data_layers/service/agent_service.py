@@ -1018,6 +1018,11 @@ class AgentService(MissionStepLoggerMixin, Service):
 
 
     def process_assigned_task(self, task: Task) -> dict[str, object] | None:
+        # Repository reconciliation can clone a new repository, so check prerequisites first.
+        waiting = self._task_preflight_service.skip_if_waiting_its_turn(task)
+        if waiting is not None:
+            return waiting
+
         # The ticket's ``kato:repo:`` tags are the durable statement of
         # which repos this task touches, and this is where kato SEES them
         # change. Fold any newly-tagged repo into the workspace metadata
@@ -1027,15 +1032,6 @@ class AgentService(MissionStepLoggerMixin, Service):
         # pushed. The task object is already in hand, so no extra
         # ticket-platform call; a task with no workspace is a no-op.
         self.repositories.reconcile_task_repositories(str(task.id), task=task)
-
-        # A plan's sub-task assigned before its turn (a teammate, or by hand)
-        # waits until what it waits for is merged and done — checked BEFORE
-        # triage and wait-planning, which clone and start a chat too: a tag on
-        # the sub-task must not jump the plan's order. (The reconcile above is
-        # a no-op for a task that has no workspace yet.)
-        waiting = self._task_preflight_service.skip_if_waiting_its_turn(task)
-        if waiting is not None:
-            return waiting
 
         # Its agent is working on it right now, yet its ticket is in the queue
         # (this list): a run that failed moved it back to Open and the operator
@@ -1111,10 +1107,10 @@ class AgentService(MissionStepLoggerMixin, Service):
         )
 
     def _plan_step_wait_reason(self, task: Task) -> str:
-        """Why a plan's sub-task must not start yet ('' = it may)."""
+        """Why a task must not start yet ('' = it may)."""
         from kato_core_lib.data_layers.service.plan_queue.step_gate import plan_step_wait_reason
         dependencies = getattr(self, 'task_dependencies', None)
-        if dependencies and (reason := dependencies.reason(str(task.id))):
+        if dependencies and (reason := dependencies.pickup_reason(task)):
             return reason
         return plan_step_wait_reason(getattr(self, '_plan_queue_service', None), task)
 

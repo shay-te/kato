@@ -104,10 +104,28 @@ class YouTrackGetAssignedTasksTests(unittest.TestCase):
     def _make_client(self, **kwargs):
         return YouTrackClient('https://youtrack.example', 'yt-token', **kwargs)
 
+    def test_malformed_prerequisite_is_never_treated_as_an_unblocked_issue(self):
+        client = self._make_client()
+        issue = {'idReadable': 'PROJ-1', 'links': [
+            {'direction': 'INWARD', 'linkType': {'targetToSource': 'depends on'}, 'issues': [{}]},
+        ]}
+        with patch.object(client, '_get', side_effect=[
+            mock_response(json_data=[issue]), *[mock_response(json_data=[]) for _ in range(3)],
+        ]), self.assertLogs(level='ERROR'):
+            self.assertEqual(client.get_assigned_tasks('PROJ', 'me', ['Open']), [])
+
     def test_builds_query_and_maps_tasks(self) -> None:
         client = self._make_client()
         issue_response = mock_response(json_data=[
-            {'idReadable': 'PROJ-1', 'summary': 'fix it already', 'description': 'Details'}
+            {
+                'idReadable': 'PROJ-1', 'summary': 'fix it already', 'description': 'Details',
+                'links': [
+                    {'direction': direction, 'linkType': {
+                        'sourceToTarget': 'is required for', 'targetToSource': 'depends on',
+                    }, 'issues': [{'idReadable': key, 'tags': [{'name': 'api'}]}]}
+                    for direction, key in [('INWARD', 'PROJ-2'), ('OUTWARD', 'PROJ-3'), ('BOTH', 'PROJ-4')]
+                ],
+            }
         ])
         tags_response = mock_response(
             json_data=[
@@ -149,6 +167,9 @@ class YouTrackGetAssignedTasksTests(unittest.TestCase):
 
         self.assertEqual(len(tasks), 1)
         self.assertIsInstance(tasks[0], Task)
+        self.assertIn('links(direction,linkType(sourceToTarget,targetToSource),issues(idReadable,tags(name)))',
+                      client.TASK_FIELDS)
+        self.assertEqual(tasks[0].tracker_dependencies, {'PROJ-2': ['api']})
         self.assertEqual(tasks[0].id, 'PROJ-1')
         self.assertEqual(tasks[0].summary, 'fix it already')
         self.assertEqual(tasks[0].tags, ['repo:client', 'priority:high'])
@@ -174,7 +195,7 @@ class YouTrackGetAssignedTasksTests(unittest.TestCase):
                     '/api/issues',
                     params={
                         'query': 'project: PROJ assignee: me State: {Todo}, {Open}',
-                        'fields': 'idReadable,summary,description',
+                        'fields': YouTrackClient.TASK_FIELDS,
                         '$top': 100,
                         '$skip': 0,
                     },
@@ -1391,6 +1412,8 @@ class YouTrackGetTaskByIdTests(unittest.TestCase):
         client = self._client()
         issue = mock_response(json_data={
             'idReadable': 'PROJ-7', 'summary': 'one task', 'description': 'body',
+            'links': [{'direction': 'OUTWARD', 'linkType': {'sourceToTarget': 'Depends on'},
+                       'issues': [{'idReadable': 'PROJ-5'}, {'idReadable': 'PROJ-6'}]}],
         })
 
         with patch.object(
@@ -1401,13 +1424,14 @@ class YouTrackGetTaskByIdTests(unittest.TestCase):
         self.assertIsNotNone(task)
         self.assertEqual(task.id, 'PROJ-7')
         self.assertEqual(task.summary, 'one task')
+        self.assertEqual(task.tracker_dependencies, {'PROJ-5': [], 'PROJ-6': []})
         # The issue itself is addressed directly — no query, no $top, no
         # listing of anything else.
         first_call = mock_get.call_args_list[0]
         self.assertEqual(first_call.args[0], '/api/issues/PROJ-7')
         self.assertEqual(
             first_call.kwargs['params'],
-            {'fields': 'idReadable,summary,description'},
+            {'fields': YouTrackClient.TASK_FIELDS},
         )
 
     def test_a_missing_issue_is_None_not_an_error(self) -> None:
