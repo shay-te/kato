@@ -101,6 +101,13 @@ export async function collectImageParts(
 }
 
 
+// Browsers can invalidate DataTransferItems as soon as the paste handler yields.
+export function clipboardFiles(clipboard) {
+  const files = Array.from(clipboard?.files || []);
+  if (files.length) { return files; }
+  return Array.from(clipboard?.items || []).map(_itemToBlob).filter(Boolean);
+}
+
 function _itemToBlob(item) {
   // ClipboardEvent items are DataTransferItem; getAsFile() yields a
   // File. DataTransfer files are already File. Plain Blob from a

@@ -37,6 +37,7 @@ from provider_client_base.provider_client_base.data.review_comment import Review
 from kato_core_lib.data_layers.data.task import Task
 from agent_core_lib.agent_core_lib.helpers import agent_prompt_utils
 from agent_core_lib.agent_core_lib.helpers.result_utils import build_openhands_result
+from kato_core_lib.helpers.chat_turn_utils import send_chat_turn
 from kato_core_lib.helpers.logging_utils import configure_logger
 from kato_core_lib.helpers.claude_model_settings_utils import live_claude_model
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
@@ -389,6 +390,7 @@ class PlanningSessionRunner(object):
         *,
         task_id: str,
         message: str,
+        images: list[dict] | None = None,
         cwd: str = '',
         task_summary: str = '',
         task_description: str = '',
@@ -413,7 +415,7 @@ class PlanningSessionRunner(object):
         if not normalized_task_id:
             raise ValueError('task_id is required to resume a chat session')
         normalized_message = str(message or '').strip()
-        if not normalized_message:
+        if not normalized_message and not images:
             raise ValueError('message is required to resume a chat session')
         # Explain is the one composer mode that isn't a CLI permission mode:
         # it resolves into a permission mode + a read-only tool split, and the
@@ -532,7 +534,8 @@ class PlanningSessionRunner(object):
         session = self.start_session(
             task_id=normalized_task_id,
             task_summary=normalized_text(task_summary),
-            initial_prompt=initial_prompt,
+            # An image turn must reach stdin in one envelope with its full context.
+            initial_prompt='' if images else initial_prompt,
             cwd=normalized_text(cwd),
             model=model,
             effort=normalized_text(effort),
@@ -543,6 +546,8 @@ class PlanningSessionRunner(object):
             workspace_root=normalized_text(workspace_root),
             additional_dirs=additional_dirs,
         )
+        if images:
+            send_chat_turn(session, initial_prompt, images)
         sid = read_session_id_from(session)
         self.logger.info(
             'task %s: chat session started — %s session id %s',

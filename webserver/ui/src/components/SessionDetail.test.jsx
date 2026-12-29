@@ -150,7 +150,7 @@ import {
 import { ENTRY_SOURCE } from '../constants/entrySource.js';
 import { CLAUDE_EVENT, CLAUDE_SYSTEM_SUBTYPE } from '../constants/claudeEvent.js';
 import { BUBBLE_KIND } from '../constants/bubbleKind.js';
-import { _resetQueuedMessagesStore, forgetQueuedMessages, readQueuedMessages } from '../utils/queuedMessagesStore.js';
+import { _resetQueuedMessagesStore, forgetQueuedMessages, readQueuedMessages, writeQueuedMessages } from '../utils/queuedMessagesStore.js';
 import { writeSteerWhileWorking, _resetSteerWhileWorkingPref } from '../utils/composerSteerPref.js';
 import { toast, toastResult } from '../stores/toastStore.js';
 import { chatPermissionSlot } from '../stores/chatPermissionSlotStore.js';
@@ -743,6 +743,20 @@ describe('SessionDetail — outgoing message queue', () => {
     });
     // Steered item is removed from the queue (one-shot).
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
+  });
+
+  test('a rejected queued screenshot stays available for retry', async () => {
+    const images = [{ media_type: 'image/png', data: 'AAAA' }];
+    const item = { id: 'p1', text: 'Match it', images, queuedAt: 1 };
+    writeQueuedMessages('T1', [item]);
+    postChatMessage.mockResolvedValueOnce({ ok: false, error: 'offline' });
+    useSessionStream.mockReturnValue(_stream({ turnInFlight: true, turnsCompleted: 0 }));
+    const session = { task_id: 'T1', agent_backend: 'claude' };
+    const { rerender } = render(<SessionDetail session={session} />);
+    useSessionStream.mockReturnValue(_stream({ turnInFlight: false, turnsCompleted: 1 }));
+    rerender(<SessionDetail session={session} />);
+    await waitFor(() => expect(postChatMessage).toHaveBeenCalledWith('T1', 'Match it', images, 'claude'));
+    await waitFor(() => expect(readQueuedMessages('T1')).toEqual([item]));
   });
 
   test('the queued message flushes when the turn finishes', async () => {

@@ -372,7 +372,7 @@ class StreamingClaudeSessionTests(unittest.TestCase):
         fake_proc.force_exit()
         session.terminate(grace_seconds=0.2)
 
-    def test_send_user_message_drops_unsupported_media_types(self) -> None:
+    def test_send_user_message_refuses_partial_image_delivery(self) -> None:
         fake_proc = _FakeProc()
         fake_proc._exit_after_close = False
         with patch(
@@ -384,23 +384,12 @@ class StreamingClaudeSessionTests(unittest.TestCase):
         ):
             session = StreamingClaudeSession(task_id='PROJ-1', cwd=tempfile.gettempdir())
             session.start()
-            session.send_user_message(
-                'check',
-                images=[
-                    {'media_type': 'image/tiff', 'data': 'AAAA'},  # unsupported
+            with self.assertRaisesRegex(ValueError, 'Message not sent'):
+                session.send_user_message('check', images=[
+                    {'media_type': 'image/tiff', 'data': 'AAAA'},
                     {'media_type': 'image/png', 'data': 'BBBB'},
-                    {'media_type': '', 'data': 'CCCC'},  # missing
-                    {'media_type': 'image/png', 'data': ''},  # empty data
-                ],
-            )
-
-        written_bytes = fake_proc.stdin.write.call_args.args[0]
-        payload = json.loads(written_bytes.decode('utf-8').strip())
-        content = payload['message']['content']
-        # Text + one valid image survives; the rest are dropped.
-        image_blocks = [b for b in content if b.get('type') == 'image']
-        self.assertEqual(len(image_blocks), 1)
-        self.assertEqual(image_blocks[0]['source']['data'], 'BBBB')
+                ])
+            fake_proc.stdin.write.assert_not_called()
 
         fake_proc.force_exit()
         session.terminate(grace_seconds=0.2)

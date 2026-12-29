@@ -55,6 +55,38 @@ beforeEach(() => {
 });
 
 describe('MessageForm — documents', () => {
+  test('paste captures all files before the clipboard expires and blocks early Enter', async () => {
+    const submit = vi.fn();
+    render(<MessageForm taskId="LOCAL-3" turnInFlight={false} onSubmit={submit} />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Match this design' } });
+    let readable = true;
+    const items = ['a.png', 'b.png'].map((name) => ({
+      kind: 'file', type: 'image/png', getAsFile: () => readable ? file(name, 'image/png') : null,
+    }));
+    fireEvent.paste(input, { clipboardData: { items } });
+    readable = false;
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAttribute('data-tooltip', expect.stringContaining('finish loading'));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    expect(submit).toHaveBeenCalledWith('Match this design', [
+      expect.objectContaining({ media_type: 'image/png' }),
+      expect.objectContaining({ media_type: 'image/png' }),
+    ]);
+  });
+
+  test('a files-only paste uses the same upload path as a large dropped screenshot', async () => {
+    uploadAttachment.mockResolvedValue({ ok: true, path: '/w/shot.png', bytes: 6000000 });
+    renderForm();
+    const shot = file('shot.png', 'image/png', 6000000);
+    fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files: [shot] } });
+    await waitFor(() => expect(screen.getByRole('textbox').value).toContain('/w/shot.png'));
+  });
+
   test('a dropped PDF is saved in the task folder and named in the message', async () => {
     uploadAttachment.mockResolvedValue({
       ok: true, path: '/w/LOCAL-3/attachments/spec.pdf', bytes: 2048,

@@ -1,3 +1,4 @@
+import { clipboardFiles } from '../../utils/imageAttachment.js';
 import { DependencyPicker } from '../TaskDependencies.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '../../utils/cx.js';
@@ -105,10 +106,7 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
   }
   const { dropProps } = useFileSelection(addFiles);
   function handleDescriptionPaste(event) {
-    const picked = Array.from(event.clipboardData?.items || [])
-      .filter((item) => item.kind === 'file')
-      .map((item) => (typeof item.getAsFile === 'function' ? item.getAsFile() : null))
-      .filter(Boolean);
+    const picked = clipboardFiles(event.clipboardData);
     if (picked.length === 0) { return; }  // plain text pastes as usual
     event.preventDefault();
     addFiles(picked);

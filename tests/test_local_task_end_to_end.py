@@ -183,14 +183,14 @@ class NewTaskEndToEndTests(unittest.TestCase):
             '/api/local-tasks', data=data, content_type='multipart/form-data',
         )
 
-    def first_message(self) -> dict:
+    def first_message(self, index=0) -> dict:
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             messages = self.cli.chat_messages()
-            if messages:
-                return messages[0]
+            if len(messages) > index:
+                return messages[index]
             time.sleep(0.05)
-        self.fail('the chat never received its first message')
+        self.fail(f'the chat never received message {index + 1}')
 
     def wait_for_clone(self, task_id: str, branch: str = '') -> Path:
         clone = self.workspaces / task_id / 'api'
@@ -201,6 +201,46 @@ class NewTaskEndToEndTests(unittest.TestCase):
                 return clone
             time.sleep(0.05)
         self.fail(f'{task_id} was never cloned onto {wanted}')
+
+    def test_first_paste_reaches_the_cli_in_the_same_turn_as_the_design_request(self):
+        self.assertEqual(self.create(start_mode='chat').status_code, 202)
+        self._wait_for_preparation()
+        images = [{'media_type': 'image/png', 'data': 'AAAA'}, {'media_type': 'image/jpeg', 'data': 'BBBB'}]
+        response = self.client.post('/api/sessions/LOCAL-1/messages', json={
+            'text': 'Match these designs', 'images': images,
+        })
+        self.assertEqual(response.status_code, 200, response.get_json())
+        content = self.first_message()['content']
+        self.assertIn('Match these designs', content[0]['text'])
+        self.assertEqual(content[1:], [{'type': 'image', 'source': dict(image, type='base64')} for image in images])
+        self.assertEqual(len(self.cli.chat_messages()), 1)
+
+    def test_resume_and_live_turns_keep_the_screenshot(self):
+        self.assertEqual(self.create().status_code, 202)
+        first = self.first_message()
+        sid = first['argv'][first['argv'].index('--session-id') + 1]
+        self.sessions.terminate_session('LOCAL-1', remove_record=False)
+        image = {'media_type': 'image/png', 'data': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC'
+                 'AAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}
+        for index, status in enumerate(('spawned', 'delivered'), start=1):
+            response = self.client.post('/api/sessions/LOCAL-1/messages', json={
+                'text': f'Follow design {index}', 'images': [image],
+            })
+            self.assertEqual(response.status_code, 200, response.get_json())
+            self.assertEqual(response.get_json()['status'], status)
+            self.assertEqual(response.get_json()['image_count'], 1)
+            message = self.first_message(index)
+            self.assertEqual(message['argv'][message['argv'].index('--resume') + 1], sid)
+            self.assertIn(f'Follow design {index}', message['content'][0]['text'])
+            self.assertEqual(message['content'][1]['source'], dict(image, type='base64'))
+
+    def test_image_only_first_turn(self):
+        self.assertEqual(self.create(start_mode='chat').status_code, 202)
+        self._wait_for_preparation()
+        image = {'media_type': 'image/png', 'data': 'AAAA'}
+        response = self.client.post('/api/sessions/LOCAL-1/messages', json={'images': [image]})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.first_message()['content'][-1]['source'], dict(image, type='base64'))
 
     def test_a_branch_name_goes_from_the_form_to_the_clone(self) -> None:
         response = self.create(branch=' feature/export ', start_mode='chat')

@@ -26,6 +26,7 @@ import {
   referenceFor,
 } from '../utils/composerMentions.js';
 import {
+  clipboardFiles,
   collectImageParts,
   IMAGE_REJECT_REASON,
   isInlineImage,
@@ -163,6 +164,8 @@ const MessageForm = forwardRef(function MessageForm({
   // a tab switch and a full page reload, just like the text draft. Hydration
   // is async (IDB), so the initial state is empty and an effect fills it.
   const [attachments, setAttachments] = useState([]);
+  const [pendingFiles, setPendingFiles] = useState(0);
+  const attaching = pendingFiles > 0;
   // Which attachment the full-size preview is showing (null = closed). A 72px
   // tile cannot answer "is that the right screenshot?" — the operator has to
   // be able to open the thing they attached.
@@ -399,7 +402,7 @@ const MessageForm = forwardRef(function MessageForm({
 
   async function submit(event) {
     event.preventDefault();
-    if (disabled) { return; }
+    if (disabled || attaching) { return; }
     const trimmed = (value || '').trim();
     if (!trimmed && attachments.length === 0) { return; }
     // Prepend the ultracode keyword only when the toggle is on, the CLI
@@ -514,8 +517,11 @@ const MessageForm = forwardRef(function MessageForm({
     : `Stop ${agentName}. The turn ends where it is and the chat history is kept.`;
   const stopLabel = stopping ? `Stopping ${agentName}…` : `Stop ${agentName}`;
   const submitLabel = isQueueing ? 'Queue' : 'Send';
+  const submitDisabled = disabled || attaching || !hasContent;
   let submitTitle;
-  if (disabled) {
+  if (attaching) {
+    submitTitle = 'Send will be available when your attachments finish loading.';
+  } else if (disabled) {
     submitTitle = disabledReason || 'Session is not live — chat resumes when kato re-spawns it.';
   } else if (turnInFlight) {
     submitTitle = `${agentName} is working — your message will be queued and sent when the turn finishes.`;
@@ -632,29 +638,22 @@ const MessageForm = forwardRef(function MessageForm({
 
   async function handlePaste(event) {
     if (disabled) { return; }
-    const items = Array.from(event.clipboardData?.items || []);
-    const imageItems = items.filter((it) => it.type && it.type.startsWith('image/'));
-    // A file copied in the file manager (a PDF, a spreadsheet) arrives as a
-    // non-image FILE item: it goes the same way as a dropped one.
-    const otherFiles = items
-      .filter((it) => it.kind === 'file' && !(it.type && it.type.startsWith('image/')))
-      .map((it) => (typeof it.getAsFile === 'function' ? it.getAsFile() : null))
-      .filter(Boolean);
-    if (imageItems.length === 0 && otherFiles.length === 0) { return; }
-    // Stop the textarea from inserting a "filename"/blob placeholder
-    // when the clipboard has both text and an image.
+    const files = clipboardFiles(event.clipboardData);
+    if (!files.length) { return; }
     event.preventDefault();
-    if (imageItems.length > 0) { await ingestImages(imageItems); }
-    if (otherFiles.length > 0) { await ingestFiles(otherFiles); }
+    await ingestFiles(files);
   }
 
-  // Route dropped / picked / pasted files: images the model can see become
-  // thumbnails, text-based files (xml, json, yaml, plain/extensionless text…)
-  // are inlined as a fenced block, and EVERY other file — a PDF, a
-  // spreadsheet, a zip, an image past the cap — is saved into the task folder
-  // and named in the message. It used to be refused ("Only PNG… supported"),
-  // so a document could not be handed to the agent from the chat at all.
   async function ingestFiles(files) {
+    setPendingFiles((count) => count + 1);
+    try {
+      await attachFiles(files);
+    } finally {
+      setPendingFiles((count) => count - 1);
+    }
+  }
+
+  async function attachFiles(files) {
     const images = [];
     const textFiles = [];
     const documents = [];
@@ -929,7 +928,7 @@ const MessageForm = forwardRef(function MessageForm({
           ) : (
             <button
               type="submit"
-              disabled={disabled || !hasContent}
+              disabled={submitDisabled}
               className={`message-send ${submitClass} tooltip-above tooltip-end`.trim()}
               data-tooltip={submitTitle}
               aria-label={submitLabel}

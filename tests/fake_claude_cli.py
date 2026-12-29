@@ -53,7 +53,7 @@ if "stream-json" in argv:
         content = message["message"]["content"]
         text = content if isinstance(content, str) else " ".join(
             block.get("text", "") for block in content if isinstance(block, dict))
-        record("chat.jsonl", {{"text": text, "argv": argv, "cwd": os.getcwd()}})
+        record("chat.jsonl", {{"text": text, "content": content, "argv": argv, "cwd": os.getcwd()}})
         if "SLOW_TURN" in text:
             time.sleep({slow_seconds})
         if "NEEDS_APPROVAL" in text:

@@ -83,6 +83,7 @@ from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import shared_skill
 from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
     READ_ONLY_DISALLOWED_TOOLS,
 )
+from kato_core_lib.helpers.chat_turn_utils import send_chat_turn
 from kato_core_lib.helpers.explain_mode_utils import (
     EXPLAIN_MODE,
     is_explain_mode,
@@ -5096,9 +5097,9 @@ def _register_post_message_route(app: Flask) -> None:
                 return jsonify(error=reason), 409
         payload = request.get_json(silent=True) or {}
         text = text_from_mapping(payload, 'text')
-        images = payload.get('images') or []
+        images = payload.get('images', [])
         if not isinstance(images, list):
-            images = []
+            return jsonify(error='Images must be a list.'), 400
         if not text and not images:
             return jsonify({'error': 'text or images is required'}), 400
         resume_comment_queue = _agent_method(app.config.get('AGENT_SERVICE'), 'comment_runs.resume_queue')
@@ -5142,17 +5143,11 @@ def _register_post_message_route(app: Flask) -> None:
                     'failed to terminate session for model/effort/plan respawn (task %s)',
                     task_id,
                 )
-            return _spawn_or_reject_chat_session(app, task_id, text)
+            return _spawn_or_reject_chat_session(app, task_id, text, images)
         delivered = _deliver_to_live_session(manager, task_id, text, images)
         if delivered is not None:
             return delivered
-        # Respawn paths don't currently carry images — kato spawns
-        # via ``--resume`` with the text as the first prompt, and
-        # the session manager builds its own initial-prompt envelope.
-        # Surfacing images here would require reshaping the runner's
-        # ``resume_session_for_chat`` API. Defer until the operator
-        # actually hits the idle-respawn-with-images case.
-        return _spawn_or_reject_chat_session(app, task_id, text)
+        return _spawn_or_reject_chat_session(app, task_id, text, images)
 
 
 def _release_task_lesson_candidates(
@@ -6209,9 +6204,7 @@ def _effort_change_needs_respawn(app: Flask, manager, task_id: str, images) -> b
     """True when a live, idle session must respawn to apply a new effort.
 
     Only fires for an explicit override that differs from the running
-    session's effort, with no live turn in flight and no images (the
-    respawn path can't carry images, so those deliver at the current
-    effort and the change applies on the next plain message).
+    session's effort. Image turns keep the current effort until the next plain message.
     """
     if images:
         return False
@@ -6305,8 +6298,7 @@ def _model_change_needs_respawn(app: Flask, manager, task_id: str, images) -> bo
     model to opus, why shutting").
 
     Only fires when an explicit override is set, differs from what the
-    live session was spawned with, the session is idle, and there are no
-    images (the respawn path can't carry them).
+    live session was spawned with, and the next turn is idle and text-only.
     """
     if images:
         return False
@@ -6369,12 +6361,6 @@ def _plan_mode_change_needs_respawn(app: Flask, manager, task_id: str, images) -
     # running. Removing a restriction still waits for idle and still lets
     # images through — continuing a read-only turn harms nothing.
     if _requested_restriction(requested):
-        if images:
-            app.logger.warning(
-                'task %s: applying a mode restriction requires a respawn, '
-                'which cannot carry attached images — the text is sent, the '
-                'images are not', task_id,
-            )
         return True
     if images:
         return False
@@ -6498,15 +6484,7 @@ def _deliver_to_live_session(
     if session is None or not session.is_alive:
         return None
     try:
-        session.send_user_message(text, images=images or [])
-    except TypeError:
-        # Older session implementation without an ``images`` kwarg —
-        # fall back to text-only so a stale dependency doesn't break
-        # the message path entirely.
-        try:
-            session.send_user_message(text)
-        except Exception as exc:
-            return jsonify({'error': str(exc)}), 500
+        send_chat_turn(session, text, images)
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500
     return jsonify({
@@ -6516,7 +6494,7 @@ def _deliver_to_live_session(
     })
 
 
-def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
+def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str, images=None):
     """Lazy-respawn for idle tabs, or 409 if no runner is wired.
 
     Hits when the live-session path returned None — i.e. the tab is
@@ -6551,6 +6529,7 @@ def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
         runner.resume_session_for_chat(
             task_id=task_id,
             message=text,
+            **({'images': images} if images else {}),
             cwd=cwd,
             task_summary=summary,
             task_description=description,
@@ -6570,7 +6549,7 @@ def _spawn_or_reject_chat_session(app: Flask, task_id: str, text: str):
         return jsonify({'error': str(exc), 'chat_history_gone': True}), 409
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500
-    return jsonify({'status': 'spawned', 'text': text})
+    return jsonify({'status': 'spawned', 'text': text, **({'image_count': len(images)} if images else {})})
 
 
 _REVIEW_LOOP_BLOCKS_CHAT_SWITCH = (

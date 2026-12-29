@@ -158,9 +158,7 @@ _ALLOWED_IMAGE_MEDIA_TYPES = IMAGE_MEDIA_TYPES
 def _validate_image_blocks(images) -> list[dict]:
     """Coerce a list of ``{media_type, data}`` dicts into Anthropic image blocks.
 
-    Bad entries are dropped silently rather than raising — a single
-    corrupt paste shouldn't block the whole message. Quietly capping
-    at ``_MAX_IMAGES_PER_MESSAGE`` for the same reason.
+    The sender checks the count before writing so a rejected attachment stops the turn.
     """
     if not isinstance(images, list):
         return []
@@ -1095,6 +1093,8 @@ class StreamingClaudeSession(object):
         """
         normalized = str(text or '').rstrip('\n')
         image_blocks = _validate_image_blocks(images or [])
+        if images and len(image_blocks) != len(images):
+            raise ValueError('Message not sent. Check the image types, sizes and number of attachments.')
         if not normalized and not image_blocks:
             return
         if not self.is_alive:

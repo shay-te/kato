@@ -1016,12 +1016,10 @@ class MessagesEndpointErrorTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('text or images is required', response.get_json()['error'])
 
-    def test_images_non_list_falls_through(self):
-        # ``images=string`` is coerced to ``[]`` then we still have no
-        # text → 400. Exercises the ``isinstance`` guard.
+    def test_images_non_list_is_rejected(self):
         app = create_app(session_manager=_FakeManager())
         response = app.test_client().post(
-            '/api/sessions/T-1/messages', json={'images': 'not a list'},
+            '/api/sessions/T-1/messages', json={'text': 'never send this alone', 'images': 'not a list'},
         )
         self.assertEqual(response.status_code, 400)
 
@@ -1058,10 +1056,10 @@ class MessagesEndpointErrorTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 500)
 
-    def test_live_session_typeerror_falls_back_to_text_only(self):
+    def test_live_text_turn_works_with_text_only_session(self):
         session = MagicMock()
         session.is_alive = True
-        # First call (with images=) raises TypeError; fallback (text only) succeeds.
+        # A text turn does not require image support.
         call_count = {'n': 0}
         def send(text, images=None):
             call_count['n'] += 1
@@ -1075,8 +1073,9 @@ class MessagesEndpointErrorTests(unittest.TestCase):
             '/api/sessions/T-1/messages', json={'text': 'hi'},
         )
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(call_count['n'], 1)
 
-    def test_live_session_fallback_also_raises_returns_500(self):
+    def test_text_only_session_raises_returns_500(self):
         session = MagicMock()
         session.is_alive = True
         def send(text, images=None):

@@ -1852,9 +1852,6 @@ class PlanModeRespawnTests(unittest.TestCase):
         )
 
     def test_images_do_not_defeat_a_restriction(self):
-        # Was "images never respawn". The respawn path cannot carry
-        # attachments, so this drops them — which is strictly better than
-        # editing code the operator just asked the agent to stop touching.
         self.assertTrue(
             self._check(
                 override='plan',

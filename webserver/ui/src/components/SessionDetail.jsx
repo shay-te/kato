@@ -538,9 +538,7 @@ export default function SessionDetail({
   // if Claude is mid-turn. The Claude CLI accepts mid-turn
   // ``send_user_message`` envelopes (the streaming session writes
   // straight to stdin) so the agent will read it on the next pump.
-  // We drop the item from the queue regardless of whether the
-  // delivery succeeds — operators who want to retry can retype.
-  //
+  // Restore rejected turns with their original images so the operator can retry.
   // Reads the target via ``queuedMessagesRef`` (not via a setState
   // callback) because React batches state-update callbacks and they
   // run AFTER our early-return check would; the ref is the
@@ -550,7 +548,8 @@ export default function SessionDetail({
     const target = queuedMessageById(id);
     if (!target) { return; }
     removeQueuedMessage(id);
-    await deliverMessage(target.text, target.images);
+    const delivered = await deliverMessage(target.text, target.images);
+    if (!delivered) { commitQueue((prev) => [target, ...prev]); }
   }
 
   // A chat switch is being requested (ChatsMenu POSTed /chats). Killing the
@@ -652,9 +651,7 @@ export default function SessionDetail({
     if (chatSwitchPendingRef.current) { return; }
     if (queuedMessagesPaused(taskId)) { return; }
     if (queuedMessagesRef.current.length === 0) { return; }
-    const next = queuedMessagesRef.current[0];
-    commitQueue((prev) => prev.filter((item) => item.id !== next.id));
-    deliverMessage(next.text, next.images);
+    void steerQueuedMessage(queuedMessagesRef.current[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.turnsCompleted]);
 

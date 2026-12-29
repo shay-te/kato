@@ -764,10 +764,7 @@ class WebserverAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_post_message_falls_back_when_session_lacks_images_kwarg(self):
-        # Older session implementation predating the images kwarg —
-        # the endpoint retries text-only so a stale dependency
-        # doesn't break the message path.
+    def test_post_message_never_retries_an_image_turn_as_text(self):
         live = MagicMock()
         live.is_alive = True
         sent = []
@@ -788,8 +785,9 @@ class WebserverAppTests(unittest.TestCase):
             '/api/sessions/PROJ-1/messages',
             json={'text': 'hi', 'images': [{'media_type': 'image/png', 'data': 'AAAA'}]},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(sent, ['hi'])
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(sent, [])
+        self.assertEqual(live.send_user_message.call_count, 1)
 
     def test_post_message_respawns_when_live_agent_session_id_drifted(self):
         import tempfile
