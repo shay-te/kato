@@ -56,9 +56,21 @@ class _Tasks(object):
 
 
 class _States(object):
+    #: The workflow's moves (``TaskStateService.move_targets``): a local task has its own names.
+    WORKFLOW = {'Open': 'open', 'In Progress': 'in progress', 'Pull Request': 'in review', 'Done': 'done'}
+    LOCAL = {'Open': 'open', 'In Progress': 'in progress', 'In Review': 'in review', 'Done': 'done'}
+
+    def __init__(self, tracker=True) -> None:
+        self.tracker = tracker
+
     @staticmethod
     def state_names():
         return {'field': 'State'}
+
+    def move_targets(self, task_id):
+        if str(task_id).startswith('LOCAL-'):
+            return dict(self.LOCAL)
+        return dict(self.WORKFLOW) if self.tracker else {}
 
 
 class TicketStatesTests(unittest.TestCase):
@@ -182,6 +194,32 @@ class TicketStatesTests(unittest.TestCase):
         )
         states.refresh()
         self.assertEqual(self.tracker.calls, [(['UNA-1'], 'State')])
+
+    def test_the_header_offers_the_workflow_then_every_other_state_the_tracker_reported(self) -> None:
+        workflow = list(_States.WORKFLOW)
+        self.assertEqual(self.states.choices('UNA-1'), workflow)           # nothing read yet
+        self.tracker.states['UNA-1'] = 'in progress'                       # the workflow's own, other case
+        self.states.refresh()
+        self.assertEqual(self.states.choices('UNA-1'), [*workflow, 'Waiting Deploy'])
+        # A local task's own state ("In Review") is never offered to a ticket…
+        self.assertNotIn('In Review', self.states.choices('UNA-1'))
+        # …and a local task is never offered the tracker's.
+        self.assertEqual(self.states.choices('LOCAL-1'), list(_States.LOCAL))
+
+    def test_the_header_offers_what_the_menu_filter_lists(self) -> None:
+        self.tracker.states['UNA-1'] = 'Verified'
+        self.states.refresh()
+        listed = {state for task, state in self.states.states().items() if not task.startswith('local-')}
+        self.assertLessEqual(listed, set(self.states.choices('UNA-2')))
+        self.assertEqual(self.states.choices('UNA-2')[-2:], ['Verified', 'Waiting Deploy'])
+
+    def test_no_tracker_offers_nothing_to_a_ticket(self) -> None:
+        states = TicketStates(
+            task_service=self.tasks, task_state_service=_States(tracker=False),
+            workspace_manager=self.workspaces, logger=self.logger,
+        )
+        states.refresh()
+        self.assertEqual(states.choices('UNA-1'), [])
 
     def test_no_workspaces_yet_is_no_states(self) -> None:
         states = TicketStates(task_service=self.tasks, task_state_service=_States(), workspace_manager=None,

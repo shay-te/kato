@@ -2298,9 +2298,13 @@ def _register_http_routes(app: Flask) -> None:
         if workspace is None or workspace.task_id != task_id:
             return jsonify({'error': f'No workspace for task {task_id}.'}), 404
         if request.method != 'POST':
+            # The tasks menu filter's states too, from the same read (TicketStates).
+            # ``targets`` names each workflow state's step (its icon); the tracker's
+            # other states have no step (the UI gives one that waits a clock).
             targets = agent.task_states.move_targets(task_id)
-            reason = '' if targets else 'This ticket belongs to a tracker that is no longer connected.'
-            return jsonify({'choices': list(targets), 'targets': targets, 'reason': reason})
+            choices = agent.ticket_states.choices(task_id)
+            reason = '' if choices else 'This ticket belongs to a tracker that is no longer connected.'
+            return jsonify({'choices': choices, 'targets': targets, 'reason': reason})
 
         body = request.get_json(silent=True)
         state = body.get('state') if isinstance(body, dict) else None

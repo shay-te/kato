@@ -220,6 +220,20 @@ describe('MessageForm — draft persistence (operator scenario)', () => {
     expect(onSubmit).toHaveBeenCalledWith(message, []);
   });
 
+  test('armed ultracode is tagged on the composer, and the tag disarms it', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    renderForm({ taskId: 'T1', onSubmit });
+    expect(screen.queryByRole('button', { name: /ultracode is on/i })).toBeNull();
+    fireEvent.click(ultracodeToggle());
+    const tag = screen.getByRole('button', { name: /ultracode is on/i });
+    fireEvent.click(tag);
+    expect(screen.queryByRole('button', { name: /ultracode is on/i })).toBeNull();
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'plain please' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
+    expect(onSubmit).toHaveBeenCalledWith('plain please', []);
+  });
+
   test('ultracode toggle is hidden when the CLI does not support workflows', () => {
     _agentVer.value = { supports_workflows: false };
     try {

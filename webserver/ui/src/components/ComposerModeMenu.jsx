@@ -19,6 +19,12 @@ import { useDismissOnOutsidePointerOrEscape } from '../hooks/useDismissOnOutside
  * toolbar grew wide enough to overlap itself on a narrow window. They belong
  * here anyway: all three answer "how should the agent behave", and neither is
  * touched often enough to earn permanent space.
+ *
+ * Moving ultracode into the menu hid it, though: armed, nothing on the
+ * composer said so, and the next message fanned out into subagents with no
+ * warning. So while it is armed (and the CLI can run it — otherwise the
+ * keyword is never sent) an "Ultracode" tag sits beside the trigger, as
+ * Claude Code's own composer shows it. Clicking the tag disarms it.
  */
 export default function ComposerModeMenu({
   mode,
@@ -55,114 +61,133 @@ export default function ComposerModeMenu({
     }
   }
 
+  const ultracodeArmed = ultracode && supportsWorkflows;
+
   return (
-    <div className="composer-mode-menu" ref={rootRef}>
-      <button
-        type="button"
-        className={`composer-mode-trigger tooltip-above tooltip-start ${open ? 'is-open' : ''}`}
-        data-tooltip={tooltip}
-        aria-label={`Agent mode: ${active.label}${heldBy ? ` (held by ${heldBy})` : ''}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <span className="composer-mode-icon" aria-hidden="true">{active.icon}</span>
-        <span className="composer-mode-label">{active.label}</span>
-      </button>
-      {open && (
-        <div className="composer-mode-popover" role="menu">
-          <div className="composer-mode-popover-title">Modes</div>
-          {heldBy && (
-            <div className="composer-mode-popover-note">
-              Held in {active.label} by <code>{heldBy}</code> on the ticket.
-              {typeof onReleaseHold === 'function' ? (
-                <button
-                  type="button"
-                  className="composer-mode-release"
-                  disabled={releasingHold}
-                  onClick={() => { if (!releasingHold) { onReleaseHold(); } }}
-                >
-                  {releasingHold
-                    ? 'Removing the tag…'
-                    : 'Remove the tag'}
-                </button>
-              ) : ' Pick any mode to switch.'}
-            </div>
-          )}
-          {AGENT_MODES.map((entry) => (
-            <button
-              key={entry.label}
-              type="button"
-              role="menuitemradio"
-              aria-checked={entry.mode === active.mode}
-              className={`composer-mode-item${
-                entry.mode === active.mode ? ' is-active' : ''
-              }`}
-              onClick={() => pick(entry)}
-            >
-              <span className="composer-mode-item-icon" aria-hidden="true">
-                {entry.icon}
-              </span>
-              <span className="composer-mode-item-text">
-                <span className="composer-mode-item-name">{entry.label}</span>
-                <span className="composer-mode-item-desc">{entry.description}</span>
-              </span>
-              {entry.mode === active.mode && (
-                <span className="composer-mode-item-check" aria-hidden="true">✓</span>
-              )}
-            </button>
-          ))}
-          {(supportsWorkflows || planAvailable) && (
-            <div className="composer-mode-extras">
-              {supportsWorkflows && (
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={ultracode}
-                  className={`composer-mode-item${ultracode ? ' is-active' : ''}`}
-                  onClick={() => {
-                    if (typeof onUltracodeChange === 'function') {
-                      onUltracodeChange(!ultracode);
-                    }
-                  }}
-                >
-                  <span className="composer-mode-item-icon" aria-hidden="true">⚡</span>
-                  <span className="composer-mode-item-text">
-                    <span className="composer-mode-item-name">ultracode</span>
-                    <span className="composer-mode-item-desc">
-                      Run multi-agent workflows for the next message — can fan
-                      out into many subagents
-                    </span>
-                  </span>
-                  {ultracode && (
-                    <span className="composer-mode-item-check" aria-hidden="true">✓</span>
-                  )}
-                </button>
-              )}
-              {planAvailable && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="composer-mode-item"
-                  onClick={() => {
-                    setOpen(false);
-                    if (typeof onOpenPlan === 'function') { onOpenPlan(); }
-                  }}
-                >
-                  <span className="composer-mode-item-icon" aria-hidden="true">☰</span>
-                  <span className="composer-mode-item-text">
-                    <span className="composer-mode-item-name">View plan</span>
-                    <span className="composer-mode-item-desc">
-                      Open the agent&apos;s latest plan in the centre pane
-                    </span>
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+    <>
+      {ultracodeArmed && (
+        <button
+          type="button"
+          className="composer-ultracode tooltip-above"
+          data-tooltip={'Ultracode is on: your next message runs multi-agent '
+            + 'workflows and can fan out into many subagents. Click to turn it off.'}
+          aria-label="Ultracode is on — turn it off"
+          disabled={disabled}
+          onClick={() => {
+            if (typeof onUltracodeChange === 'function') { onUltracodeChange(false); }
+          }}
+        >
+          Ultracode
+        </button>
       )}
-    </div>
+      <div className="composer-mode-menu" ref={rootRef}>
+        <button
+          type="button"
+          className={`composer-mode-trigger tooltip-above tooltip-start ${open ? 'is-open' : ''}`}
+          data-tooltip={tooltip}
+          aria-label={`Agent mode: ${active.label}${heldBy ? ` (held by ${heldBy})` : ''}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <span className="composer-mode-icon" aria-hidden="true">{active.icon}</span>
+          <span className="composer-mode-label">{active.label}</span>
+        </button>
+        {open && (
+          <div className="composer-mode-popover" role="menu">
+            <div className="composer-mode-popover-title">Modes</div>
+            {heldBy && (
+              <div className="composer-mode-popover-note">
+                Held in {active.label} by <code>{heldBy}</code> on the ticket.
+                {typeof onReleaseHold === 'function' ? (
+                  <button
+                    type="button"
+                    className="composer-mode-release"
+                    disabled={releasingHold}
+                    onClick={() => { if (!releasingHold) { onReleaseHold(); } }}
+                  >
+                    {releasingHold
+                      ? 'Removing the tag…'
+                      : 'Remove the tag'}
+                  </button>
+                ) : ' Pick any mode to switch.'}
+              </div>
+            )}
+            {AGENT_MODES.map((entry) => (
+              <button
+                key={entry.label}
+                type="button"
+                role="menuitemradio"
+                aria-checked={entry.mode === active.mode}
+                className={`composer-mode-item${
+                  entry.mode === active.mode ? ' is-active' : ''
+                }`}
+                onClick={() => pick(entry)}
+              >
+                <span className="composer-mode-item-icon" aria-hidden="true">
+                  {entry.icon}
+                </span>
+                <span className="composer-mode-item-text">
+                  <span className="composer-mode-item-name">{entry.label}</span>
+                  <span className="composer-mode-item-desc">{entry.description}</span>
+                </span>
+                {entry.mode === active.mode && (
+                  <span className="composer-mode-item-check" aria-hidden="true">✓</span>
+                )}
+              </button>
+            ))}
+            {(supportsWorkflows || planAvailable) && (
+              <div className="composer-mode-extras">
+                {supportsWorkflows && (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={ultracode}
+                    className={`composer-mode-item${ultracode ? ' is-active' : ''}`}
+                    onClick={() => {
+                      if (typeof onUltracodeChange === 'function') {
+                        onUltracodeChange(!ultracode);
+                      }
+                    }}
+                  >
+                    <span className="composer-mode-item-icon" aria-hidden="true">⚡</span>
+                    <span className="composer-mode-item-text">
+                      <span className="composer-mode-item-name">ultracode</span>
+                      <span className="composer-mode-item-desc">
+                        Run multi-agent workflows for the next message — can fan
+                        out into many subagents
+                      </span>
+                    </span>
+                    {ultracode && (
+                      <span className="composer-mode-item-check" aria-hidden="true">✓</span>
+                    )}
+                  </button>
+                )}
+                {planAvailable && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="composer-mode-item"
+                    onClick={() => {
+                      setOpen(false);
+                      if (typeof onOpenPlan === 'function') { onOpenPlan(); }
+                    }}
+                  >
+                    <span className="composer-mode-item-icon" aria-hidden="true">☰</span>
+                    <span className="composer-mode-item-text">
+                      <span className="composer-mode-item-name">View plan</span>
+                      <span className="composer-mode-item-desc">
+                        Open the agent&apos;s latest plan in the centre pane
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

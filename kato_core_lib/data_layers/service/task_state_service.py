@@ -107,6 +107,16 @@ class TaskStateService(Service):
             names['done']: DONE,
         }
 
+    def move_task_to_tracker_state(self, issue_id: str, state_name: str) -> None:
+        """Move a ticket to one of its tracker's own states by name — one the
+        workflow above does not name (YouTrack's "Waiting Deploy"), picked by the
+        operator in the header. Written to the field ticket states are read from."""
+        self._task_data_access.move_task_to_state(
+            issue_id,
+            self._configured_state_field('progress'),
+            state_name,
+        )
+
     def move_task_to_open(self, issue_id: str) -> None:
         self._task_data_access.move_task_to_state(
             issue_id,

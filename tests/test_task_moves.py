@@ -237,6 +237,24 @@ class MoveTests(_Setup):
             self.moves.move('UNA-1', 'archived', 'a test')
         self.assertEqual(self.board.states['UNA-1'], TRACKER_OPEN)
 
+    def test_a_tracker_state_the_workflow_does_not_name_is_moved_to_by_name(self) -> None:
+        with self.assertLogs(self.logger, level='INFO') as logs:
+            self.moves.move_to_tracker_state('UNA-1', ' Waiting Deploy ', OPERATOR_CHANGED_STATUS)
+        self.assertEqual(self.board.states['UNA-1'], 'Waiting Deploy')
+        self.assertIn('task UNA-1 moved to Waiting Deploy: the operator changed the task status', logs.output[0])
+        self.assertEqual(self.done_heard.tasks, [])
+
+    def test_a_tracker_state_move_refuses_a_blank_name_a_local_task_and_reports_the_tracker(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'blank state'):
+            self.moves.move_to_tracker_state('UNA-1', '  ', OPERATOR_CHANGED_STATUS)
+        task_id = self.local_task()
+        with self.assertRaisesRegex(ValueError, 'is a local task'):
+            self.moves.move_to_tracker_state(task_id, 'Waiting Deploy', OPERATOR_CHANGED_STATUS)
+        self.assertEqual(self.store.get(task_id).state, LocalTaskState.OPEN)
+        with self.assertRaisesRegex(RuntimeError, 'Transition denied'):
+            self._refusing('Transition denied').move_to_tracker_state('UNA-1', 'Waiting Deploy', 'a test')
+        self.assertEqual(self.board.states, {'UNA-1': TRACKER_OPEN, 'UNA-2': TRACKER_OPEN})
+
     def test_no_tracker_refuses_a_ticket_but_moves_a_local_task(self) -> None:
         states = self._states(NoTrackerClient())
         moves = TaskMoves(states, logger=self.logger)
@@ -345,10 +363,11 @@ class CallersMoveThroughTheServiceTests(_Setup):
     def _says(self, logs, why: str) -> None:
         self.assertTrue(any(why in line for line in logs.output), logs.output)
 
-    def _header(self, task_id='UNA-1'):
+    def _header(self, task_id='UNA-1', others=()):
         from kato_webserver.app import create_app
         workspaces = build_real_workspace_service(self.root / 'workspaces')
-        workspaces.create(task_id=task_id, task_summary='Header', repository_ids=['api'])
+        for each in (task_id, *others):
+            workspaces.create(task_id=each, task_summary='Header', repository_ids=['api'])
         agent = self._agent(workspaces=workspaces)
         agent.ticket_states.refresh()
         self.tickets = agent.ticket_states
@@ -372,6 +391,32 @@ class CallersMoveThroughTheServiceTests(_Setup):
             self.assertEqual(client.get('/api/sessions').get_json()[0]['ticket_state'], state)
         self.assertEqual(self.done_heard.tasks, ['UNA-1'])
         self.assertEqual(self.slack.tasks, [])
+
+    def test_header_offers_and_moves_to_every_state_the_menu_filter_lists(self) -> None:
+        # UNA-2 sits in a state kato's workflow does not name: the tasks menu's
+        # filter lists it, so the header offers it too — and moves to it.
+        self.board.states['UNA-2'] = 'Waiting Deploy'
+        client = self._header(others=('UNA-2',))
+        choices = client.get(self.url).get_json()['choices']
+        self.assertEqual(choices, [TRACKER_OPEN, TRACKER_PROGRESS, TRACKER_REVIEW, TRACKER_DONE, 'Waiting Deploy'])
+        filter_states = {row['ticket_state'] for row in client.get('/api/sessions').get_json()}
+        self.assertLessEqual(filter_states, set(choices))
+        with self.assertLogs(self.logger, level='INFO') as logs:
+            result = client.post(self.url, json={'state': 'Waiting Deploy'})
+        self._says(logs, OPERATOR_CHANGED_STATUS)
+        self.assertEqual(result.get_json(), {'ticket_state': 'Waiting Deploy'})
+        self.assertEqual(self.board.states, {'UNA-1': 'Waiting Deploy', 'UNA-2': 'Waiting Deploy'})
+        self.assertEqual(self.tickets.states()['una-1'], 'Waiting Deploy')
+        self.assertEqual(self.done_heard.tasks, [])
+        self.assertEqual(client.post(self.url, json={'state': 'Verified'}).status_code, 400)
+
+    def test_a_local_task_is_never_offered_a_tracker_state(self) -> None:
+        self.board.states['UNA-2'] = 'Waiting Deploy'
+        task_id = self.local_task()
+        client = self._header(task_id, others=('UNA-2',))
+        self.assertEqual(client.get(self.url).get_json()['choices'], ['Open', 'In Progress', 'In Review', 'Done'])
+        self.assertEqual(client.post(self.url, json={'state': 'Waiting Deploy'}).status_code, 400)
+        self.assertEqual(self.store.get(task_id).state, LocalTaskState.OPEN)
 
     def test_local_header_uses_local_names_and_store(self) -> None:
         task_id = self.local_task()
@@ -511,7 +556,7 @@ class RunningAgentsTests(unittest.TestCase):
 #: The state service's moves, and the data access / client calls beneath them.
 _MOVE_CALLS = frozenset({
     'move_task_to_in_progress', 'move_task_to_review', 'move_task_to_open',
-    'move_task_to_done', 'move_task_to_state', 'move_issue_to_state',
+    'move_task_to_done', 'move_task_to_tracker_state', 'move_task_to_state', 'move_issue_to_state',
     'finish_task_planning_session', '_press_done', '_start_review_loop', 'parked_task_listener',
 })
 #: The ONLY files allowed to call them — the mover, and the layers beneath it.
@@ -521,6 +566,7 @@ _ALLOWED = {
     'kato_core_lib/data_layers/service/autopilot_finish.py': {'_press_done', '_start_review_loop'},
     'kato_core_lib/data_layers/service/task_moves.py': {
         'move_task_to_in_progress', 'move_task_to_review', 'move_task_to_open', 'move_task_to_done',
+        'move_task_to_tracker_state',
     },
     'kato_core_lib/data_layers/service/task_state_service.py': {'move_task_to_state'},
     'kato_core_lib/data_layers/data_access/task_data_access.py': {'move_issue_to_state'},

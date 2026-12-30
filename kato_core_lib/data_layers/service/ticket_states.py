@@ -14,6 +14,12 @@ Local tasks are read from their own store. A tracker that cannot answer
 (GitHub / GitLab / Bitbucket issues, no tracker at all) leaves its tasks with no
 state; the menu shows them under "No status". A read that fails keeps the last
 answer and is said once.
+
+The header's status dropdown offers the SAME states (``choices``): the workflow
+kato moves tickets through, then every other state the tracker reported for
+kato's tasks — it offered only the four configured ones, so a ticket could not
+be moved to the "Waiting Deploy" the menu's filter listed. No second read: a
+state no task of kato's is in is not offered.
 """
 
 from __future__ import annotations
@@ -62,6 +68,8 @@ class TicketStates(object):
         self._get_logger = provider_for(logger if logger is not None else configure_logger('TicketStates'))
         self._lock = threading.Lock()
         self._states: dict[str, str] = {}
+        # The tracker's own state names, as last read (local tasks' never).
+        self._tracker_names: frozenset[str] = frozenset()
         self._revision = 0
         self._read_at: float | None = None
         self._reading = False
@@ -97,17 +105,37 @@ class TicketStates(object):
             pending.add(key)
         return pending
 
+    def choices(self, task_id: str) -> list[str]:
+        """What the header's status dropdown offers for ``task_id``: the
+        workflow's states in order, then (a tracker ticket only) every other
+        state the tracker reported, alphabetically — the menu filter's states."""
+        targets = list(self._get_task_state_service().move_targets(task_id))
+        if not targets or self._is_local(task_id):
+            return targets
+        offered = {label.lower() for label in targets}
+        with self._lock:
+            others = [name for name in self._tracker_names if name.lower() not in offered]
+        return [*targets, *sorted(others, key=str.lower)]
+
     def change(self, task_id: str, label: str) -> bool:
         """Reject unknown choices and publish the new label only after a successful move."""
         states = self._get_task_state_service()
+        moves = TaskMoves(states, logger=self._get_logger())
         target = states.move_targets(task_id).get(label)
-        if target is None:
+        if target is not None:
+            moves.move(task_id, target, OPERATOR_CHANGED_STATUS)
+        elif label in self.choices(task_id):
+            moves.move_to_tracker_state(task_id, label, OPERATOR_CHANGED_STATUS)
+        else:
             return False
-        TaskMoves(states, logger=self._get_logger()).move(task_id, target, OPERATOR_CHANGED_STATUS)
         with self._lock:
             self._states[task_id.lower()] = label
             self._revision += 1
         return True
+
+    def _is_local(self, task_id: str) -> bool:
+        is_local = getattr(self._get_task_service(), 'is_local', None)
+        return bool(callable(is_local) and is_local(task_id))
 
     def refresh(self) -> None:
         """Read every task's state now (one tracker call per ``BATCH_SIZE`` ids)."""
@@ -115,15 +143,16 @@ class TicketStates(object):
             revision = self._revision
         task_ids = self._task_ids()
         task_service = self._get_task_service()
-        is_local = getattr(task_service, 'is_local', None)
-        local = [task_id for task_id in task_ids if callable(is_local) and is_local(task_id)]
+        local = [task_id for task_id in task_ids if self._is_local(task_id)]
         tracked = [task_id for task_id in task_ids if task_id not in local]
         states = {task_id.lower(): state for task_id, state in self._local_states(task_service, local).items()}
-        states.update(self._tracker_states(task_service, tracked))
+        tracker_states = self._tracker_states(task_service, tracked)
+        states.update(tracker_states)
         with self._lock:
             if revision != self._revision:
                 return  # A status changed while the tracker was answering.
             self._states = states
+            self._tracker_names = frozenset(tracker_states.values())
             self._read_at = self._clock()
 
     def _read_in_background(self) -> None:

@@ -5393,44 +5393,26 @@ button#session-task-summary:hover { text-decoration: underline; }
   border-color: $C-NEUTRAL-100-A06;
 }
 
-/* Composer opt-in pills — off (muted) by default; an accent fill when
- * armed. ultracode (cyan) and the plan-mode lock (amber) share the base
- * shape and hover; only the armed accent differs. */
-.composer-ultracode,
-.composer-view-plan,
-.composer-plan-mode {
+/* "Ultracode" tag beside the mode picker — shown only while ultracode is
+ * armed (the toggle itself lives in the Modes menu). Violet, as Claude
+ * Code's composer marks it; a tag, smaller than the 34px controls, so it
+ * reads as a state rather than one more button. Clicking it disarms. */
+.composer-ultracode {
   flex-shrink: 0;
-  height: 26px;
+  height: 24px;
   padding: 0 $SPACE-10;
   border-radius: $RADIUS-PILL;
-  border: 1px solid $C-NEUTRAL-16;
-  background: transparent;
-  color: $C-NEUTRAL-64;
+  border: 1px solid $C-INDIGO-76-A55;
+  background: $C-INDIGO-66-A12;
+  color: $C-INDIGO-76;
   font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
+  transition: border-color 120ms ease;
 
-.composer-ultracode:hover,
-.composer-view-plan:hover,
-.composer-plan-mode:hover {
-  color: $C-NEUTRAL-96;
-  border-color: $C-NEUTRAL-45;
-}
-
-.composer-ultracode.is-on {
-  background: $C-CYAN-52-A18;
-  border-color: $C-CYAN-52-A40;
-  color: $C-CYAN-78;
-}
-
-/* Plan-mode armed — amber, reading as a "locked / restricted" state
- * distinct from ultracode's cyan. */
-.composer-plan-mode.is-on {
-  background: $C-ORANGE-50-A10;
-  border-color: $C-ORANGE-50-A35;
-  color: $C-AMBER-77;
+  &:hover:not(:disabled) { border-color: $C-INDIGO-76; }
+  &:disabled { opacity: 0.5; cursor: default; }
 }
 
 /* Round send button — iOS-blue accent when armed, dimmed when

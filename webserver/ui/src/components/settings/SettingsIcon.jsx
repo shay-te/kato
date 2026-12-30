@@ -16,6 +16,7 @@ import backlogIcon from '../../assets/status_backlog.svg';
 import progressIcon from '../../assets/status_in_progress.svg';
 import reviewIcon from '../../assets/status_in_review.svg';
 import doneIcon from '../../assets/status_done.svg';
+import waitingIcon from '../../assets/status_waiting.svg';
 
 const imageIcons = new Map([
   ['azure', azureIcon],
@@ -35,6 +36,7 @@ const imageIcons = new Map([
   ['status-in-progress', progressIcon],
   ['status-in-review', reviewIcon],
   ['status-done', doneIcon],
+  ['status-waiting', waitingIcon],
 ]);
 
 export default function SettingsIcon({ name }) {

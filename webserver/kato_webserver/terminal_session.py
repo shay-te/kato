@@ -1,15 +1,32 @@
 """One interactive shell per local terminal tab."""
 
+import importlib
 import os
 import re
 import select
 
-if os.name == 'nt':
-    from kato_webserver.windows_terminal import shell
-else:
-    from kato_webserver.posix_terminal import shell
-
 _ENV_KEYS = ('HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'SHELL')
+
+# Loaded when a terminal opens, never at import: the webserver imports this module
+# while it boots, and an install older than a terminal dependency (pywinpty on
+# Windows; an editable install does not pick up new ones) took the WHOLE UI down.
+_PLATFORM_TERMINAL = 'kato_webserver.windows_terminal' if os.name == 'nt' else 'kato_webserver.posix_terminal'
+_PACKAGE_OF_MODULE = {'winpty': 'pywinpty'}
+
+
+class TerminalUnavailable(Exception):
+    """This installation cannot open a terminal; the message says what to do."""
+
+
+def _platform_shell():
+    try:
+        return importlib.import_module(_PLATFORM_TERMINAL).shell
+    except ImportError as exc:
+        package = _PACKAGE_OF_MODULE.get(exc.name, exc.name)
+        raise TerminalUnavailable(
+            f'The terminal needs the {package} package, which kato\'s Python does not have. '
+            'Run `pip install -e ./webserver` with that Python, then restart kato.'
+        ) from exc
 
 
 def _dimensions(size):
@@ -27,6 +44,7 @@ class TerminalSession(object):
         self._socket = socket
 
     def run(self, directory):
+        shell = _platform_shell()
         size = _dimensions(self._socket.receive(timeout=10))
         env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
         env['TERM'] = 'xterm-256color'
