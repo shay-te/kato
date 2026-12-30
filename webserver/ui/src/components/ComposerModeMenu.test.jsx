@@ -130,6 +130,38 @@ describe('ComposerModeMenu', () => {
     expect(screen.queryByRole('menuitemcheckbox', { name: /ultracode/i })).toBeNull();
   });
 
+  test('armed ultracode shows a tag beside the trigger, and the tag disarms it', () => {
+    // Inside the menu nothing on the composer said it was armed, and the next
+    // message fanned out into subagents unannounced.
+    const onUltracodeChange = vi.fn();
+    render(
+      <ComposerModeMenu
+        mode=""
+        onChange={vi.fn()}
+        supportsWorkflows
+        ultracode
+        onUltracodeChange={onUltracodeChange}
+      />,
+    );
+    const tag = screen.getByRole('button', { name: /ultracode is on/i });
+    expect(tag).toHaveTextContent('Ultracode');
+    fireEvent.click(tag);
+    expect(onUltracodeChange).toHaveBeenCalledWith(false);
+  });
+
+  test('no ultracode tag while it is off, or armed on a CLI that cannot run it', () => {
+    // Armed on a CLI without workflows the keyword is never sent, so a tag
+    // would claim something that will not happen.
+    const { rerender } = render(
+      <ComposerModeMenu mode="" onChange={vi.fn()} supportsWorkflows ultracode={false} />,
+    );
+    expect(screen.queryByRole('button', { name: /ultracode is on/i })).toBeNull();
+    rerender(
+      <ComposerModeMenu mode="" onChange={vi.fn()} supportsWorkflows={false} ultracode />,
+    );
+    expect(screen.queryByRole('button', { name: /ultracode is on/i })).toBeNull();
+  });
+
   test('View plan only appears when there is a plan, and closes the menu', () => {
     const onOpenPlan = vi.fn();
     const { rerender } = render(

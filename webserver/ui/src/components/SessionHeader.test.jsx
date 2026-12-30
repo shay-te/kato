@@ -1022,6 +1022,23 @@ describe('SessionHeader — task status', () => {
     expect(screen.queryByRole('menu', { name: 'Task status' })).toBeNull();
   });
 
+  test('a tracker state that waits gets a clock; any other extra state no icon', async () => {
+    // "Waiting Deploy" is no step of the workflow, so ``targets`` names it no
+    // icon; its name says what it is. "Blocked" says nothing a picture could.
+    fetchTicketStateChoices.mockResolvedValueOnce({
+      choices: ['Open', 'In Progress', 'Pull Request', 'Done', 'Blocked', 'Waiting Deploy'],
+      targets: { Open: 'open', 'In Progress': 'in progress', 'Pull Request': 'in review', Done: 'done' },
+    });
+    render(header('Waiting Deploy'));
+    const control = picker();
+    await waitFor(() => expect(control).toBeEnabled());
+    expect(control.querySelector('img')).toHaveAttribute('data-icon', 'status-waiting');
+    expect(control.dataset.tooltip).toMatch(/waiting, for example for a deploy/i);
+    fireEvent.click(control);
+    expect(statusItem('Waiting Deploy').querySelector('img')).toHaveAttribute('data-icon', 'status-waiting');
+    expect(statusItem('Blocked').querySelector('img')).toBeNull();
+  });
+
   test('changes To Verify to Done or Open and follows the refreshed session', async () => {
     const refresh = vi.fn();
     const { rerender } = render(header('To Verify', refresh));
@@ -1057,7 +1074,7 @@ describe('SessionHeader — task status', () => {
     render(header('Waiting Deploy', refresh));
     const select = picker();
     await waitFor(() => expect(select).toBeEnabled());
-    expect(select.querySelector('img')).toBeNull();
+    expect(select.querySelector('img')).toHaveAttribute('data-icon', 'status-waiting');
     fireEvent.click(select);
     expect(statusItem('Waiting Deploy')).toBeDisabled();
     expect(statusItem('Open')).toHaveFocus();

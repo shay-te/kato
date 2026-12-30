@@ -1,6 +1,8 @@
 import ast
 import errno
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -10,6 +12,7 @@ from unittest.mock import patch
 from flask import Flask
 from werkzeug.exceptions import Forbidden
 
+from kato_webserver import terminal_session
 from kato_webserver.terminal_routes import register_terminal_routes
 from kato_webserver.terminal_session import TerminalSession
 from kato_webserver.posix_terminal import PosixTerminal, _read
@@ -53,6 +56,20 @@ class TerminalTests(unittest.TestCase):
         self.task.mkdir()
         register_terminal_routes(self.app)
         self.route = self.app.view_functions['terminal_session'].__wrapped__
+
+    def test_a_missing_terminal_package_is_said_in_the_tab(self):
+        # An install older than pywinpty (an editable install never picks up a new
+        # dependency) must get words saying what to install, not a dead tab.
+        with patch.dict(sys.modules, {'winpty': None}), \
+                patch.object(terminal_session, '_PLATFORM_TERMINAL', 'kato_webserver.windows_terminal'), \
+                patch.object(os, 'geteuid', return_value=1000, create=True), \
+                self.assertLogs('kato_webserver.terminal_routes', 'WARNING'):
+            sys.modules.pop('kato_webserver.windows_terminal', None)
+            peer = TerminalPeer('80x24')
+            self.route(peer, 'A')
+        self.assertEqual(len(peer.messages), 1)
+        self.assertIn('pywinpty', peer.messages[0])
+        self.assertIn('pip install -e ./webserver', peer.messages[0])
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX user')
     def test_server_running_as_root_cannot_start_a_terminal(self):
@@ -161,6 +178,23 @@ class TerminalTests(unittest.TestCase):
 
 
 class TerminalGateTests(unittest.TestCase):
+    def test_the_webserver_boots_without_loading_a_platform_terminal(self):
+        # create_app imports the terminal routes while kato boots: a terminal
+        # package missing there (pywinpty) crashed the whole UI, not one tab.
+        code = (
+            'import sys; sys.modules["winpty"] = None\n'
+            'import kato_webserver.terminal_routes\n'
+            'loaded = [m for m in ("kato_webserver.windows_terminal", "kato_webserver.posix_terminal")'
+            ' if m in sys.modules]\n'
+            'assert not loaded, loaded\n'
+        )
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(path for path in sys.path if path))
+        result = subprocess.run(
+            [sys.executable, '-c', code], env=env, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_only_the_terminal_service_owns_the_pty_and_routes_use_the_guard(self):
         owners = {
             'openpty': 'posix_terminal.py', 'shell': 'terminal_session.py',

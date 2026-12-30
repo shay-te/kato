@@ -246,6 +246,11 @@ class LocalAwareTaskStateService(TaskStateService):
         if not self._move_local(issue_id, LocalTaskState.IN_PROGRESS):
             super().move_task_to_in_progress(issue_id)
 
+    def move_task_to_tracker_state(self, issue_id: str, state_name: str) -> None:
+        if self._local_tasks.owns(issue_id):
+            raise ValueError(f'{issue_id} is a local task: it has no tracker state {state_name!r}')
+        super().move_task_to_tracker_state(issue_id, state_name)
+
     def move_task_to_review(self, issue_id: str) -> None:
         if not self._move_local(issue_id, LocalTaskState.REVIEW):
             super().move_task_to_review(issue_id)

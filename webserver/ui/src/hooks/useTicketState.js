@@ -13,6 +13,16 @@ const STAGES = new Map([
   ['done', { icon: 'status-done', description: 'The task is marked complete.' }],
 ]);
 
+// The tracker's other states have no step of the workflow, so their look comes
+// from the name: one that says it waits ("Waiting Deploy", "Pending release",
+// "On hold") gets a clock. Any other keeps no icon — a guess would mislead.
+const WAITING = { icon: 'status-waiting', description: 'The task is waiting, for example for a deploy.' };
+const WAITING_NAME = /\b(a?wait(s|ing)?|pending|on hold|scheduled)\b/i;
+
+function stageOf(state, target) {
+  return STAGES.get(target) || (WAITING_NAME.test(state) ? WAITING : undefined);
+}
+
 const STATUS_HELP = 'Changing status updates any linked ticket immediately and keeps the task in Kato. '
   + 'It never pushes or merges code. '
   + 'Use the green Done button to push changes and open a pull request.';
@@ -48,13 +58,14 @@ export function useTicketState(session, onChanged) {
   }, { scope: gitActionKey(taskId, 'ticket-state') });
   const reason = blockedReason(taskId, busy, loading, error, data?.reason, choices);
   const options = choices.map((state) => {
-    return { value: state, label: state, ...STAGES.get(data.targets?.[state]) };
+    return { value: state, label: state, ...stageOf(state, data.targets?.[state]) };
   });
   const selected = options.find((option) => option.value === current);
   if (!selected) {
     options.unshift({
       value: current, label: current || 'Status', disabled: true,
       description: current ? 'This is the current status. It is outside the configured workflow.' : 'Choose a status below.',
+      icon: stageOf(current)?.icon,
     });
   }
   const meaning = selected?.description;

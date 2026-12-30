@@ -1,6 +1,7 @@
 """Every ticket move kato makes goes through here: THE one service for it.
 
-A feature that moves a ticket — to In Progress, In Review, Open or Done — calls
+A feature that moves a ticket — to In Progress, In Review, Open or Done, or (the
+header's status dropdown) to any other state its tracker has — calls
 ``TaskMoves``, never the state service directly. ``tests/test_task_moves.py``
 scans the source and fails the build when anything else does, so a new feature
 cannot grow its own copy. Copies drifted before: the move to In Progress had
@@ -72,6 +73,18 @@ class TaskMoves(object):
         else:
             move(task)
         self.logger.info('task %s moved to %s: %s', task, state, why)
+
+    def move_to_tracker_state(self, task_id: object, state_name: str, why: str) -> None:
+        """Move the ticket to one of its tracker's own states by NAME — one the
+        workflow (``move``'s four) does not name, e.g. YouTrack's "Waiting
+        Deploy", picked by the operator in the header. Raises what the tracker
+        raised; a local task has no tracker state and is refused."""
+        name = str(state_name or '').strip()
+        if not name:
+            raise ValueError('a ticket cannot be moved to a blank state')
+        task = str(task_id)
+        self._states.move_task_to_tracker_state(task, name)
+        self.logger.info('task %s moved to %s: %s', task, name, why)
 
     def try_move(self, task_id: object, state: str, why: str) -> bool:
         """``move`` that never raises: False — logged — when it did not move."""

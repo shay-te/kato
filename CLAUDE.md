@@ -724,7 +724,13 @@ workspace task, local tasks from their store, at most once a minute and NEVER on
 answers the last read and starts one background read when it is a minute old). No tracker that can say → "No status".
 The menu shows the whole family when any member matches, including the active task's family.
 Counts and bulk deletion use the individual matches from `utils/ticketStateFilter.js`. The dropdown reuses the shared capsule `.pill-select`
-(the Files tab's repo picker). The hover card shows it as "Ticket".
+(the Files tab's repo picker). The hover card shows it as "Ticket". **The header's status dropdown offers the SAME
+states** (`TicketStates.choices`, same read): the workflow's four, then every other state the tracker reported for
+kato's tasks (a ticket only — never a local task); one outside the four moves BY NAME
+(`TaskMoves.move_to_tracker_state`, in the move gate). It offered only the four, so "Waiting Deploy" was in the
+filter but could not be picked. A state no task of kato's is in is not offered. The route's `targets` maps only the
+four to their step (their icons); the others have no step — one whose name says it waits ("Waiting Deploy",
+"Pending …", "On hold") gets a clock by name (`useTicketState.js` `stageOf`), any other no icon.
 **Each task's open tabs survive a reload — ONE module, `utils/rememberedFileTabs.js`** (`rememberFileTabs` /
 `rememberedFileTabs` / `forgetFileTabs`), on `createPreferenceStore` like the selected task (`lastActiveTask`). Memory
 keeps each tab whole (scroll, cursor) for task switches; storage (`kato.openFileTabs.v1`) only what reopens a tab (file,

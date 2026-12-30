@@ -121,7 +121,9 @@ Web addresses, local previews and shell sessions stay out of the saved layout.
 
 On macOS and Linux, Kato uses your shell. On Windows it uses PowerShell
 through ConPTY, with cmd.exe as a fallback. Windows installations need the
-webserver's Windows-only dependency, pywinpty.
+webserver's Windows-only dependency, pywinpty. An install made before the
+terminal existed lacks it: the terminal tab says so, and
+`pip install -e ./webserver` (with kato's Python) adds it.
 
 Use this feature on a trusted, single-user computer. Commands run with the
 permissions of the account running Kato and can access files outside the
