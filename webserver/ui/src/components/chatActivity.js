@@ -2,6 +2,7 @@ import { CLAUDE_EVENT } from '../constants/claudeEvent.js';
 import { CODEX_EVENT, CODEX_ITEM, isCodexTerminal } from '../constants/codexEvent.js';
 import { ENTRY_SOURCE } from '../constants/entrySource.js';
 import { messageBlocks, messageContentText } from '../utils/messageContent.js';
+import { KEEP_PLANNING_REASON } from '../utils/permissionEnvelope.js';
 import { hasJobOutput } from './agentMapHelpers.js';
 
 const COMMAND_EVENTS = new Set([CODEX_EVENT.ITEM_STARTED, CODEX_EVENT.ITEM_UPDATED, CODEX_EVENT.ITEM_COMPLETED]);
@@ -18,6 +19,15 @@ export function displayLog(log) {
     truncated: clipped || log.truncated === true,
     total_bytes: log.total_bytes || data.length,
   };
+}
+
+export function toolActivity(tools, block) {
+  const activity = tools.get(block.id);
+  if (block.name === 'ExitPlanMode' && activity?.failed
+      && displayLog(activity.log)?.output === KEEP_PLANNING_REASON) {
+    return { ...activity, status: 'Planning continues', failed: false };
+  }
+  return activity;
 }
 
 function commandOutput(item, complete) {

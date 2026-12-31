@@ -361,6 +361,8 @@ export function decisionCommandFor(toolName, toolInput) {
 // Tools whose approval must never be REMEMBERED, because approving them
 // changes the agent's permissions rather than performing a single action.
 //
+export const KEEP_PLANNING_REASON = 'Keep planning — do not start implementing yet.';
+
 // `ExitPlanMode` is the whole of plan mode's enforcement: plan mode passes
 // only `--permission-mode plan` with no tool denial, so this prompt is the
 // gate. A remembered grant is stored under the bare tool name (non-Bash

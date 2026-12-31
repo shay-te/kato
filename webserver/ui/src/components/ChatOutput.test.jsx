@@ -139,3 +139,19 @@ test('non-chat markdown stays code, Codex SVG previews stay static, and script c
   fireEvent.click(screen.getByText('Preview'));
   expect(screen.getByTitle('HTML preview')).toBeTruthy();
 });
+
+test.each([
+  ['ExitPlanMode', 'Keep planning — do not start implementing yet.', 'Planning continues', false],
+  ['ExitPlanMode', [{ type: 'text', text: 'Keep planning — do not start implementing yet.' }], 'Planning continues', false],
+  ['ExitPlanMode', 'Connection lost', 'Failed', true],
+  ['Bash', 'Keep planning — do not start implementing yet.', 'Failed', true],
+])('%s displays %j as %s', (name, content, status, failed) => {
+  const request = { type: 'tool_use', name, id: 'plan', input: {} };
+  const result = { type: 'tool_result', tool_use_id: 'plan', is_error: true, content };
+  render(chat([
+    { type: 'assistant', message: { content: [request] } },
+    { type: 'user', message: { content: [result] } },
+  ]));
+  const summary = screen.getByText(`Output · ${status}`);
+  expect(summary.closest('details').classList.contains('failed')).toBe(failed);
+});

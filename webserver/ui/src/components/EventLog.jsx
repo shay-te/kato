@@ -4,7 +4,7 @@ import Bubble from './Bubble.jsx';
 import Icon from './Icon.jsx';
 import { isAssistantReply, responseDocument } from './browserDocument.js';
 import CommandOutput from './CommandOutput.jsx';
-import { chatActivity } from './chatActivity.js';
+import { chatActivity, toolActivity } from './chatActivity.js';
 import StickyHeader from './StickyHeader.jsx';
 import CopyResponseButton from './CopyResponseButton.jsx';
 import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
@@ -840,7 +840,7 @@ function assistantBubbles(raw, index, onOpenFile, tools, taskId) {
       const copyBtn = details ? (
         <ToolCopyButton text={stripToolDetailPrefixes(details)} />
       ) : null;
-      const activity = tools.get(block.id);
+      const activity = toolActivity(tools, block);
       const output = activity && <CommandOutput taskId={taskId} activity={activity} />;
       toolBubbles.push(
         <Bubble

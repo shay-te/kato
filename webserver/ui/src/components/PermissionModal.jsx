@@ -3,6 +3,7 @@ import {
   unpackPermissionEnvelope,
   decisionCommandFor,
   isHighRiskActionGuard,
+  KEEP_PLANNING_REASON,
   NEVER_REMEMBERED_TOOLS,
   TIMED_GRANT_MINUTES,
   isTimedGrantEligible,
@@ -314,7 +315,7 @@ export default function PermissionModal({
           // still planning instead of just being refused.
           onKeepPlanning={(feedback) => onDecide({
             allow: false,
-            rationale: feedback || 'Keep planning — do not start implementing yet.',
+            rationale: feedback || KEEP_PLANNING_REASON,
             remember: false,
             requestId,
             toolName,
