@@ -4,7 +4,7 @@ Owns only the Kato-specific persistence: the filename + workspace
 layout (``<workspace>/resume_prompt.md``) and the atomic write. The
 generic snapshot renderer (``ResumePromptInputs`` / ``render_resume_prompt``
 / ``build_inputs_from_session``) lives in
-``agent_core_lib.agent_core_lib.helpers.resume_prompt_utils``; the cadence
+``agent_core_lib.helpers.resume_prompt_utils``; the cadence
 + lifecycle live in ``ResumePromptWatcher``.
 """
 from __future__ import annotations

@@ -32,7 +32,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 
 # ---------------------------------------------------------------------------
 # Shared stub session for the session-manager surface.
@@ -109,7 +109,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # this file fails, this one usually does too — but its failure
         # message is the most useful because it pins the end-to-end
         # guarantee in a single test.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -176,7 +176,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # is gone. ``_load_persisted_records`` MUST demote ACTIVE →
         # TERMINATED on boot. Without this, the UI would claim a tab
         # is "active" with no subprocess behind it.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
             SESSION_STATUS_ACTIVE,
             SESSION_STATUS_TERMINATED,
@@ -212,7 +212,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # If one record on disk is corrupt, the manager must boot
         # anyway. A single bad JSON file should NOT take out every
         # other task's restart.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -242,7 +242,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # JSON-but-not-an-object on disk (a list, a string, a number)
         # must not crash boot. Tests the ``isinstance(payload, dict)``
         # filter in ``_load_persisted_records``.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -258,7 +258,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
     def test_flow_restart_with_empty_task_id_record_skipped(self) -> None:
         # Records with no task_id can't be addressed — the manager
         # must drop them rather than register an unreachable record.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -278,7 +278,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # First-ever boot: state_dir doesn't exist yet. The manager
         # must create it (or boot fails before the operator can even
         # open a tab).
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as parent:
@@ -317,7 +317,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # then calls ``load_history_events`` to read the JSONL off
         # disk. Lock that this returns user+assistant turns in the
         # order they were written.
-        from claude_core_lib.claude_core_lib.session.history import (
+        from claude_core_lib.session.history import (
             load_history_events,
         )
         with tempfile.TemporaryDirectory() as td:
@@ -359,7 +359,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
     def test_flow_restart_history_replays_orchestration_user_prompts(self) -> None:
         # Kato's autonomous-flow user prompts (Security guardrails, etc)
         # must show up after restart so the chat keeps the full prompt.
-        from claude_core_lib.claude_core_lib.session.history import (
+        from claude_core_lib.session.history import (
             load_history_events,
         )
         with tempfile.TemporaryDirectory() as td:
@@ -402,7 +402,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # If the JSONL is gone (``~/.claude`` wiped, machine moved),
         # the SSE replay must return ``[]`` so the UI shows an idle
         # tab rather than crashing the stream.
-        from claude_core_lib.claude_core_lib.session.history import (
+        from claude_core_lib.session.history import (
             load_history_events,
         )
         with tempfile.TemporaryDirectory() as td:
@@ -418,7 +418,7 @@ class FlowRestartMidWorkTests(unittest.TestCase):
         # record itself returns leading/trailing whitespace from
         # ``from_dict``, the resume id check would treat it as a real
         # id and try to ``--resume "  abc  "`` which fails ugly.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -443,7 +443,7 @@ class FlowRestartMultiTaskTests(unittest.TestCase):
     """Operator typically has 3-5 active tabs. Restart must restore all."""
 
     def test_flow_restart_rehydrates_every_persisted_task(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -463,7 +463,7 @@ class FlowRestartMultiTaskTests(unittest.TestCase):
     def test_flow_restart_one_corrupt_record_does_not_block_others(self) -> None:
         # Critical operator-UX guarantee: if a single record on disk
         # was hand-edited badly, EVERY other tab must still come back.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:

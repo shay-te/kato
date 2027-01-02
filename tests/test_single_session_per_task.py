@@ -27,9 +27,11 @@ import types
 import unittest
 from unittest.mock import Mock
 
+from tests.agent_libs import python_files
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANAGER_PATH = (
-    REPO_ROOT / 'claude_core_lib' / 'claude_core_lib' / 'session' / 'manager.py'
+    REPO_ROOT / 'agent-core-lib' / 'claude_core_lib' / 'session' / 'manager.py'
 )
 
 
@@ -38,7 +40,7 @@ class NoAutomaticNewSessionTests(unittest.TestCase):
 
     def test_start_new_chat_is_only_called_from_the_operator_route(self) -> None:
         callers = []
-        for path in REPO_ROOT.rglob('*.py'):
+        for path in python_files(REPO_ROOT):
             parts = set(path.parts)
             if parts & {'node_modules', '.venv', 'build', 'dist', 'outputs'}:
                 continue
@@ -55,7 +57,7 @@ class NoAutomaticNewSessionTests(unittest.TestCase):
         self.assertEqual(
             sorted(callers),
             [
-                'claude_core_lib/claude_core_lib/session/manager.py',
+                'agent-core-lib/claude_core_lib/session/manager.py',
                 'kato_core_lib/data_layers/service/agent_session_router.py',
                 'webserver/kato_webserver/app.py',
             ],
@@ -111,7 +113,7 @@ class DriftedSessionIsDiscardedTests(unittest.TestCase):
     """A live process that isn't the pinned conversation gets dropped."""
 
     def _manager(self):
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         manager = ClaudeSessionManager.__new__(ClaudeSessionManager)

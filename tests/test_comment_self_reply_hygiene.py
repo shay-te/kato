@@ -28,7 +28,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+from claude_core_lib.cli_client import ClaudeCliClient
 from kato_core_lib.data_layers.service.review_comment_service import (
     ReviewCommentService,
 )

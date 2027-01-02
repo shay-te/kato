@@ -108,9 +108,9 @@ for _plib in ("youtrack_core_lib", "github_core_lib", "bitbucket_core_lib",
               "gitlab_core_lib", "azure_devops_core_lib", "jira_core_lib"):
     datas += _tree(REPO / _plib / _plib / "config", f"{_plib}/{_plib}/config")
 for _asset in ("Dockerfile", "init-firewall.sh", "entrypoint.sh"):            # sandbox image assets
-    _p = REPO / "sandbox_core_lib/sandbox_core_lib" / _asset
+    _p = REPO / "agent-core-lib/sandbox_core_lib" / _asset
     if _p.exists():
-        datas.append((str(_p), "sandbox_core_lib/sandbox_core_lib"))
+        datas.append((str(_p), "sandbox_core_lib"))
 datas += _tree(REPO / "tools", "tools")        # kato shells to these
 datas += _tree(REPO / "scripts", "scripts")
 
@@ -143,12 +143,13 @@ if not INCLUDE_SECURITY_SCANNERS:
 
 a = Analysis(
     ["kato_sidecar.py"],
-    # REPO resolves the FLAT core-libs (REPO/<lib>/__init__.py). kato_webserver
+    # REPO resolves the FLAT core-libs (REPO/<lib>/__init__.py), agent-core-lib
+    # the agent libraries (its own repository inside this one). kato_webserver
     # lives one level deeper (REPO/webserver/kato_webserver), so its source root
     # must be on pathex too — otherwise PyInstaller's static graph can't follow
     # the lazy `import kato_webserver` in main.py (it doesn't run the PEP-660
     # editable meta-finder, only plain sys.path/pathex resolution).
-    pathex=[str(REPO), str(REPO / "webserver")],
+    pathex=[str(REPO), str(REPO / "webserver"), str(REPO / "agent-core-lib")],
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,

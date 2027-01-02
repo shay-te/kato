@@ -175,11 +175,11 @@ describe('CommitDiffModal — close', () => {
 
   test('clicking the backdrop dispatches onClose', () => {
     fetchRepoCommitDiff.mockReturnValue(new Promise(() => {}));
-    const { container, onClose } = renderModal();
+    const { onClose } = renderModal();
 
     // The backdrop is the role="dialog" outer wrapper; clicking it
     // (not the inner panel) closes via the onClick handler.
-    const backdrop = container.querySelector('.adopt-session-modal-backdrop');
+    const backdrop = document.body.querySelector('.adopt-session-modal-backdrop');
     fireEvent.click(backdrop);
 
     expect(onClose).toHaveBeenCalled();

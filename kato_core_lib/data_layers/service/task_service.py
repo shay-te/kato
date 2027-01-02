@@ -11,7 +11,7 @@ from kato_core_lib.helpers.kato_config_utils import (
     configured_state_value,
     parse_issue_states,
 )
-from utils_core_lib.utils_core_lib.text_utils import alphanumeric_lower_text
+from utils_core_lib.text_utils import alphanumeric_lower_text
 
 
 class TaskService(Service):
@@ -142,6 +142,11 @@ class TaskService(Service):
 
     def add_pull_request_comment(self, issue_id: str, pull_request_url: str) -> None:
         self.add_comment(issue_id, f'Pull request created: {pull_request_url}')
+
+    @property
+    def project(self) -> str:
+        """The tracker project kato is configured for ('' = none named)."""
+        return str(getattr(self._config, 'project', '') or '')
 
     def supports_tags(self, issue_id: str) -> bool:
         """Whether ``issue_id``'s platform has real tags a mirrored tag can go on.

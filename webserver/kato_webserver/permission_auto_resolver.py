@@ -17,7 +17,7 @@ ask nothing there answers still waits for a person.
 from __future__ import annotations
 
 from flask import Flask
-from utils_core_lib.utils_core_lib.tick_thread import TickThread
+from utils_core_lib.tick_thread import TickThread
 
 from kato_webserver.app import _pending_permission_tool_by_task
 

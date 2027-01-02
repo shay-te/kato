@@ -20,7 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from agent_core_lib.session.record import AgentSessionRecord
 from kato_webserver import app as app_module
 
 
@@ -127,7 +127,7 @@ class CodexChatIsListedTests(unittest.TestCase):
     """The restored chat must also appear in the Codex tab's chat list."""
 
     def test_the_records_backend_scopes_the_chat_list(self) -> None:
-        from agent_core_lib.agent_core_lib.session.backend_chats import (
+        from agent_core_lib.session.backend_chats import (
             parked_chat,
         )
         record = AgentSessionRecord(

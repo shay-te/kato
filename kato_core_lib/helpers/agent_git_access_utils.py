@@ -21,7 +21,7 @@ value or an unreadable settings file all mean strict.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.helpers.command_floor import (
+from agent_core_lib.helpers.command_floor import (
     GIT_ACCESS_LOCAL,
     GIT_ACCESS_STRICT,
 )

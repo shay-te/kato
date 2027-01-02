@@ -40,13 +40,13 @@ _FAKE_CLI = textwrap.dedent('''\
 _PROBES = textwrap.dedent('''\
     import sys
     sys.path.insert(0, {repo!r})
-    from claude_core_lib.claude_core_lib.helpers import effort_levels, offered_models, remote_control
-    from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
-    from codex_core_lib.codex_core_lib.cli_client import CodexCliClient
-    from grok_core_lib.grok_core_lib.cli_client import GrokCliClient
-    from grok_core_lib.grok_core_lib.helpers import effort_levels as grok_effort, model_catalog as grok_models
-    from opencode_core_lib.opencode_core_lib.cli_client import OpenCodeCliClient
-    from opencode_core_lib.opencode_core_lib.session.history import run_store_command
+    from claude_core_lib.helpers import effort_levels, offered_models, remote_control
+    from claude_core_lib.cli_client import ClaudeCliClient
+    from codex_core_lib.cli_client import CodexCliClient
+    from grok_core_lib.cli_client import GrokCliClient
+    from grok_core_lib.helpers import effort_levels as grok_effort, model_catalog as grok_models
+    from opencode_core_lib.cli_client import OpenCodeCliClient
+    from opencode_core_lib.session.history import run_store_command
     from kato_core_lib.helpers import agent_version_utils
     import os
     claude, codex, grok, opencode = {claude!r}, {codex!r}, {grok!r}, {opencode!r}

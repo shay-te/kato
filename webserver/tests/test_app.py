@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 from kato_webserver.app import (
     UI_BUILD_HEADER,
     ui_build_id,
@@ -791,7 +791,7 @@ class WebserverAppTests(unittest.TestCase):
 
     def test_post_message_respawns_when_live_agent_session_id_drifted(self):
         import tempfile
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -1649,7 +1649,7 @@ class SafeguardFallbackTests(unittest.TestCase):
                 self.calls.append(kwargs)
 
         with tempfile.TemporaryDirectory() as state_dir:
-            from claude_core_lib.claude_core_lib.session.manager import (
+            from claude_core_lib.session.manager import (
                 ClaudeSessionManager,
             )
             manager = ClaudeSessionManager(
@@ -1712,7 +1712,7 @@ class ModelEndpointTests(unittest.TestCase):
         # When the chat runner is configured with a model (KATO_CLAUDE_MODEL),
         # /api/models must flag THAT model as default — that's the one spawn falls
         # back to when a task has no override, and the composer selects it.
-        from claude_core_lib.claude_core_lib.helpers.model_catalog import reset_models_cache
+        from claude_core_lib.helpers.model_catalog import reset_models_cache
         reset_models_cache()
         self.addCleanup(reset_models_cache)
         runner = SimpleNamespace(_defaults=SimpleNamespace(binary='claude', model='opus'))
@@ -1722,7 +1722,7 @@ class ModelEndpointTests(unittest.TestCase):
         self.assertEqual(defaults, ['opus'])  # moved off sonnet onto the configured opus
 
     def test_models_default_unchanged_when_no_runner_model_configured(self):
-        from claude_core_lib.claude_core_lib.helpers.model_catalog import reset_models_cache
+        from claude_core_lib.helpers.model_catalog import reset_models_cache
         reset_models_cache()
         self.addCleanup(reset_models_cache)
         # No runner / empty model => CLI default kept (sonnet).
@@ -1737,7 +1737,7 @@ class ModelEndpointTests(unittest.TestCase):
         # keep the stale discovery flag (sonnet) — that would claim a model
         # that will not run. The configured value itself is surfaced as the
         # flagged entry, because spawn passes it verbatim.
-        from claude_core_lib.claude_core_lib.helpers.model_catalog import reset_models_cache
+        from claude_core_lib.helpers.model_catalog import reset_models_cache
         reset_models_cache()
         self.addCleanup(reset_models_cache)
         runner = SimpleNamespace(
@@ -2186,7 +2186,7 @@ class ChatEffortDefaultTests(unittest.TestCase):
         # End-to-end: a tab whose subprocess has exited respawns, and the
         # runner is handed an explicit effort (not '').
         import tempfile
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -2421,7 +2421,7 @@ class AdoptSessionIsBackendScopedTests(unittest.TestCase):
         return app
 
     def _record(self, backend='claude', session_id='claude-1'):
-        from agent_core_lib.agent_core_lib.session.record import (
+        from agent_core_lib.session.record import (
             AgentSessionRecord,
         )
         return AgentSessionRecord(
@@ -2486,8 +2486,8 @@ class ModelListsFollowTheAgentTabTests(unittest.TestCase):
     for the configured backend. ``?backend=`` names the agent tab on show."""
 
     def setUp(self):
-        from claude_core_lib.claude_core_lib.helpers.model_catalog import reset_models_cache as reset_claude
-        from codex_core_lib.codex_core_lib.helpers.model_catalog import reset_models_cache as reset_codex
+        from claude_core_lib.helpers.model_catalog import reset_models_cache as reset_claude
+        from codex_core_lib.helpers.model_catalog import reset_models_cache as reset_codex
         for reset in (reset_claude, reset_codex):
             reset()
             self.addCleanup(reset)

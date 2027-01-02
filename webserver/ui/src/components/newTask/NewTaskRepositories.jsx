@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { usePickerData } from '../../hooks/usePickerData.js';
 import { fetchInventoryRepositories } from '../../api.js';
 import { repositoryChoices, toggleRepository } from './newTaskHelpers.js';
+import NewTaskRepositorySets from './NewTaskRepositorySets.jsx';
 import { SETTINGS_TAB_REPOSITORIES } from '../../constants/settingsTabs.js';
 
 // Every repository kato knows — every one under the repository folder,
@@ -42,6 +43,11 @@ export default function NewTaskRepositories({ selected, onChange, onOpenSettings
         Repositories
         <span className="new-task-repos-count">{countLabel}</span>
       </h4>
+      <NewTaskRepositorySets
+        selected={selected}
+        known={(data?.repositories || []).map((repository) => String(repository.id))}
+        onChange={onChange}
+      />
       <input
         type="search"
         className="new-task-repos-filter"

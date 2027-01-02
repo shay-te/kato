@@ -45,7 +45,6 @@ build-backend = "setuptools.build_meta"
 include = [
   "kato_core_lib*",
   "repository_core_lib*",
-  "sandbox_core_lib*",
   "task_core_lib*",
   "youtrack_core_lib*",
   "github_core_lib*",
@@ -55,19 +54,9 @@ include = [
   "jira_core_lib*",
   "hydra_plugins*",
   "vcs_provider_contracts*",
-  "agent_provider_contracts*",
-  "agent_backend_core_lib*",
-  "claude_core_lib*",
-  "codex_core_lib*",
-  "grok_core_lib*",
-  "opencode_core_lib*",
-  "bedrock_core_lib*",
   "git_core_lib*",
-  "openhands_core_lib*",
-  "agent_core_lib*",
   "security_scanner_core_lib*",
   "openrouter_core_lib*",
-  "provider_client_base*",
   "review_loop_core_lib*",
   "multi_chat_core_lib*",
   "plan_queue_core_lib*",
@@ -76,17 +65,11 @@ include = [
   "google_docs_core_lib*",
   "slack_core_lib*",
   "container_core_lib*",
-  "agent_skills_core_lib*",
   "workspace_core_lib*",
-  "utils_core_lib*",
 ]
 
 [tool.setuptools.package-data]
 "kato_core_lib.templates.email" = ["*.j2"]
-# Dockerfile + entrypoint scripts ship with the sandbox image
-# build path; without this they would not be installed when
-# sandbox_core_lib is consumed via wheel.
-"sandbox_core_lib.sandbox_core_lib" = ["Dockerfile", "*.sh"]
 "youtrack_core_lib.youtrack_core_lib.config" = ["*.yaml"]
 "github_core_lib.github_core_lib.config" = ["*.yaml"]
 "bitbucket_core_lib.bitbucket_core_lib.config" = ["*.yaml"]

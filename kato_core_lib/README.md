@@ -84,7 +84,7 @@ for the sandbox attack-map + residuals.
 
 ```
 tests/                                                   ← kato tests
-sandbox_core_lib/sandbox_core_lib/tests/                 ← sandbox tests (run alongside)
+agent-core-lib/sandbox_core_lib/tests/                 ← sandbox tests (run alongside)
 webserver/tests/                                         ← Flask app tests
 webserver/ui/src/**/*.test.js                            ← React UI tests
 ```

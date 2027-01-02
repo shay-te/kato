@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 from workspace_core_lib.workspace_core_lib.data_layers.data.workspace_record import (
     SUPPORTED_WORKSPACE_STATUSES,
     WORKSPACE_STATUS_ACTIVE,

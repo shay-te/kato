@@ -61,6 +61,7 @@ export default function SessionHeader({
   onTicketStateChanged,
   browserOpen,
   onToggleBrowser,
+  onNewChatTab,
   // The tab's own delete (App's ``doForgetTask``), for Hand over's "also
   // delete it from my tasks". Not given: that option is not offered.
   onRemoveTask = null,
@@ -555,10 +556,26 @@ export default function SessionHeader({
           </button>
           <HandOverButton taskId={session.task_id} onRemoveHere={onRemoveTask} />
           {stopOrResumeButton}
+          {/* The right pane: neither git nor the task's lifecycle. */}
+          <HeaderSeparator />
+          <NewChatButton onOpen={onNewChatTab} />
           <BrowserToggle open={browserOpen} onToggle={onToggleBrowser} />
         </div>
       </header>
     </>
+  );
+}
+
+function NewChatButton({ onOpen }) {
+  const hint = onOpen
+    ? 'New chat tab · another chat on this task, in the right pane'
+    : 'Select a task to open a chat tab.';
+  return (
+    <button type="button" className="session-action" aria-label="Open a new chat tab"
+      data-tooltip={hint} disabled={!onOpen} tabIndex={onOpen ? undefined : -1} onClick={onOpen}>
+      <Icon name="comment" />
+      <Icon name="plus" className="browser-add-plus" />
+    </button>
   );
 }
 
@@ -633,6 +650,8 @@ export function SessionHeaderPlaceholder() {
         {buttons.slice(1, 8).map(placeholderButton)}
         <HeaderSeparator />
         {buttons.slice(8).map(placeholderButton)}
+        <HeaderSeparator />
+        <NewChatButton />
         <BrowserToggle />
       </div>
     </header>

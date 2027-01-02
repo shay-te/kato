@@ -30,7 +30,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from agent_provider_contracts.agent_provider_contracts.cli_transport_layout import (
+from agent_provider_contracts.cli_transport_layout import (
     REQUIRED_FILES,
     REQUIRED_MEMBERS,
     REQUIRED_NAMES,
@@ -40,7 +40,10 @@ from agent_provider_contracts.agent_provider_contracts.cli_transport_layout impo
     for_agent,
 )
 
+from tests.agent_libs import AGENT_LIBS_DIR
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+_LIBS = _REPO_ROOT / AGENT_LIBS_DIR
 
 #: lib package → class-name stem.
 TRANSPORTS = {
@@ -113,7 +116,7 @@ _BINARY_DEFAULTS = ('claude', 'codex', 'grok', 'opencode')
 
 
 def _module(lib: str, dotted: str):
-    return importlib.import_module(f'{lib}.{lib}' + (f'.{dotted}' if dotted else ''))
+    return importlib.import_module(lib + (f'.{dotted}' if dotted else ''))
 
 
 def _client(lib: str):
@@ -165,7 +168,7 @@ class LayoutTests(unittest.TestCase):
             for relative in REQUIRED_FILES:
                 with self.subTest(lib=lib, file=relative):
                     self.assertTrue(
-                        (_REPO_ROOT / lib / relative.replace('<pkg>', lib)).is_file(),
+                        (_LIBS / lib / relative.replace('<pkg>/', '')).is_file(),
                         f'{lib} is missing {relative}',
                     )
 
@@ -175,7 +178,7 @@ class LayoutTests(unittest.TestCase):
             if relative.startswith('<pkg>/')
         }
         for lib in TRANSPORTS:
-            package = _REPO_ROOT / lib / lib
+            package = _LIBS / lib
             present = {
                 str(path.relative_to(package)) for path in package.rglob('*.py')
                 if 'tests' not in path.relative_to(package).parts
@@ -192,7 +195,7 @@ class LayoutTests(unittest.TestCase):
         for lib, extras in _DECLARED_EXTRA_MODULES.items():
             for relative in extras:
                 with self.subTest(lib=lib, module=relative):
-                    self.assertTrue((_REPO_ROOT / lib / lib / relative).is_file())
+                    self.assertTrue((_LIBS / lib / relative).is_file())
 
 
 class PublicNameTests(unittest.TestCase):
@@ -272,8 +275,8 @@ class ClientClassParityTests(unittest.TestCase):
                 self.assertIn('fixed', fixed._build_command(**options))
 
     def test_only_the_shared_client_reads_the_configured_model(self) -> None:
-        paths = [_REPO_ROOT / lib / lib / 'cli_client.py' for lib in TRANSPORTS]
-        paths.append(_REPO_ROOT / 'agent_core_lib/agent_core_lib/per_turn_cli_shared.py')
+        paths = [_LIBS / lib / 'cli_client.py' for lib in TRANSPORTS]
+        paths.append(_REPO_ROOT / 'agent-core-lib/agent_core_lib/per_turn_cli_shared.py')
         violations = []
         for path in paths:
             tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
@@ -342,9 +345,9 @@ class HelperModuleParityTests(unittest.TestCase):
 
     def test_the_shared_helpers_expose_the_same_names_and_signatures(self) -> None:
         for module in self._HELPERS:
-            reference = _public_api(_REPO_ROOT / 'claude_core_lib' / 'claude_core_lib' / module)
+            reference = _public_api(_LIBS / 'claude_core_lib' / module)
             for lib in TRANSPORTS:
-                api = _public_api(_REPO_ROOT / lib / lib / module)
+                api = _public_api(_LIBS / lib / module)
                 with self.subTest(lib=lib, module=module):
                     self.assertEqual(set(api), set(reference))
                 for name in sorted(set(api) & set(reference)):

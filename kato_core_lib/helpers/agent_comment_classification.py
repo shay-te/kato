@@ -23,7 +23,7 @@ must never move into a core-lib.
 from __future__ import annotations
 
 from kato_core_lib.data_layers.data.fields import TaskCommentFields
-from utils_core_lib.utils_core_lib.text_utils import (
+from utils_core_lib.text_utils import (
     condensed_lower_text,
     normalized_text,
     text_from_mapping,

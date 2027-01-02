@@ -142,7 +142,7 @@ class FlowReviewCommentFixModeSpawnTests(unittest.TestCase):
         # Performance + clarity: a single-comment batch should use the
         # simpler singular prompt, not the batch builder which adds
         # batching ceremony.
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
 
         manager = MagicMock()
         manager.get_session.return_value = None
@@ -179,7 +179,7 @@ class FlowReviewCommentFixModeSpawnTests(unittest.TestCase):
     def test_flow_fix_mode_batch_comments_use_batch_prompt_builder(self) -> None:
         # Two-or-more comments → batch builder. The batch builder
         # includes batching context that the singular builder doesn't.
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
 
         manager = MagicMock()
         manager.get_session.return_value = None

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
+from sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 from kato_core_lib.data_layers.data.release_note_source import ReleaseNoteSource
 from kato_core_lib.helpers.logging_utils import configure_logger

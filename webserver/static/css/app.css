@@ -3168,6 +3168,16 @@ button#session-task-summary:hover {
   pointer-events: none;
 }
 
+.browser-rename {
+  width: 16ch;
+  font: inherit;
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(10, 132, 255, 0.55);
+  border-radius: 4px;
+  padding: 0 6px;
+}
+
 .browser-drop {
   position: absolute;
   inset: 8px;
@@ -10820,7 +10830,7 @@ body.kato-resizing {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 1100;
 }
 
 .adopt-session-modal {
@@ -13544,8 +13554,7 @@ select.settings-drawer-input.is-compact {
   margin-top: 10px;
 }
 
-.credential-guide__summary,
-.settings-drawer-advanced > summary {
+.credential-guide__summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -13554,13 +13563,11 @@ select.settings-drawer-input.is-compact {
   list-style: none;
 }
 
-.credential-guide__summary::-webkit-details-marker,
-.settings-drawer-advanced > summary::-webkit-details-marker {
+.credential-guide__summary::-webkit-details-marker {
   display: none;
 }
 
-.credential-guide__summary::before,
-.settings-drawer-advanced > summary::before {
+.credential-guide__summary::before {
   content: "";
   flex: 0 0 auto;
   width: 6px;
@@ -13571,30 +13578,40 @@ select.settings-drawer-input.is-compact {
   transition: transform 0.15s;
 }
 
-.credential-guide__how[open] > .credential-guide__summary::before,
-.settings-drawer-advanced[open] > summary::before {
+.credential-guide__how[open] > .credential-guide__summary::before {
   transform: rotate(45deg);
 }
 
-.settings-drawer-advanced {
-  margin: 6px 0 14px;
-  padding: 12px 16px;
-  border: 1px solid #2a2a2a;
-  border-radius: 16px;
+.settings-view-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0;
+  border-bottom: 1px solid #2a2a2a;
 }
 
-.settings-drawer-advanced > summary {
+.settings-view-tab {
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
   font-size: 13px;
+  color: #a3a3a3;
+  cursor: pointer;
 }
 
-.settings-drawer-advanced-hint {
-  margin-left: auto;
-  font-size: 12px;
-  color: #737373;
+.settings-view-tab:hover {
+  color: #f5f5f7;
 }
 
-.settings-drawer-advanced[open] > .settings-drawer-fields {
-  margin-top: 12px;
+.settings-view-tab.is-active {
+  border-bottom-color: #0a84ff;
+  color: #f5f5f7;
+}
+
+.settings-action-guard-audit[hidden] {
+  display: none;
 }
 
 .credential-guide__location {
@@ -15159,12 +15176,17 @@ button.agent-map-card:not(:last-child)::after {
   color: rgba(245, 245, 247, 0.65);
 }
 
+.review-loop-times {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 .review-loop-total {
   display: flex;
   gap: 8px;
   margin: 0;
   padding: 8px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   color: rgba(245, 245, 247, 0.65);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -15432,7 +15454,9 @@ button.agent-map-card:not(:last-child)::after {
 }
 
 .review-loop-round-outcome {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -17621,4 +17645,50 @@ a.plan-pr:hover {
 
 .task-group-menu .task-dependencies {
   width: min(22em, 70vw);
+}
+
+.new-task-ticket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.new-task-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.new-task-sets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.new-task-set {
+  display: inline-flex;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  opacity: 0.75;
+}
+.new-task-set button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px 8px;
+}
+.new-task-set.active {
+  opacity: 1;
+  font-weight: 600;
+}
+
+.new-task-sets-save {
+  display: flex;
+  gap: 6px;
+}
+.new-task-sets-save input {
+  flex: 1;
+  min-width: 0;
 }

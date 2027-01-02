@@ -26,7 +26,7 @@ now failed twice in production in two different ways (a Jira
 
 import unittest
 
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 
 from kato_core_lib.helpers.review_comment_utils import (
     KATO_REVIEW_COMMENT_ANSWER_PREFIX,
@@ -140,7 +140,7 @@ class ProviderAuthorIdTests(unittest.TestCase):
         self.assertEqual(ReviewComment().author_id, '')
 
     def test_author_id_survives_the_shared_builder(self):
-        from provider_client_base.provider_client_base.pull_request_client_base import (
+        from provider_client_base.pull_request_client_base import (
             PullRequestClientBase,
         )
         comment = PullRequestClientBase._review_comment_from_values(

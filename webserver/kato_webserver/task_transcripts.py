@@ -8,9 +8,9 @@ this is the one.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
-from agent_core_lib.agent_core_lib.session.backend_chats import parked_chat
-from claude_core_lib.claude_core_lib.session.history import find_session_file
+from agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.session.backend_chats import parked_chat
+from claude_core_lib.session.history import find_session_file
 
 _CLAUDE = AgentBackend.CLAUDE.value
 

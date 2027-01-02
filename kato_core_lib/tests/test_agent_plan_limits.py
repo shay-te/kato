@@ -19,7 +19,7 @@ class AgentPlanLimitsTests(unittest.TestCase):
             self.assertIn('next run', answer['note'])
 
     def test_codex_reads_its_own_rollouts_by_default(self):
-        with mock.patch('codex_core_lib.codex_core_lib.helpers.plan_limits.codex_plan_limits',
+        with mock.patch('codex_core_lib.helpers.plan_limits.codex_plan_limits',
                         return_value={'plan': 'pro'}):
             self.assertEqual(agent_plan_limits('codex')['limits'], {'plan': 'pro'})
 

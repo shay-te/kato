@@ -3146,6 +3146,16 @@ button#session-task-summary:hover { text-decoration: underline; }
   pointer-events: none;
 }
 
+.browser-rename {
+  width: 16ch;
+  font: inherit;
+  color: $C-NEUTRAL-96;
+  background: $C-NEUTRAL-100-A10;
+  border: 1px solid $C-CYAN-52-A55;
+  border-radius: $SPACE-4;
+  padding: 0 $SPACE-6;
+}
+
 .browser-drop {
   position: absolute;
   inset: $SPACE-8;
@@ -10852,7 +10862,9 @@ $FILES-PANE-INSET: $SPACE-6;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  // Above an agent's question (.modal, 1000): a picker the operator opened
+  // while answering it must not end up behind it.
+  z-index: 1100;
 }
 
 .adopt-session-modal {
@@ -13436,8 +13448,7 @@ select.settings-drawer-input.is-compact {
 
 // A disclosure inside a card: its own chevron, inside the padding (the
 // browser's marker sat outside the card's edge).
-.credential-guide__summary,
-.settings-drawer-advanced > summary {
+.credential-guide__summary {
   display: flex;
   align-items: center;
   gap: $SPACE-8;
@@ -13446,11 +13457,9 @@ select.settings-drawer-input.is-compact {
   list-style: none;
 }
 
-.credential-guide__summary::-webkit-details-marker,
-.settings-drawer-advanced > summary::-webkit-details-marker { display: none; }
+.credential-guide__summary::-webkit-details-marker { display: none; }
 
-.credential-guide__summary::before,
-.settings-drawer-advanced > summary::before {
+.credential-guide__summary::before {
   content: '';
   flex: 0 0 auto;
   width: 6px;
@@ -13461,22 +13470,36 @@ select.settings-drawer-input.is-compact {
   transition: transform 0.15s;
 }
 
-.credential-guide__how[open] > .credential-guide__summary::before,
-.settings-drawer-advanced[open] > summary::before { transform: rotate(45deg); }
+.credential-guide__how[open] > .credential-guide__summary::before { transform: rotate(45deg); }
 
-// "Workflow states" in a provider tab: optional fields, folded away.
-.settings-drawer-advanced {
-  margin: $SPACE-6 0 $SPACE-14;
-  padding: $SPACE-12 $SPACE-16;
-  border: 1px solid $C-NEUTRAL-16;
-  border-radius: $RADIUS-16;
+// The General / Advanced switch of a settings page.
+.settings-view-tabs {
+  display: flex;
+  gap: $SPACE-4;
+  margin: $SPACE-14 0;
+  border-bottom: 1px solid $C-NEUTRAL-16;
 }
 
-.settings-drawer-advanced > summary { font-size: $TEXT-13; }
+.settings-view-tab {
+  margin-bottom: -1px;
+  padding: $SPACE-8 $SPACE-14;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: $TEXT-13;
+  color: $C-NEUTRAL-64;
+  cursor: pointer;
+}
 
-.settings-drawer-advanced-hint { margin-left: auto; font-size: $TEXT-12; color: $C-NEUTRAL-45; }
+.settings-view-tab:hover { color: $C-NEUTRAL-96; }
 
-.settings-drawer-advanced[open] > .settings-drawer-fields { margin-top: $SPACE-12; }
+.settings-view-tab.is-active {
+  border-bottom-color: $C-CYAN-52;
+  color: $C-NEUTRAL-96;
+}
+
+.settings-action-guard-audit[hidden] { display: none; }
 
 .credential-guide__location {
   margin: $SPACE-8 0 0;
@@ -14966,12 +14989,17 @@ button.agent-map-card {
   color: $C-NEUTRAL-96-A65;
 }
 
+.review-loop-times {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid $C-NEUTRAL-100-A06;
+}
+
 .review-loop-total {
   display: flex;
   gap: $SPACE-8;
   margin: 0;
   padding: $SPACE-8 $SPACE-20;
-  border-bottom: 1px solid $C-NEUTRAL-100-A06;
   color: $C-NEUTRAL-96-A65;
   font-size: $TEXT-12;
   font-variant-numeric: tabular-nums;
@@ -15205,8 +15233,12 @@ button.agent-map-card {
 .review-loop-round-duration.is-live { color: $C-NEUTRAL-79; }
 
 .review-loop-round-outcome {
-  flex-shrink: 0;
+  // A long outcome is cut with "…" (all of it on hover), never past the card.
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+
   font-size: $TEXT-11;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -16915,3 +16947,16 @@ a.plan-pr:hover { text-decoration: underline; }
 }
 
 .task-group-menu .task-dependencies { width: min(22em, 70vw); }
+
+.new-task-ticket { display: flex; align-items: center; gap: 8px; }
+.new-task-sets { display: flex; flex-direction: column; gap: 6px; }
+.new-task-sets-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.new-task-set {
+  display: inline-flex;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  opacity: 0.75;
+  button { background: none; border: 0; color: inherit; cursor: pointer; padding: 2px 8px; }
+  &.active { opacity: 1; font-weight: 600; }
+}
+.new-task-sets-save { display: flex; gap: 6px; input { flex: 1; min-width: 0; } }

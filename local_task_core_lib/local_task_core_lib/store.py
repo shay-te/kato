@@ -27,8 +27,8 @@ from local_task_core_lib.local_task_core_lib.data.local_task import (
     LocalTask,
     LocalTaskState,
 )
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
-from utils_core_lib.utils_core_lib.file_lock import exclusive_file_lock
+from utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.file_lock import exclusive_file_lock
 
 DEFAULT_ID_PREFIX = 'LOCAL'
 

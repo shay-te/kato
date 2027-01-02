@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import fix_session_id
+from agent_core_lib.helpers.session_id_utils import fix_session_id
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.data.fields import (
     ImplementationFields,
     PullRequestFields,
     TaskFields,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text, text_from_mapping
+from utils_core_lib.text_utils import normalized_text, text_from_mapping
 
 
 def build_pull_request_context(

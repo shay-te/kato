@@ -89,7 +89,7 @@ class ChatHandoffRouteTests(unittest.TestCase):
         records = [_assistant(SUMMARY_TEXT).raw]
         with patch('kato_webserver.app._resolve_agent_session_id', return_value='sess-old'), \
                 patch(
-                    'claude_core_lib.claude_core_lib.session.history.load_history_events',
+                    'claude_core_lib.session.history.load_history_events',
                     return_value=records,
                 ) as load:
             response = self._post(manager)
@@ -101,7 +101,7 @@ class ChatHandoffRouteTests(unittest.TestCase):
         manager = _Manager(events=[])
         with patch('kato_webserver.app._resolve_agent_session_id', return_value='sess-old'), \
                 patch(
-                    'claude_core_lib.claude_core_lib.session.history.load_history_events',
+                    'claude_core_lib.session.history.load_history_events',
                     return_value=[_assistant(SUMMARY_TEXT).raw],
                 ):
             self.assertEqual(self._post(manager).status_code, 200)

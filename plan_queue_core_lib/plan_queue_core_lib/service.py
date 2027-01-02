@@ -19,7 +19,7 @@ import time
 from collections.abc import Sequence
 from typing import Callable
 
-from utils_core_lib.utils_core_lib.tick_thread import TickThread
+from utils_core_lib.tick_thread import TickThread
 
 from plan_queue_core_lib.plan_queue_core_lib.data.plan import (
     FailReason,

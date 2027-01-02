@@ -12,6 +12,7 @@ import { schemaSelectOptions } from './settings/schemaSelectOptions.js';
 import SettingConfirmDialog from './settings/SettingConfirmDialog.jsx';
 import SettingsChoice from './settings/SettingsChoice.jsx';
 import SettingsPanelHead from './settings/SettingsPanelHead.jsx';
+import SettingsViewTabs, { useSettingsView } from './settings/SettingsViewTabs.jsx';
 
 // Generic, schema-driven settings panel. One instance renders ONE
 // section of the ``/api/all-settings`` schema (General, Claude
@@ -33,9 +34,20 @@ export default function SchemaSettingsPanel({ sectionId, highlightKey = '' }) {
     draft, setField, savedAt, saveBarProps, restartRequired,
   } = useSchemaSectionDraft(sectionId);
 
+  // A field tagged with ``panel`` lives in a bespoke tab (see
+  // SchemaFieldGroup) — skipping it here keeps it from rendering twice, with
+  // two independent drafts fighting over one key.
+  const ownFields = (section?.fields || []).filter((f) => !f.panel);
+  const advanced = ownFields.filter((f) => f.advanced);
+  const split = advanced.length > 0 && advanced.length < ownFields.length;
+  const highlighted = ownFields.find((f) => f.key === highlightKey);
+  const [view, setView] = useSettingsView(
+    highlighted ? (highlighted.advanced ? 'advanced' : 'general') : '',
+  );
+
   // When the operator jumps here from the settings search, scroll the matched
   // field into view and flash it so they spot the one they searched for.
-  useFieldHighlight(fieldsRef, highlightKey, [sectionId, section]);
+  useFieldHighlight(fieldsRef, highlightKey, [sectionId, section, view]);
 
   if (loading) {
     return (
@@ -76,11 +88,12 @@ export default function SchemaSettingsPanel({ sectionId, highlightKey = '' }) {
         </div>
       )}
 
-      {/* A field tagged with ``panel`` lives in a bespoke tab (see
-          SchemaFieldGroup) — skipping it here keeps it from rendering
-          twice, with two independent drafts fighting over one key. */}
+      {split && <SettingsViewTabs active={view} onSelect={setView} />}
+
+      {/* One draft and one Save for both views. */}
       <SchemaFieldsBlock
-        fields={section.fields.filter((f) => !f.panel)}
+        fields={ownFields}
+        shows={split ? (f) => Boolean(f.advanced) === (view === 'advanced') : undefined}
         draft={draft}
         setField={setField}
         fieldsRef={fieldsRef}

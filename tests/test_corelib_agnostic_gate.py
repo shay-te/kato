@@ -76,6 +76,10 @@ def _count_kato_lines(lib: str) -> int:
     pkg = os.path.join(_ROOT, lib, lib)
     if not os.path.isdir(pkg):
         pkg = os.path.join(_ROOT, lib)
+    if not os.path.isdir(pkg):
+        pkg = os.path.join(_ROOT, 'agent-core-lib', lib)
+    if not os.path.isdir(pkg):
+        raise AssertionError(f'library not found: {lib}')
     total = 0
     for dirpath, _dirs, files in os.walk(pkg):
         if '__pycache__' in dirpath:

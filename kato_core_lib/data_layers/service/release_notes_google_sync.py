@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 from kato_core_lib.helpers.logging_utils import configure_logger

@@ -829,8 +829,8 @@ describe('SessionHeader — fast prompts', () => {
     const fences = actions
       .map((el, index) => (el.getAttribute('role') === 'separator' ? index : -1))
       .filter((index) => index > -1);
-    expect(fences).toHaveLength(4);
-    const [afterLoop, afterPrompts, beforeGit, afterGit] = fences;
+    expect(fences).toHaveLength(5);
+    const [afterLoop, afterPrompts, beforeGit, afterGit, beforePane] = fences;
 
     // The review loop, the prompts, then search, then the git block, then the
     // task actions.
@@ -849,6 +849,8 @@ describe('SessionHeader — fast prompts', () => {
       .toBeGreaterThan(afterGit);
     expect(labels.findIndex((label) => /^(Sync now|Syncing…)$/.test(label)))
       .toBeGreaterThan(afterGit);
+    // The right pane's own group.
+    expect(labels[beforePane + 1]).toBe('Open a new chat tab');
   });
 
   test('the empty header carries the same fences, so the bar never jumps', () => {
@@ -859,11 +861,12 @@ describe('SessionHeader — fast prompts', () => {
     const fences = actions
       .map((el, index) => (el.getAttribute('role') === 'separator' ? index : -1))
       .filter((index) => index > -1);
-    expect(fences).toHaveLength(4);
+    expect(fences).toHaveLength(5);
     expect(labels.indexOf('Review loop')).toBeLessThan(fences[0]);
     expect(labels[fences[1] + 1]).toBe('Search');
     expect(labels.indexOf('Push')).toBeGreaterThan(fences[2]);
     expect(labels.indexOf('Finish')).toBeGreaterThan(fences[3]);
+    expect(labels[fences[4] + 1]).toBe('Open a new chat tab');
   });
 
   test('a prompt the chat did not accept is reported', async () => {

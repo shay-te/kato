@@ -124,7 +124,8 @@ describe('ActionGuardSettingsPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('cat ~/.ssh/id_***')).toBeInTheDocument();
     });
-    expect(screen.getByText('Activity log')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Activity log' }));
+    expect(screen.getByText('cat ~/.ssh/id_***')).toBeVisible();
   });
 
   test('flags a tampered audit log', async () => {

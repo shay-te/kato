@@ -4,14 +4,14 @@ from unittest.mock import call, patch
 from requests import HTTPError
 
 import requests
-from provider_client_base.provider_client_base.data.fields import (
+from provider_client_base.data.fields import (
     PullRequestFields,
     PullRequestStates,
     ReviewCommentFields,
 )
 
 from github_core_lib.github_core_lib.client.github_client import GitHubClient
-from provider_client_base.provider_client_base.testing import (
+from provider_client_base.testing import (
     ClientTimeout,
     assert_client_headers_and_timeout,
     build_review_comment,
@@ -538,7 +538,7 @@ class GitHubClientTests(unittest.TestCase):
             '_patch',
             side_effect=[ClientTimeout('connection reset'), response],
         ) as mock_patch, patch(
-            'provider_client_base.provider_client_base.helpers.retry_utils.time.sleep',
+            'provider_client_base.helpers.retry_utils.time.sleep',
         ):
             client.decline_pull_request('owner', 'repo', '17')
 

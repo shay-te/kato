@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 import { BROWSER_ICON, CHAT_ICON, TERMINAL_ICON, browserTabInfo } from './browserTabs.js';
-import { sideChatId } from '../utils/sideChat.js';
+import { renameSideChat, sideChatId, sideChatNames } from '../utils/sideChat.js';
+import { MAX_TAB_NAME_LENGTH } from '../utils/taskTabNames.js';
 import { useHorizontalWheelScroll } from '../hooks/useHorizontalWheelScroll.js';
 import { useRevealActive } from '../hooks/useRevealActive.js';
 import { useFileSelection } from '../hooks/useFileSelection.js';
@@ -33,7 +34,14 @@ function AddTabButton({ icon, ...props }) {
 }
 
 function BrowserTab({ tab, browser }) {
+  useSyncExternalStore(sideChatNames.subscribe, sideChatNames.read);
+  const [renaming, setRenaming] = useState(false);
   const { label, title, icon } = browserTabInfo(tab);
+  const startRename = tab.chat ? () => { setRenaming(true); } : undefined;
+  const commitRename = (name) => {
+    setRenaming(false);
+    renameSideChat(sideChatId(tab.taskId, tab.chat), name);
+  };
   const active = browser.activeKey === tab.key;
   const className = cx('file-tab', active && 'active');
   const select = () => { browser.select(tab.key); };
@@ -42,10 +50,29 @@ function BrowserTab({ tab, browser }) {
   if (tab.chat) { closeHint = 'Close this tab. The chat keeps its history: open a new chat tab to return to it'; }
   return (
     <li className={className}>
-      <button type="button" className="browser-select" data-tooltip={title} aria-pressed={active} onClick={select}>
-        <Icon name={icon} />
-        <span className="file-tab-label">{label}</span>
-      </button>
+      {renaming ? (
+        <input className="browser-rename" aria-label={`New name for the ${label} tab`}
+          defaultValue={label} autoFocus maxLength={MAX_TAB_NAME_LENGTH}
+          onFocus={(event) => { event.target.select(); }}
+          onBlur={(event) => { commitRename(event.target.value); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { commitRename(event.target.value); }
+            if (event.key === 'Escape') { setRenaming(false); }
+            event.stopPropagation();
+          }} />
+      ) : (
+        <button type="button" className="browser-select" data-tooltip={title} aria-pressed={active}
+          onClick={select} onDoubleClick={startRename}>
+          <Icon name={icon} />
+          <span className="file-tab-label">{label}</span>
+        </button>
+      )}
+      {tab.chat && !renaming && (
+        <button type="button" className="file-tab-close-btn" aria-label={`Rename ${label} tab`}
+          data-tooltip="Rename tab" onClick={startRename}>
+          <Icon name="edit" />
+        </button>
+      )}
       <button type="button" className="file-tab-close-btn" aria-label={`Close ${label} tab`} data-tooltip={closeHint} onClick={close}>
         <Icon name="xmark" />
       </button>

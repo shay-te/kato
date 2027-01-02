@@ -19,8 +19,8 @@ import threading
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
-from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+from agent_core_lib.session.record import AgentSessionRecord
+from claude_core_lib.session.manager import ClaudeSessionManager
 
 
 class _Workspaces(object):

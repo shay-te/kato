@@ -3,10 +3,10 @@ from __future__ import annotations
 from typing import Any, Callable
 from urllib.parse import quote
 
-from provider_client_base.provider_client_base.client.issue_client_base import (
+from provider_client_base.client.issue_client_base import (
     IssueClientBase,
 )
-from provider_client_base.provider_client_base.data.issue_record import IssueRecord
+from provider_client_base.data.issue_record import IssueRecord
 
 from gitlab_core_lib.gitlab_core_lib.data.fields import (
     GitLabCommentFields,

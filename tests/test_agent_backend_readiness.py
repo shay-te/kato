@@ -366,7 +366,7 @@ class LoginQuestionTests(unittest.TestCase):
     def test_only_claude_is_asked_and_with_its_configured_binary(self) -> None:
         self.assertIsNone(readiness._logged_in('codex', 'codex'))
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.auth_status.claude_login_status',
+            'claude_core_lib.helpers.auth_status.claude_login_status',
             return_value={'logged_in': True, 'method': 'claude.ai'},
         ) as status:
             self.assertTrue(readiness._logged_in('claude', '/opt/claude'))

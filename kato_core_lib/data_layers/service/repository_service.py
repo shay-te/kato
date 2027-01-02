@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from pathlib import Path
 
 from bitbucket_core_lib.bitbucket_core_lib.helpers.git_auth import git_http_auth_header
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     PR_DESCRIPTION_FILENAME,
 )
 from git_core_lib.git_core_lib.client.git_client import GitClientMixin
@@ -23,8 +23,8 @@ from git_core_lib.git_core_lib.helpers.git_clean_utils import (
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.data.fields import RepositoryFields
 from kato_core_lib.helpers.kato_tag_utils import task_branch
-from provider_client_base.provider_client_base.data.fields import PullRequestStates
-from utils_core_lib.utils_core_lib.text_utils import (
+from provider_client_base.data.fields import PullRequestStates
+from utils_core_lib.text_utils import (
     normalized_text,
     text_from_attr,
 )

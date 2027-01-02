@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agent_skills_core_lib.agent_skills_core_lib import GitHubArchive
-from agent_skills_core_lib.agent_skills_core_lib.tests.fakes import FakeGitHub
+from agent_skills_core_lib import GitHubArchive
+from agent_skills_core_lib.tests.fakes import FakeGitHub
 from kato_core_lib.data_layers.service.skill_library import build_skill_library
 
 from kato_webserver.app import create_app
@@ -60,7 +60,7 @@ class SkillRouteTests(unittest.TestCase):
             self.assertEqual(refused.status_code, 400)
             self.assertIn('Only GitHub links', refused.get_json()['error'])
         self.assertEqual(self.client.delete('/api/skills/tdd').status_code, 400)
-        with patch('agent_skills_core_lib.agent_skills_core_lib.library.atomic_write_json',
+        with patch('agent_skills_core_lib.library.atomic_write_json',
                    side_effect=PermissionError(13, 'Permission denied')):
             failed = self.client.post('/api/skills', json={'url': LINK})
         self.assertEqual(failed.status_code, 500)

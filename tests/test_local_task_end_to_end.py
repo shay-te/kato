@@ -76,7 +76,7 @@ class _Repositories(RepositoryService):
 class NewTaskEndToEndTests(unittest.TestCase):
 
     def setUp(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         from kato_core_lib.data_layers.service.planning_session_runner import (
             PlanningSessionRunner,
             StreamingSessionDefaults,

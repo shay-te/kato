@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from agent_core_lib.session.record import AgentSessionRecord
 from kato_core_lib.helpers.kato_settings_store_utils import live_setting
 
 CHAT_AGENT_KEY = 'KATO_CHAT_AGENT'

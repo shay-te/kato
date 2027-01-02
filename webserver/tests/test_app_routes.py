@@ -187,10 +187,10 @@ class SafetyEndpointTests(unittest.TestCase):
     def test_returns_bypass_and_root_state_as_booleans(self):
         app = create_app(session_manager=_FakeManager())
         with patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_bypass_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_bypass_enabled',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_running_as_root',
+            'sandbox_core_lib.bypass_permissions_validator.is_running_as_root',
             return_value=False,
         ):
             response = app.test_client().get('/api/safety')
@@ -209,10 +209,10 @@ class SafetyEndpointTests(unittest.TestCase):
     def test_returns_false_state_when_no_bypass_no_root(self):
         app = create_app(session_manager=_FakeManager())
         with patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_bypass_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_bypass_enabled',
             return_value=False,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_running_as_root',
+            'sandbox_core_lib.bypass_permissions_validator.is_running_as_root',
             return_value=False,
         ):
             response = app.test_client().get('/api/safety')
@@ -1981,7 +1981,7 @@ class ToolFloorChangeRespawnTests(unittest.TestCase):
         )
 
     def _current_floor(self):
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
         return ClaudeCliClient._merge_disallowed_with_floor('')
 
     def test_a_session_on_the_CURRENT_floor_is_left_alone(self) -> None:

@@ -29,6 +29,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+AGENT_LIBS_DIR = 'agent-core-lib'
+
 # Pruned so discovery only ever walks THIS repo's tests, never a virtualenv's.
 _SKIP_DIRS = frozenset({
     '.venv', 'venv', 'env', '.git', 'node_modules', '__pycache__',
@@ -53,6 +55,12 @@ def discover_test_roots(repo_root: Path) -> list[str]:
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     test_roots = discover_test_roots(repo_root)
+    # os.walk does not follow the link or submodule folder by itself.
+    if (repo_root / AGENT_LIBS_DIR).is_symlink():
+        test_roots += [
+            os.path.join(AGENT_LIBS_DIR, root)
+            for root in discover_test_roots(repo_root / AGENT_LIBS_DIR)
+        ]
     print(f'Discovered {len(test_roots)} test roots:', flush=True)
     for relative in test_roots:
         print(f'  - {relative}', flush=True)
@@ -63,12 +71,15 @@ def main() -> int:
         if not start.is_dir():
             continue
         print(f'\n=== {relative} ===', flush=True)
+        # The agent libraries are their own repository: their tests run from it.
+        inside = relative.startswith(AGENT_LIBS_DIR + os.sep)
+        working_dir = repo_root / AGENT_LIBS_DIR if inside else repo_root
         proc = subprocess.run(
             [
                 sys.executable, '-m', 'unittest', 'discover',
                 '-s', str(start), '-p', 'test_*.py',
             ],
-            cwd=str(repo_root),
+            cwd=str(working_dir),
         )
         if proc.returncode != 0:
             failed.append(relative)

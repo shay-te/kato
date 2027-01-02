@@ -39,6 +39,7 @@ export const EMPTY_DRAFT = Object.freeze({
   startMode: START_MODE.PLAN,
   model: '',
   effort: '',
+  onTracker: true,
 });
 
 function text(value) {
@@ -62,6 +63,7 @@ export function coerceDraft(parsed) {
     startMode: START_MODE_VALUES.has(source.startMode) ? source.startMode : START_MODE.PLAN,
     model: text(source.model),
     effort: text(source.effort),
+    onTracker: source.onTracker !== false,
   };
 }
 
@@ -83,13 +85,14 @@ export function draftProblems(draft) {
 // The POST /api/local-tasks body. Model and effort go as the CONCRETE values
 // the pickers show (never "default"), so what ran is what the operator saw.
 // The branch name is checked on the server only: one set of rules.
-export function draftPayload(draft, { model, effort }) {
+export function draftPayload(draft, { model, effort }, { canCreateTickets = false } = {}) {
   return {
     summary: draft.title.trim(),
     description: draft.description.trim(),
     repositories: draft.repositories,
     ...(draft.dependsOn?.length ? { depends_on: draft.dependsOn } : {}),
     branch: draft.branch.trim(),
+    ...(canCreateTickets && draft.onTracker ? { on_tracker: true } : {}),
     start_mode: draft.startMode,
     model,
     effort,

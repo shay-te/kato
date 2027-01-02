@@ -26,12 +26,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     TASK_ATTACHMENTS_DIRNAME,
     task_attachments_directory,
 )
 from kato_core_lib.helpers.logging_utils import configure_logger
-from utils_core_lib.utils_core_lib.filename_utils import (
+from utils_core_lib.filename_utils import (
     safe_attachment_name,
     unique_file_path,
 )

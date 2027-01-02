@@ -26,11 +26,11 @@ from __future__ import annotations
 
 import math
 
-from agent_core_lib.agent_core_lib.helpers.command_policy import (
+from agent_core_lib.helpers.command_policy import (
     CONFIGURABLE_CATEGORIES,
     CommandPolicy,
 )
-from bedrock_core_lib.bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS as BEDROCK_MAX_TURNS
+from bedrock_core_lib.session.wire_protocol import DEFAULT_MAX_TURNS as BEDROCK_MAX_TURNS
 from kato_core_lib.helpers.chat_agent_utils import CHAT_AGENTS
 from kato_core_lib.helpers.claude_model_settings_utils import CLAUDE_MODEL_KEY
 from kato_core_lib.helpers.agent_git_access_utils import AGENT_GIT_STRICT_KEY
@@ -376,8 +376,11 @@ SETTINGS_SCHEMA: list[dict] = [
              'Leave empty to use lessons.md in the workspaces folder.',
              {'group': 'Prompt context'}),
             (SHARED_SKILLS_KEY, 'text', 'Shared skills folder',
-             'Folder Kato agents use for shared skills. Leave empty to use '
-             'the skills folder next to the lessons index. Restart Kato to apply.',
+             'Folder Kato agents use for shared skills. Kato does not block the '
+             'agent from this folder: Claude reads, edits and creates files in '
+             'it without asking you (hidden files and shell commands still ask). '
+             'Leave empty to use the skills folder next to the lessons index. '
+             'Restart Kato to apply.',
              {'group': 'Prompt context'}),
             (AUTO_PUSH_SKILLS_KEY, 'bool', 'Automatically push skills when a task is done',
              'Commit Markdown changes in the custom shared skills checkout and '
@@ -1060,6 +1063,44 @@ def all_settings_keys() -> set[str]:
     return keys
 
 
+# What a settings tab keeps under "Advanced": whole field groups, plus single
+# keys from a group that is otherwise everyday. A tab with none of these (or
+# nothing but these) shows no General / Advanced switch.
+_ADVANCED_GROUPS = {
+    'general': ('Logging and retries', 'Workspaces'),
+    'claude_agent': ('Run limits and startup checks',),
+    'codex_agent': ('Run limits and startup checks', 'Tool permissions'),
+    'grok_agent': ('Run limits and startup checks', 'Tool permissions'),
+    'opencode_agent': ('Run limits and startup checks',),
+    'security_scanner': ('Scanner timeouts',),
+    'openhands': ('Testing container', 'Containers and runtime', 'Polling and scanning'),
+    'openrouter': ('Request options',),
+}
+_ADVANCED_KEYS = frozenset({
+    'KATO_TASK_PUBLISH_MAX_RETRIES',
+    'KATO_WEBSERVER_PORT',
+    'KATO_OPERATOR_EMAIL',
+    'KATO_DEDUPE_READS',
+    'KATO_CLAUDE_BINARY',
+    'KATO_CLAUDE_FALLBACK_MODEL',
+    'KATO_CLAUDE_ALLOWED_TOOLS',
+    'KATO_CLAUDE_DISALLOWED_TOOLS',
+    'KATO_CODEX_BINARY',
+    'KATO_GROK_BINARY',
+    'KATO_OPENCODE_BINARY',
+    'KATO_BEDROCK_MAX_TURNS',
+    'KATO_BEDROCK_TIMEOUT_SECONDS',
+    'AWS_SESSION_TOKEN',
+    'KATO_FAILURE_EMAIL_TEMPLATE_ID',
+    'KATO_FAILURE_EMAIL_SENDER_NAME',
+    'KATO_FAILURE_EMAIL_SENDER_EMAIL',
+    'KATO_COMPLETION_EMAIL_TEMPLATE_ID',
+    'KATO_COMPLETION_EMAIL_SENDER_NAME',
+    'KATO_COMPLETION_EMAIL_SENDER_EMAIL',
+    'OPENHANDS_MODEL_SMOKE_TEST_ENABLED',
+})
+
+
 def schema_for_api() -> list[dict]:
     """JSON-serialisable schema (tuples → dicts) for the GET response."""
     out = []
@@ -1073,6 +1114,9 @@ def schema_for_api() -> list[dict]:
                 'help': help_text,
             }
             entry.update(extra or {})
+            advanced_groups = _ADVANCED_GROUPS.get(section['id'], ())
+            if key in _ADVANCED_KEYS or entry.get('group') in advanced_groups:
+                entry['advanced'] = True
             fields.append(entry)
         out.append({
             'id': section['id'],

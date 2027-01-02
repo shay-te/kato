@@ -140,7 +140,7 @@ class LivenessProbeNeverBlocksTests(unittest.TestCase):
     """``is_alive`` is the link that turned one stuck CLI into a global freeze."""
 
     def test_is_alive_answers_while_the_process_lock_is_held(self) -> None:
-        from claude_core_lib.claude_core_lib.session.streaming import (
+        from claude_core_lib.session.streaming import (
             StreamingClaudeSession,
         )
         session = StreamingClaudeSession.__new__(StreamingClaudeSession)
@@ -159,7 +159,7 @@ class LivenessProbeNeverBlocksTests(unittest.TestCase):
         self.assertIs(box.get('result'), False)
 
     def test_get_session_answers_while_a_session_is_wedged(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         manager = ClaudeSessionManager.__new__(ClaudeSessionManager)
@@ -182,7 +182,7 @@ class LivenessProbeNeverBlocksTests(unittest.TestCase):
     def test_the_manager_lock_is_free_while_a_session_is_wedged(self) -> None:
         # The real damage: not that one call blocked, but that it held the
         # GLOBAL lock while doing so, freezing unrelated callers.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         manager = ClaudeSessionManager.__new__(ClaudeSessionManager)

@@ -35,7 +35,7 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 
 

@@ -89,7 +89,7 @@ class SubcommandRoutingTests(unittest.TestCase):
         with mock.patch.object(cli, 'run_leaving_ctrl_c_to_child', return_value=0) as m:
             cli.main(['sandbox', 'verify'])
         self.assertEqual(_call_argv(m),
-                         ['VPY', '-m', 'sandbox_core_lib.sandbox_core_lib.verify'])
+                         ['VPY', '-m', 'sandbox_core_lib.verify'])
 
     def test_sandbox_build_invokes_build_image(self):
         with mock.patch.object(cli, 'run_leaving_ctrl_c_to_child', return_value=0) as m:
@@ -136,7 +136,7 @@ class ModulesTheCommandsNameExistTests(unittest.TestCase):
         import importlib
 
         importlib.import_module('kato_core_lib.validate_env')
-        importlib.import_module('sandbox_core_lib.sandbox_core_lib.verify')
+        importlib.import_module('sandbox_core_lib.verify')
         manager = importlib.import_module(cli._SANDBOX_MANAGER)
         for name in ('build_image', 'ensure_image', 'login_command', 'stamp_auth_volume_manifest'):
             self.assertTrue(callable(getattr(manager, name)), name)
@@ -262,7 +262,7 @@ class ScriptEntryPointTest(unittest.TestCase):
         child.wait.return_value = 0
         try:
             with mock.patch(
-                'utils_core_lib.utils_core_lib.process_utils.subprocess.Popen',
+                'utils_core_lib.process_utils.subprocess.Popen',
                 return_value=child,
             ):
                 with self.assertRaises(SystemExit) as ctx:

@@ -26,7 +26,9 @@ export default function ReviewLoopRow({
           {summary}
         </span>
         {duration}
-        <span className="review-loop-round-outcome">{outcome}</span>
+        <span className="review-loop-round-outcome" data-tooltip={typeof outcome === 'string' ? outcome : undefined}>
+          {outcome}
+        </span>
       </button>
       {body}
     </li>

@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from claude_core_lib.claude_core_lib.helpers import model_catalog
+from claude_core_lib.helpers import model_catalog
 from kato_core_lib.helpers.kato_settings_schema_utils import SETTINGS_SCHEMA
 from kato_webserver.app import create_app
 

@@ -21,7 +21,7 @@ import json
 import os
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.file_lock import exclusive_file_lock
+from utils_core_lib.file_lock import exclusive_file_lock
 
 GENESIS_HASH = '0' * 64
 

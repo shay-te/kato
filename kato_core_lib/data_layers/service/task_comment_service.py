@@ -30,8 +30,8 @@ from kato_core_lib.helpers.lesson_candidate_utils import (
 )
 from kato_core_lib.helpers.service_results import failure
 from kato_core_lib.helpers.logging_utils import configure_logger
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from utils_core_lib.text_utils import text_from_mapping
+from provider_client_base.data.review_comment import ReviewComment
 
 
 class TaskCommentService(object):

@@ -25,10 +25,10 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
-from codex_core_lib.codex_core_lib.cli_client import CodexCliClient
-from grok_core_lib.grok_core_lib.cli_client import GrokCliClient
-from opencode_core_lib.opencode_core_lib.cli_client import OpenCodeCliClient
+from claude_core_lib.cli_client import ClaudeCliClient
+from codex_core_lib.cli_client import CodexCliClient
+from grok_core_lib.cli_client import GrokCliClient
+from opencode_core_lib.cli_client import OpenCodeCliClient
 
 #: Every CLI transport that builds review-comment prompts. Add new ones here.
 TRANSPORTS = (

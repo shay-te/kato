@@ -35,7 +35,7 @@ PROVIDER_LIBS = (
     'azure_devops_core_lib',
     'jira_core_lib',
     'youtrack_core_lib',
-    'provider_client_base',
+    'agent-core-lib/provider_client_base',
 )
 
 # The methods an operator reaches during setup / the scan loop, where a bare
@@ -75,7 +75,7 @@ class ProviderErrorDetailGate(unittest.TestCase):
     def test_the_shared_helper_exists_where_every_client_inherits_it(self) -> None:
         # If this moves, the gate below is asserting against a ghost.
         source = (
-            REPO_ROOT / 'provider_client_base' / 'provider_client_base'
+            REPO_ROOT / 'agent-core-lib' / 'provider_client_base'
             / 'retrying_client_base.py'
         ).read_text()
         self.assertIn(f'def {DETAILED}', source)

@@ -23,9 +23,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
-from bedrock_core_lib.bedrock_core_lib.session.history import save_conversation
-from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+from agent_core_lib.session.record import AgentSessionRecord
+from bedrock_core_lib.session.history import save_conversation
+from claude_core_lib.session.manager import ClaudeSessionManager
 from kato_webserver import app as app_module
 
 

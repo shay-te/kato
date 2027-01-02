@@ -259,7 +259,7 @@ class HoldChatScreenshotTests(unittest.TestCase):
         )
 
     def test_the_hold_context_downloads_them_into_the_task_folder(self) -> None:
-        from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+        from agent_core_lib.helpers.agent_prompt_utils import (
             task_attachments_directory,
         )
         task = build_task(task_id='UNA-3242')

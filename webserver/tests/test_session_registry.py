@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import unittest
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 from webserver.kato_webserver.session_registry import (
     PlanningSession,
     SessionRegistry,

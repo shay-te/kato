@@ -678,7 +678,7 @@ class MainBodyTests(unittest.TestCase):
         # Lazy-import gate inside main() also needs patching. Don't replace
         # the existing module — only override the attribute the test cares
         # about (is_docker_mode_enabled).
-        from sandbox_core_lib.sandbox_core_lib import (
+        from sandbox_core_lib import (
             bypass_permissions_validator as real_bypass,
         )
         real_bypass_orig = real_bypass.is_docker_mode_enabled
@@ -712,7 +712,7 @@ class MainBodyTests(unittest.TestCase):
 
     def test_main_returns_1_on_bypass_refusal(self) -> None:
         # Lines 85-87.
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             BypassPermissionsRefused,
         )
         rc = self._run_main(
@@ -723,7 +723,7 @@ class MainBodyTests(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_main_returns_1_on_read_only_tools_refusal(self) -> None:
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             BypassPermissionsRefused,
         )
         rc = self._run_main(
@@ -757,7 +757,7 @@ class MainBodyTests(unittest.TestCase):
             self._run_main(KatoInstance=ki)
 
     def test_main_returns_1_on_tls_pin_failure(self) -> None:
-        from sandbox_core_lib.sandbox_core_lib.tls_pin import TlsPinError
+        from sandbox_core_lib.tls_pin import TlsPinError
         rc = self._run_main(
             validate_anthropic_tls_pin_or_refuse=MagicMock(
                 side_effect=TlsPinError('mismatch'),
@@ -1237,14 +1237,14 @@ class MainModuleScriptEntryTests(unittest.TestCase):
         # This also proves the security gates still fire in setup mode.
         import runpy
         import sys
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             BypassPermissionsRefused,
         )
         old_argv = sys.argv
         sys.argv = ['main']
         try:
             with patch(
-                'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator'
+                'sandbox_core_lib.bypass_permissions_validator'
                 '.validate_bypass_permissions',
                 side_effect=BypassPermissionsRefused('refused (test entry point)'),
             ), self.assertRaises(SystemExit):

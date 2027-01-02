@@ -14,8 +14,11 @@ import { groupSchemaFields } from './schemaFieldGroups.js';
 export default function SchemaFieldsBlock({
   fields, draft, setField, fieldsRef, saveBarProps, savedAt, restartRequired,
   showActions = true,
+  // Which of ``fields`` are on screen; a hidden one can still be depended on.
+  shows = () => true,
 }) {
-  const groups = Array.from(groupSchemaFields(fields), ([title, groupFields]) => {
+  const shown = fields.filter(shows);
+  const groups = Array.from(groupSchemaFields(shown), ([title, groupFields]) => {
     const controls = groupFields.map((field) => {
       const dependency = fields.find((other) => other.key === field.requires_saved_field);
       const dependencyChanged = dependency && draft[dependency.key] !== dependency.value;

@@ -109,7 +109,7 @@ class FlowMultiTurnContinuityTests(unittest.TestCase):
         )
 
     def _make_manager(self, recorded, fresh_id='session-X'):
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         self._tmp = tempfile.TemporaryDirectory()
@@ -242,7 +242,7 @@ class FlowMultiTurnContinuityTests(unittest.TestCase):
         runner = self._make_runner(manager)
 
         # Seed a record with no session id.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             AgentSessionRecord, SESSION_STATUS_TERMINATED,
         )
         # Manually inject the empty-id record into the manager.
@@ -276,7 +276,7 @@ class FlowMultiTurnContinuityTests(unittest.TestCase):
         manager = self._make_manager(recorded)
         runner = self._make_runner(manager)
 
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             AgentSessionRecord, SESSION_STATUS_TERMINATED,
         )
         with manager._lock:
@@ -377,7 +377,7 @@ class FlowMultiTurnManagerSidePersistenceTests(unittest.TestCase):
     would always return empty and every spawn would be treated as fresh."""
 
     def _make_manager(self, recorded, fresh_id='session-X'):
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         self._tmp = tempfile.TemporaryDirectory()

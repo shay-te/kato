@@ -16,8 +16,8 @@ gives away reach nobody asked for.
 import os
 import unittest
 
-from sandbox_core_lib.sandbox_core_lib.manager import _container_workdir
-from claude_core_lib.claude_core_lib.helpers.spawn_utils import sandbox_mount_for
+from sandbox_core_lib.manager import _container_workdir
+from claude_core_lib.helpers.spawn_utils import sandbox_mount_for
 
 TASK_FOLDER = os.path.normpath('/w/UNA-2981')
 PRIMARY_REPO = os.path.join(TASK_FOLDER, 'backend')

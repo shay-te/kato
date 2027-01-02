@@ -38,7 +38,7 @@ class PlanQuestionRouteTests(unittest.TestCase):
         self.held = []
         self.inline = True
         self.questions = ParentQuestions(queue=_Queue(), question=_Chat(), start=self._start)
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(root / 'sessions'))
         self.addCleanup(manager.shutdown)
         workspaces = WorkspaceCoreLib(root=str(root / 'workspaces'), max_parallel_tasks=1).workspaces
@@ -88,7 +88,7 @@ class PlanQuestionRouteTests(unittest.TestCase):
     def test_without_the_service_every_route_says_so(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(Path(tmp.name) / 'sessions'))
         self.addCleanup(manager.shutdown)
         client = create_app(session_manager=manager, workspace_manager=None,

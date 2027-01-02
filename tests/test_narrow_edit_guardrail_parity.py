@@ -22,10 +22,10 @@ import inspect
 import re
 import unittest
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     narrow_edit_guardrails_text,
 )
-from agent_core_lib.agent_core_lib.helpers.comment_prompt import (
+from agent_core_lib.helpers.comment_prompt import (
     build_comment_prompt_context,
 )
 
@@ -47,8 +47,8 @@ PROMPT_MODULES = (
     # The CLI transports no longer assemble prompts at all — the shared mixin
     # does, once, for every one of them. Naming the clients here would guard
     # modules that build nothing while the real builder went unchecked.
-    'agent_core_lib.agent_core_lib.cli_agent_shared',
-    'openhands_core_lib.openhands_core_lib.openhands_client',
+    'agent_core_lib.cli_agent_shared',
+    'openhands_core_lib.openhands_client',
     # Was ``agent_service``, then ``task_comment_service``: the comment-run
     # prompt followed the run engine out of both. This list must name
     # wherever prompts are actually assembled, or the parity check silently

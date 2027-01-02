@@ -31,6 +31,8 @@ from kato_core_lib.data_layers.service.task_branch_choice import unusable_branch
 from kato_core_lib.helpers.kato_tag_utils import (
     build_branch_tag,
     build_repository_tag,
+    effort_tag,
+    model_tag,
 )
 from kato_core_lib.helpers.logging_utils import configure_logger
 from local_task_core_lib.local_task_core_lib.data.local_task import LocalTaskState
@@ -76,18 +78,30 @@ class LocalTaskService(object):
         repository_service,
         workspace_manager,
         prepare_workspace: Callable[[Task], object],
+        ticket_creator=None,
         logger=None,
     ) -> None:
         self._task_service = task_service
         self._repository_service = repository_service
         self._workspace_manager = workspace_manager
         self._prepare_workspace = prepare_workspace
+        self._ticket_creator = ticket_creator
         self.logger = logger or configure_logger(self.__class__.__name__)
+
+    @property
+    def can_create_tickets(self) -> bool:
+        return self._ticket_creator is not None and self._ticket_creator.available()
 
     def create(
         self, summary: str, description: str, repository_ids: Iterable[str], branch: str = '',
+        *, on_tracker: bool = False, problems: list[str] | None = None,
+        model: str = '', effort: str = '',
     ) -> Task:
-        """Record the task. ``branch`` names its branch; empty = the task id."""
+        """Record the task. ``branch`` names its branch; empty = the task id.
+
+        ``on_tracker`` files it as a ticket too, under the ticket's id; what
+        the tracker refused after that is appended to ``problems``.
+        """
         summary = str(summary or '').strip()
         if not summary:
             raise LocalTaskRejected('give the task a title')
@@ -99,19 +113,37 @@ class LocalTaskService(object):
         branch = str(branch or '').strip()
         if branch:
             self._refuse_unusable_branch(branch, repositories)
-        local = self._task_service.local_tasks.create(
-            summary, description, tags=tags, state=LocalTaskState.IN_PROGRESS,
-        )
+        if on_tracker:
+            # The ticket says what it runs on, so any kato picking it up does.
+            tags += [tag for tag in (model_tag(model), effort_tag(effort)) if tag]
+            task = self._create_ticket(summary, description, tags, problems)
+        else:
+            task = local_task_as_task(self._task_service.local_tasks.create(
+                summary, description, tags=tags, state=LocalTaskState.IN_PROGRESS,
+            ))
         self._workspace_manager.create(
-            task_id=local.id,
-            task_summary=local.summary,
-            task_description=local.description,
+            task_id=task.id,
+            task_summary=task.summary,
+            task_description=task.description,
             repository_ids=[str(repository.id) for repository in repositories],
         )
-        if branch:
-            self._workspace_manager.add_tag(local.id, build_branch_tag(branch))
-        self.logger.info('local task %s created: %s', local.id, local.summary)
-        return local_task_as_task(local)
+        # kato's own copy: it holds even where the tracker refused a tag.
+        own_tags = [*(tags if on_tracker else []), *([build_branch_tag(branch)] if branch else [])]
+        for tag in own_tags:
+            self._workspace_manager.add_tag(task.id, tag)
+        self.logger.info('task %s created: %s', task.id, task.summary)
+        return task
+
+    def _create_ticket(self, summary, description, tags, problems) -> Task:
+        if not self.can_create_tickets:
+            raise LocalTaskRejected('this issue tracker cannot create tickets from kato')
+        try:
+            task_id, failed = self._ticket_creator.create(summary, description, tags)
+        except Exception as exc:
+            raise LocalTaskRejected(f'the ticket was not created: {exc}') from exc
+        if problems is not None:
+            problems.extend(failed)
+        return Task(id=task_id, summary=summary, description=description, tags=tags)
 
     def _refuse_unusable_branch(self, branch: str, repositories: list) -> None:
         reason = unusable_branch_reason(
@@ -128,15 +160,29 @@ class LocalTaskService(object):
         "starting agent", and without this the task simply stopped there. The
         caller then does not start the agent on it.
         """
-        task = self._task_service.get_task(task_id)
+        if self._task_service.is_local(task_id):
+            task = self._task_service.get_task(task_id)
+        else:
+            task = self._recorded_task(task_id)
         if task is None:
-            self.logger.warning('local task %s is gone; nothing to prepare', task_id)
+            self.logger.warning('task %s is gone; nothing to prepare', task_id)
             return False
         context = self._prepare_workspace(task)
         ready = bool(getattr(context, 'expected_branch', ''))
         if not ready:
             self._workspace_manager.append_preflight_log(task_id, _NOT_PREPARED_MESSAGE)
         return ready
+
+    def _recorded_task(self, task_id: str) -> Task | None:
+        """A ticket created here, as kato recorded it: not every tracker can
+        be asked for one ticket, and a tag it refused is only here."""
+        record = self._workspace_manager.get(task_id)
+        if record is None:
+            return None
+        return Task(
+            id=task_id, summary=record.task_summary, description=record.task_description,
+            tags=list(record.tags),
+        )
 
     def _resolve(self, task: Task) -> list:
         try:

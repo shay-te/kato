@@ -17,12 +17,12 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
-from provider_client_base.provider_client_base.data.fields import (
+from provider_client_base.data.fields import (
     PullRequestFields,
     ReviewCommentFields,
 )
-from provider_client_base.provider_client_base.data.issue_record import IssueRecord
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.issue_record import IssueRecord
+from provider_client_base.data.review_comment import ReviewComment
 
 from gitlab_core_lib.gitlab_core_lib.client.gitlab_client import GitLabClient
 from gitlab_core_lib.gitlab_core_lib.client.gitlab_issues_client import (

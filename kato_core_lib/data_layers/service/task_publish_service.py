@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from weakref import WeakValueDictionary
 
-from agent_core_lib.agent_core_lib.helpers.project_conventions_utils import (
+from agent_core_lib.helpers.project_conventions_utils import (
     repository_conventions_text,
 )
 from kato_core_lib.data_layers.data.fields import PullRequestFields
@@ -45,7 +45,7 @@ from kato_core_lib.helpers.publish_conventions_gate_utils import (
 )
 from kato_core_lib.helpers.service_results import failure
 from kato_core_lib.helpers.logging_utils import configure_logger
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
+from utils_core_lib.text_utils import text_from_mapping
 import copy
 from pathlib import Path
 from types import SimpleNamespace

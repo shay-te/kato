@@ -5,14 +5,16 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
-from agent_core_lib.agent_core_lib.helpers.native_review import native_review_args
-from codex_core_lib.codex_core_lib.session.streaming import StreamingCodexSession
+from agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.helpers.native_review import native_review_args
+from codex_core_lib.session.streaming import StreamingCodexSession
 from kato_core_lib.data_layers.service.agent_session_router import AgentSessionRouter
 from kato_core_lib.data_layers.service.planning_session_runner import (
     PlanningSessionRunner, StreamingSessionDefaults,
 )
 from tests.test_planning_session_runner import _FakeManager, _terminal
+
+from tests.agent_libs import core_lib_dirs
 
 
 class NativeReviewTests(unittest.TestCase):
@@ -50,9 +52,9 @@ class NativeReviewTests(unittest.TestCase):
 
 def _review_bypasses(root):
     violations = []
-    parser = 'agent_core_lib/agent_core_lib/helpers/native_review.py'
-    transport = 'codex_core_lib/codex_core_lib/session/streaming.py'
-    for source in [*root.glob('*_core_lib'), root / 'webserver/kato_webserver']:
+    parser = 'agent-core-lib/agent_core_lib/helpers/native_review.py'
+    transport = 'agent-core-lib/codex_core_lib/session/streaming.py'
+    for source in [*core_lib_dirs(root), root / 'webserver/kato_webserver']:
         for path in source.rglob('*.py'):
             relative = path.relative_to(root).as_posix()
             if '/tests/' in relative:

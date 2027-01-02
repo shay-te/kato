@@ -6,16 +6,16 @@ from typing import Any, Callable
 
 from core_lib.client.client_base import ClientBase
 
-from provider_client_base.provider_client_base.client.issue_client_base import (
+from provider_client_base.client.issue_client_base import (
     IssueClientBase,
 )
-from provider_client_base.provider_client_base.data.issue_record import IssueRecord
-from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
-from provider_client_base.provider_client_base.data.tracker_user import TrackerUser
-from provider_client_base.provider_client_base.helpers.mention_utils import (
+from provider_client_base.data.issue_record import IssueRecord
+from provider_client_base.data.subtask import IssueComment, IssueStatus
+from provider_client_base.data.tracker_user import TrackerUser
+from provider_client_base.helpers.mention_utils import (
     extract_all_mention_tokens,
 )
-from utils_core_lib.utils_core_lib.text_utils import (
+from utils_core_lib.text_utils import (
     normalized_text,
     text_from_mapping,
 )
@@ -67,7 +67,7 @@ _SCREENSHOT_SECTION_TITLE = (
 )
 # Mirrors IssueClientBase._COMMENT_SECTION_TITLE; re-exported here so the
 # jira tests can import the title constant from this module.
-from provider_client_base.provider_client_base.client.issue_client_base import (  # noqa: E402
+from provider_client_base.client.issue_client_base import (  # noqa: E402
     _COMMENT_SECTION_TITLE,
 )
 
@@ -488,6 +488,49 @@ class JiraClient(IssueClientBase):
         self._clear_default_assignee(issue_key)
         return issue_key
 
+    def create_issue(self, project: str, summary: str, description: str) -> str:
+        project_key = normalized_text(project)
+        if not project_key:
+            raise ValueError('set a Jira project in Settings to create issues in it')
+        response = self._post_with_retry(
+            '/rest/api/3/issue',
+            json={'fields': {
+                JiraIssueFields.PROJECT: {JiraProjectFields.KEY: project_key},
+                JiraIssueFields.SUMMARY: summary,
+                JiraIssueFields.DESCRIPTION: adf_from_text(description),
+                JiraIssueFields.ISSUE_TYPE: {
+                    JiraIssueTypeFields.ID: self._standard_issue_type_id(project_key),
+                },
+                JiraIssueFields.ASSIGNEE: None,
+            }},
+        )
+        self.raise_for_status_with_detail(response)
+        issue_key = text_from_mapping(response.json(), JiraIssueFields.KEY)
+        if not issue_key:
+            raise RuntimeError(f'Jira created an issue in {project_key} but returned no key')
+        self._clear_default_assignee(issue_key)
+        return issue_key
+
+    def _standard_issue_type_id(self, project_key: str) -> str:
+        """The project's "Task" type, else its first that is no sub-task."""
+        standard = [
+            issue_type for issue_type in self._project_issue_types(project_key)
+            if not issue_type.get(JiraIssueTypeFields.SUBTASK)
+        ]
+        named = [t for t in standard if normalized_text(t.get('name', '')).lower() == 'task']
+        for issue_type in [*named, *standard]:
+            issue_type_id = text_from_mapping(issue_type, JiraIssueTypeFields.ID)
+            if issue_type_id:
+                return issue_type_id
+        raise RuntimeError(f'Jira project {project_key} has no issue type to create')
+
+    def _project_issue_types(self, project_key: str) -> list[dict]:
+        response = self._get_with_retry(f'/rest/api/3/project/{project_key}')
+        self.raise_for_status_with_detail(response)
+        payload = response.json()
+        issue_types = payload.get(JiraProjectFields.ISSUE_TYPES) if isinstance(payload, dict) else None
+        return [t for t in issue_types if isinstance(t, dict)] if isinstance(issue_types, list) else []
+
     def _subtask_parent_project(self, parent_id: str) -> str:
         fields = self._issue_fields(
             parent_id, f'{JiraIssueFields.PROJECT},{JiraIssueFields.ISSUE_TYPE}',
@@ -507,12 +550,8 @@ class JiraClient(IssueClientBase):
         """The project's sub-task issue type — "Sub-task" in a company-managed
         project, "Subtask" in a team-managed one; told apart by its flag, not
         its name."""
-        response = self._get_with_retry(f'/rest/api/3/project/{project_key}')
-        self.raise_for_status_with_detail(response)
-        payload = response.json()
-        issue_types = payload.get(JiraProjectFields.ISSUE_TYPES) if isinstance(payload, dict) else None
-        for issue_type in issue_types if isinstance(issue_types, list) else []:
-            if isinstance(issue_type, dict) and issue_type.get(JiraIssueTypeFields.SUBTASK):
+        for issue_type in self._project_issue_types(project_key):
+            if issue_type.get(JiraIssueTypeFields.SUBTASK):
                 issue_type_id = text_from_mapping(issue_type, JiraIssueTypeFields.ID)
                 if issue_type_id:
                     return issue_type_id

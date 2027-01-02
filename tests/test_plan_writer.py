@@ -1,7 +1,7 @@
 """Tests for the Kato-specific plan.md atomic writer.
 
 The generic plan extractor is tested in
-``agent_core_lib/agent_core_lib/tests/test_plan_capture_utils.py``; this
+``agent-core-lib/agent_core_lib/tests/test_plan_capture_utils.py``; this
 file covers only the workspace-on-disk write path that stays in
 ``kato_core_lib``.
 """

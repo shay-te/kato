@@ -105,7 +105,7 @@ class AgentWorkflowRootResetTests(unittest.TestCase):
     """
 
     def test_importing_kato_logging_utils_reroots_agent_core_lib(self) -> None:
-        from agent_core_lib.agent_core_lib.helpers.logging_utils import (
+        from agent_core_lib.helpers.logging_utils import (
             configure_logger as agent_configure_logger,
             get_workflow_root,
         )

@@ -34,4 +34,6 @@ export const CLAUDE_SYSTEM_SUBTYPE = Object.freeze({
   // Kato-synthetic: the Action Guard BLOCKED a tool call. The agent was
   // refused and adapts; the operator sees a loud red bubble + tab signal.
   ACTION_GUARD_BLOCK: 'action_guard_block',
+  // A plan was sent back unshown: a message of the operator's was still unread.
+  PLAN_HELD_BACK: 'plan_held_back',
 });

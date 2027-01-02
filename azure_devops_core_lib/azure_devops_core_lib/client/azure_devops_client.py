@@ -13,16 +13,16 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote
 
-from provider_client_base.provider_client_base.data.fields import (
+from provider_client_base.data.fields import (
     PullRequestFields,
     PullRequestStates,
     ReviewCommentFields,
 )
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
-from provider_client_base.provider_client_base.pull_request_client_base import (
+from provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.pull_request_client_base import (
     PullRequestClientBase,
 )
-from utils_core_lib.utils_core_lib.text_utils import (
+from utils_core_lib.text_utils import (
     dict_from_mapping,
     list_from_mapping,
     normalized_text,

@@ -7,7 +7,7 @@ awake, and that is their decision to make.
 
 from __future__ import annotations
 
-from utils_core_lib.utils_core_lib.text_utils import bool_from_text
+from utils_core_lib.text_utils import bool_from_text
 
 from kato_core_lib.helpers.kato_settings_store_utils import live_setting
 

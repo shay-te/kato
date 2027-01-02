@@ -73,6 +73,10 @@ const LINE_ICONS = {
     + 'A2 2 0 0 1 18.5 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1',
   'folder-plus': 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h7'
     + 'a2 2 0 0 1 2 2zM12 10v6M9 13h6',
+  // A repository (a bound book) with a plus: "add a repository", which a
+  // folder with a plus read as "new folder".
+  'repo-plus': 'M4 19.5V5a3 3 0 0 1 3-3h13v8M4 19.5A2.5 2.5 0 0 1 6.5 17H11'
+    + 'M4 19.5A2.5 2.5 0 0 0 6.5 22H11M18 14v8M14 18h8',
   'edit': 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'
     + 'M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z',
   'trash': 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2'

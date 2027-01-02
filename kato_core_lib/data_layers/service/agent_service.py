@@ -400,11 +400,17 @@ class AgentService(MissionStepLoggerMixin, Service):
             from kato_core_lib.data_layers.service.local_task_service import (
                 LocalTaskService,
             )
+            from kato_core_lib.data_layers.service.ticket_creation import TicketCreator
             self._local_task_service = LocalTaskService(
                 task_service=self._task_service,
                 repository_service=self._repository_service,
                 workspace_manager=self._workspace_manager,
                 prepare_workspace=self._wait_planning_service.resolve_planning_context,
+                ticket_creator=TicketCreator(
+                    task_service=self._task_service,
+                    task_state_service=self._task_state_service,
+                    project=self._task_service.project,
+                ),
             )
 
         # The plan queue: an approved plan split into small steps, each

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from flask import Flask, jsonify, request
 
-from agent_skills_core_lib.agent_skills_core_lib import ConfirmationNeeded, SkillError
+from agent_skills_core_lib import ConfirmationNeeded, SkillError
 from kato_core_lib.data_layers.service.skill_library import build_skill_library
 
 SKILL_LIBRARY_KEY = 'SKILL_LIBRARY'

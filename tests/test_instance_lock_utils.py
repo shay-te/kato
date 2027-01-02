@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from utils_core_lib.utils_core_lib.file_lock import hold_exclusive_file_lock
+from utils_core_lib.file_lock import hold_exclusive_file_lock
 
 from kato_core_lib.helpers import instance_lock_utils
 from kato_core_lib.helpers.instance_lock_utils import (

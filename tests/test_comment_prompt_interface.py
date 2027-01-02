@@ -22,12 +22,12 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.helpers.comment_prompt import (
+from agent_core_lib.helpers.comment_prompt import (
     CommentPromptContext,
     CommentThreadSpec,
     build_comment_prompt_context,
 )
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
+from sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
 )
 

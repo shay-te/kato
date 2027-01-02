@@ -3,7 +3,7 @@
 Owns only the Kato-specific persistence: the filename + workspace layout
 (``<workspace>/plan.md``) and the atomic write. The generic extraction of
 the plan from a session's events lives in
-``agent_core_lib.agent_core_lib.helpers.plan_capture_utils``; the cadence +
+``agent_core_lib.helpers.plan_capture_utils``; the cadence +
 lifecycle live in ``ResumePromptWatcher`` (which captures the plan on the
 same tick it refreshes ``resume_prompt.md``).
 

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { toast } from '../stores/toastStore.js';
+import { clipboardFiles } from '../utils/imageAttachment.js';
 
 // A picker and a drop target collect the same local Files. The caller decides
 // whether to preview them, attach them to a message or keep them in a draft.
@@ -23,9 +25,20 @@ export function useFileSelection(onFiles, disabled = false) {
   function drop(event) {
     setDragging(false);
     if (disabled || event.defaultPrevented) { return; }
-    const files = Array.from(event.dataTransfer?.files || []);
-    if (!files.length) { return; }
+    if (!Array.from(event.dataTransfer?.types || []).includes('Files')) { return; }
     event.preventDefault();
+    const files = clipboardFiles(event.dataTransfer);
+    // Some apps drag a picture without handing over its file. The box lit up,
+    // so say why nothing was added.
+    if (!files.length) {
+      toast.show({
+        kind: 'warning',
+        title: 'Nothing was added',
+        message: 'The drag carried no file. Save the picture first and drop that file, or copy it and paste here.',
+        durationMs: 8000,
+      });
+      return;
+    }
     onFiles(files);
   }
   const dropProps = { onDragEnter: drag, onDragOver: drag, onDragLeave: leave, onDrop: drop };

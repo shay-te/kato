@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.sandbox_scope import effective_sandbox_roots
+from agent_core_lib.helpers.sandbox_scope import effective_sandbox_roots
 from kato_core_lib.helpers.deadline import run_with_deadline
 from kato_core_lib.helpers.late_binding import provider_for
 from kato_core_lib.helpers.service_results import failure

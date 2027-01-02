@@ -23,7 +23,7 @@ import threading
 from enum import Enum
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 from review_loop_core_lib.review_loop_core_lib.data.state import ReviewLoopState
 

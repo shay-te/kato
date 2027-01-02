@@ -19,10 +19,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     WORKSPACES_ROOT_ENV,
 )
-from claude_core_lib.claude_core_lib.session.streaming import (
+from claude_core_lib.session.streaming import (
     StreamingClaudeSession,
 )
 from kato_core_lib.helpers.kato_settings_schema_utils import (

@@ -16,8 +16,8 @@ from kato_core_lib.comment_core_lib.comment_record import (
     KatoCommentStatus,
 )
 from kato_core_lib.helpers.logging_utils import configure_logger
-from utils_core_lib.utils_core_lib.file_lock import exclusive_file_lock
-from utils_core_lib.utils_core_lib.file_snapshot import (
+from utils_core_lib.file_lock import exclusive_file_lock
+from utils_core_lib.file_snapshot import (
     FileSignature,
     file_signature,
     trustworthy,

@@ -4,15 +4,17 @@ import ast
 import unittest
 from pathlib import Path
 
+from tests.agent_libs import core_lib_dirs
+
 
 class TaskSkillsGateTests(unittest.TestCase):
     def test_only_the_selector_resolves_required_skills(self):
         root = Path(__file__).resolve().parents[1]
-        helpers = root / 'agent_core_lib' / 'agent_core_lib' / 'helpers'
+        helpers = root / 'agent-core-lib' / 'agent_core_lib' / 'helpers'
         selector = helpers / 'task_skills.py'
         hook = helpers / 'lessons_gate.py'
         filer = root / 'kato_core_lib/data_layers/service/skill_lesson_filer.py'
-        spawn = root / 'claude_core_lib/claude_core_lib/helpers/spawn_utils.py'
+        spawn = root / 'agent-core-lib/claude_core_lib/helpers/spawn_utils.py'
         owners = {
             'lessons_skills_directory': {selector, helpers / 'lessons_doc_utils.py', spawn, filer},
             '_matched_links': {selector},
@@ -22,7 +24,7 @@ class TaskSkillsGateTests(unittest.TestCase):
         }
         violations = []
         consumers = set()
-        for package in (*root.glob('*_core_lib'), root / 'webserver' / 'kato_webserver'):
+        for package in (*core_lib_dirs(root), root / 'webserver' / 'kato_webserver'):
             for path in package.rglob('*.py'):
                 if 'tests' in path.parts:
                     continue

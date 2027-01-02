@@ -9,7 +9,7 @@ is enforced by tool denial rather than by the prompt.
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
+from agent_core_lib.helpers.read_only_tools import (
     READ_ONLY_ALLOWED_TOOLS,
     READ_ONLY_DISALLOWED_TOOLS,
     is_read_only_tool_set,

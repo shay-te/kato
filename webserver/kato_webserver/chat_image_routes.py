@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from flask import Flask, Response, jsonify, request
 
-from claude_core_lib.claude_core_lib.helpers.transcript_images import find_transcript_image
+from claude_core_lib.helpers.transcript_images import find_transcript_image
 from kato_webserver.task_transcripts import claude_transcripts
 
 #: A record never changes once written, so neither does its image.

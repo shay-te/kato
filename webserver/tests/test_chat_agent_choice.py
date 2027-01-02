@@ -75,7 +75,7 @@ class RealRouterTests(unittest.TestCase):
 
     def test_the_router_routes_a_new_task_to_the_chosen_agent(self) -> None:
         import tempfile
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         from kato_core_lib.data_layers.service.agent_session_router import AgentSessionRouter
         with tempfile.TemporaryDirectory() as state_dir:
             owner = ClaudeSessionManager(state_dir=state_dir)

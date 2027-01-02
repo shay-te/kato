@@ -34,7 +34,7 @@ from pathlib import Path
 class BugTaskIdCaseSensitivityTests(unittest.TestCase):
 
     def test_records_for_different_case_task_ids_share_one_record(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -52,7 +52,7 @@ class BugTaskIdCaseSensitivityTests(unittest.TestCase):
     def test_original_case_preserved_in_record_task_id(self) -> None:
         # Display contract: the operator's "PROJ-1" stays visible
         # in the record even though the dict key is lowercased.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -69,7 +69,7 @@ class BugTaskIdCaseSensitivityTests(unittest.TestCase):
             )
 
     def test_state_dir_holds_exactly_one_file_per_logical_task(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -91,7 +91,7 @@ class BugTaskIdCaseSensitivityTests(unittest.TestCase):
     def test_terminate_session_handles_case_mismatched_call(self) -> None:
         # The terminate path uses the lookup key too — caller can
         # pass any casing and the right record is found.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
             SESSION_STATUS_TERMINATED,
         )

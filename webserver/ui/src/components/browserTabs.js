@@ -1,5 +1,5 @@
 import { closeTab } from '../utils/fileTabs.js';
-import { sideChatId, sideChatLabel } from '../utils/sideChat.js';
+import { chatName, sideChatId } from '../utils/sideChat.js';
 import { readOpenBrowserIds, writeOpenBrowserIds } from '../utils/pinnedTabs.js';
 import { isExternalHttpLink } from '../utils/tauriLinks.js';
 
@@ -100,8 +100,8 @@ export function addChatTab(state, key, taskId) {
 
 export function browserTabInfo(tab) {
   if (tab.chat) {
-    const label = sideChatLabel(tab.chat);
-    return { label, title: `${label} · ${sideChatId(tab.taskId, tab.chat)}`, icon: CHAT_ICON };
+    const label = chatName(sideChatId(tab.taskId, tab.chat));
+    return { label, title: `${label} · chat on ${tab.taskId} · double-click to rename`, icon: CHAT_ICON };
   }
   if (tab.terminal) {
     const label = `Terminal ${tab.terminal}`;

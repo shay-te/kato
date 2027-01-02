@@ -33,7 +33,7 @@ from workspace_core_lib.workspace_core_lib.data_layers.data_access.workspace_dat
     WorkspaceDataAccess,
     _safe_segment,
 )
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
+from agent_core_lib.helpers.session_id_utils import (
     fix_session_id,
 )
 

@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import re
 
-from agent_core_lib.agent_core_lib.helpers.command_introspection import (
+from agent_core_lib.helpers.command_introspection import (
     program_token_index,
 )
-from agent_core_lib.agent_core_lib.helpers.command_policy import (
+from agent_core_lib.helpers.command_policy import (
     git_revert_breadth,
     git_subcommand_of,
     is_git_hard_reset,

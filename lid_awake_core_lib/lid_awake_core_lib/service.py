@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Callable
 
-from utils_core_lib.utils_core_lib.tick_thread import TickThread
+from utils_core_lib.tick_thread import TickThread
 
 from lid_awake_core_lib.lid_awake_core_lib.decision import (
     KEEP_AWAKE_REASONS,

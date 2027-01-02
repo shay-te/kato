@@ -171,7 +171,7 @@ describe('ProviderCredentialsPanel — order, defaults, workflow states', () => 
     settings_file_path: '~/.kato/settings.json',
   };
 
-  test('fields in the server order, the workflow states folded away showing their defaults', async () => {
+  test('fields in the server order, the workflow states under Advanced showing their defaults', async () => {
     fetchTaskProviders.mockResolvedValue({ ok: true, body: JIRA_BODY });
     render(<TaskProviderSettingsPanel />);
     await waitFor(() => expect(screen.getByDisplayValue('me@x.com')).toBeInTheDocument());
@@ -179,10 +179,12 @@ describe('ProviderCredentialsPanel — order, defaults, workflow states', () => 
     const names = [...main.querySelectorAll('.settings-drawer-field-name')].map((node) => node.textContent);
     expect(names).toHaveLength(3);
     expect(names[1]).toMatch(/email/i);  // Email before the token, not alphabetical
-    const workflow = document.querySelector('details.settings-drawer-advanced');
-    expect(workflow).not.toHaveAttribute('open');
-    expect(workflow.querySelector('summary')).toHaveTextContent('Workflow states');
+    const workflow = screen.getByLabelText('Workflow states');
+    expect(workflow).not.toBeVisible();
     expect(workflow.querySelector('input')).toHaveAttribute('placeholder', 'Done');  // the real default
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+    expect(workflow).toBeVisible();
+    expect(screen.getByDisplayValue('me@x.com')).not.toBeVisible();
     // Test connection is at the top: before every field.
     const test = document.querySelector('.connection-test');
     expect(test.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

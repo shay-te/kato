@@ -40,7 +40,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ class FlowAdoptValidationTests(unittest.TestCase):
         # An empty session id has no semantic meaning — adoption
         # should fail loudly rather than silently write a blank
         # record that the operator can't tell from "never adopted".
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -68,7 +68,7 @@ class FlowAdoptValidationTests(unittest.TestCase):
         # Defensive: leading/trailing whitespace should be stripped;
         # if NOTHING remains, reject. Otherwise the stored id would
         # be `''` which fails any later resume.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -81,7 +81,7 @@ class FlowAdoptValidationTests(unittest.TestCase):
     def test_flow_adopt_normalizes_session_id_whitespace(self) -> None:
         # Trim leading/trailing whitespace (e.g., from copy-paste)
         # but accept the inner value.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -104,7 +104,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
     def test_flow_adopt_persists_record_to_disk(self) -> None:
         # After adoption, the state_dir on disk should contain the
         # session id. This is what survives kato restart.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -127,7 +127,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
             )
 
     def test_flow_adopt_preserves_summary_when_provided(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -148,7 +148,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
     def test_flow_adopt_rejects_changing_existing_session_id(self) -> None:
         # Once a task has a session id, adoption is idempotent-only.
         # A different id would violate the same-session invariant.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -164,7 +164,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
             self.assertEqual(persisted[AGENT_SESSION_ID], 'first-id')
 
     def test_flow_adopt_allows_idempotent_re_adopt(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -178,7 +178,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
     def test_flow_adopt_with_no_existing_record_creates_one(self) -> None:
         # First-ever interaction with this task may be the adoption
         # itself — no prior record exists. Adoption must create it.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -197,7 +197,7 @@ class FlowAdoptPersistenceTests(unittest.TestCase):
     def test_flow_adopt_keeps_existing_summary_when_new_is_empty(self) -> None:
         # Operator's adoption call doesn't supply a summary — kato
         # already has one from the existing record. Don't overwrite.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager, AgentSessionRecord,
             SESSION_STATUS_TERMINATED,
         )
@@ -234,7 +234,7 @@ class FlowAdoptWorkspaceMirrorTests(unittest.TestCase):
         # under ``.kato-meta.json``. This is what survives even if
         # the session state dir is wiped (cross-host migration). The
         # adoption MUST update that copy too.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -321,7 +321,7 @@ class FlowAdoptNextSpawnUsesResumeTests(unittest.TestCase):
     def test_flow_adopt_then_spawn_uses_adopted_id_as_resume_id(self) -> None:
         # The full end-to-end guarantee: adopt, then ``start_session``
         # passes ``--resume <adopted-id>``.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -347,7 +347,7 @@ class FlowAdoptNextSpawnUsesResumeTests(unittest.TestCase):
     def test_flow_adopt_survives_simulated_kato_restart(self) -> None:
         # Adopt with manager #1, destroy, rebuild manager #2 with
         # same state_dir, spawn — should still --resume the adopted id.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:

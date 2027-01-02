@@ -16,7 +16,7 @@ from flask import Flask, jsonify
 
 
 def claude_model_suggestions() -> list[dict]:
-    from claude_core_lib.claude_core_lib.helpers.model_catalog import (
+    from claude_core_lib.helpers.model_catalog import (
         discover_models,
         discover_pinned_models,
     )

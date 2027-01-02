@@ -3,7 +3,7 @@ import types
 import unittest
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.agents_instruction_utils import repository_agents_instructions_text
+from agent_core_lib.helpers.agents_instruction_utils import repository_agents_instructions_text
 
 
 class AgentsInstructionUtilsTests(unittest.TestCase):

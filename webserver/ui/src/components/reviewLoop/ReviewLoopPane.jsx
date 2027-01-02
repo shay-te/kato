@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { cx } from '../../utils/cx.js';
+import { formatGitActionTime } from '../../utils/lastGitAction.js';
 import { useNowSeconds } from '../../hooks/useNowSeconds.js';
 import { useReviewLoop } from '../../hooks/useReviewLoop.js';
 import Icon, { BusyIcon } from '../Icon.jsx';
@@ -39,8 +40,12 @@ export default function ReviewLoopPane({ session, onClose }) {
   const status = paneStatus(summary, outcome, now);
   const endNotice = reviewLoopEndNotice(summary);
   const elapsed = reviewLoopElapsed(summary, now);
+  const startedAt = formatGitActionTime(Number(summary?.started_at || 0) * 1000);
   const totalTime = elapsed && (
-    <p className="review-loop-total">Total elapsed <strong>{elapsed}</strong></p>
+    <div className="review-loop-times">
+      {startedAt && <p className="review-loop-total">Started <strong>{startedAt}</strong></p>}
+      <p className="review-loop-total">Total elapsed <strong>{elapsed}</strong></p>
+    </div>
   );
   // Resume continues THIS loop on its own settings; the pickers beside it are
   // for Run again, which starts a new one from round 1.

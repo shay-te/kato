@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, patch
 
 from flask import Flask
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from agent_core_lib.session.record import AgentSessionRecord
 from kato_webserver.chat_image_routes import register_chat_image_routes
 
 PNG = b'\x89PNG\r\n\x1a\nthe-screenshot'

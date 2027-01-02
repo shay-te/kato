@@ -4,10 +4,10 @@ import hashlib
 import json
 from pathlib import Path
 
-from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import AgentClientFactory
-from agent_backend_core_lib.agent_backend_core_lib.platform import AgentPlatform
+from agent_backend_core_lib.client.agent_client_factory import AgentClientFactory
+from agent_backend_core_lib.platform import AgentPlatform
 from multi_chat_core_lib.multi_chat_core_lib.service import ConsultationConflict, MultiChatService
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 from kato_core_lib.data_layers.service.implementation_service import ImplementationService
 from kato_core_lib.data_layers.service.read_only_investigation import read_only_task_investigation

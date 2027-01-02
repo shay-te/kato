@@ -58,7 +58,7 @@ class ForgetTaskCascadeTests(unittest.TestCase):
         self.repos.task_branch_name.side_effect = lambda task_id: task_id
         self.repos.get_repository.side_effect = lambda repo_id: SimpleNamespace(id=repo_id)
         self.repos.decline_open_pull_requests.return_value = []
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(self.root / 'sessions'))
         self.addCleanup(manager.shutdown)
         self.app = create_app(

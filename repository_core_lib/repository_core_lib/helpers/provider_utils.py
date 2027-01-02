@@ -8,7 +8,7 @@ from git_core_lib.git_core_lib.helpers.repository_discovery_utils import (
     is_azure_devops_host,
     remote_web_base_url,
 )
-from utils_core_lib.utils_core_lib.text_utils import text_from_attr
+from utils_core_lib.text_utils import text_from_attr
 
 
 def provider_from_url_string(url: str) -> str:

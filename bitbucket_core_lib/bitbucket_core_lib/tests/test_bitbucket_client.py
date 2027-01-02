@@ -10,8 +10,8 @@ from bitbucket_core_lib.bitbucket_core_lib.client.bitbucket_client import (
     BitbucketClient,
     _query_string,
 )
-from provider_client_base.provider_client_base.data.fields import PullRequestFields, ReviewCommentFields
-from provider_client_base.provider_client_base.testing import (
+from provider_client_base.data.fields import PullRequestFields, ReviewCommentFields
+from provider_client_base.testing import (
     ClientTimeout,
     assert_client_headers_and_timeout,
     assert_client_basic_auth_and_timeout,
@@ -749,7 +749,7 @@ class BitbucketClientTests(unittest.TestCase):
             '_post',
             side_effect=[retry_response, success_response],
         ) as mock_post, patch(
-            'provider_client_base.provider_client_base.helpers.retry_utils.time.sleep',
+            'provider_client_base.helpers.retry_utils.time.sleep',
         ):
             client.decline_pull_request('workspace', 'repo', '31')
 

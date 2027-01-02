@@ -11,8 +11,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
-from claude_core_lib.claude_core_lib.session.streaming import SessionEvent
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from claude_core_lib.session.streaming import SessionEvent
 from kato_core_lib.data_layers.service.planning_session_runner import (
     PlanningSessionRunner,
     StreamingSessionDefaults,

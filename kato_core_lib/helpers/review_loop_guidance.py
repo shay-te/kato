@@ -14,7 +14,7 @@ from review_loop_core_lib.review_loop_core_lib.ports import LoopWording, RepoDif
 from review_loop_core_lib.review_loop_core_lib.reviewer_prompt import build_reviewer_prompt
 from review_loop_core_lib.review_loop_core_lib.runner import DEFAULT_MAX_ROUNDS, RunnerOptions
 from review_loop_core_lib.review_loop_core_lib.verdict import ReviewVerdict
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
+from sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 from kato_core_lib.helpers.kato_settings_store_utils import live_setting
 from kato_core_lib.data_layers.data.sentinels import KATO_TASK_DONE_SENTINEL

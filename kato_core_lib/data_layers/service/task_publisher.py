@@ -5,10 +5,10 @@ from typing import Callable, TypeVar
 
 from core_lib.data_layers.service.service import Service
 
-from agent_core_lib.agent_core_lib.helpers.project_conventions_utils import (
+from agent_core_lib.helpers.project_conventions_utils import (
     repository_conventions_text,
 )
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import fix_session_id
+from agent_core_lib.helpers.session_id_utils import fix_session_id
 from kato_core_lib.data_layers.data.fields import (
     ImplementationFields,
     PullRequestFields,
@@ -41,7 +41,7 @@ from kato_core_lib.helpers.pull_request_utils import (
 from kato_core_lib.helpers.publish_conventions_gate_utils import (
     publish_follows_project_conventions,
 )
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
+from utils_core_lib.text_utils import text_from_mapping
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext, task_started_comment
 from kato_core_lib.helpers.task_execution_utils import task_execution_report
 

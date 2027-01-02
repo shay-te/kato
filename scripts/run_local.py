@@ -29,7 +29,7 @@ from _script_utils import (  # noqa: E402
 # here), so it reaches the helper by path rather than through the installed
 # package. ``utils_core_lib`` is stdlib-only, so that is always safe.
 sys.path.insert(0, str(REPO_ROOT))
-from utils_core_lib.utils_core_lib.process_utils import (  # noqa: E402
+from utils_core_lib.process_utils import (  # noqa: E402
     run_leaving_ctrl_c_to_child,
 )
 

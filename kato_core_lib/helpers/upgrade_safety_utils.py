@@ -32,7 +32,7 @@ def _projects_root(env: dict) -> Path:
     if override:
         return Path(override).expanduser()
     try:
-        from claude_core_lib.claude_core_lib.session.index import (
+        from claude_core_lib.session.index import (
             default_sessions_root,
         )
         return default_sessions_root()

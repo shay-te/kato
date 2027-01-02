@@ -17,10 +17,10 @@ from unittest.mock import MagicMock, patch
 
 from flask import Flask
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from agent_core_lib.session.record import AgentSessionRecord
 from kato_webserver.usage_routes import collect_usage, register_usage_routes
-from claude_core_lib.claude_core_lib.helpers.model_pricing import PRICES_AS_OF
-from claude_core_lib.claude_core_lib.helpers.transcript_usage import TranscriptUsageReader
+from claude_core_lib.helpers.model_pricing import PRICES_AS_OF
+from claude_core_lib.helpers.transcript_usage import TranscriptUsageReader
 
 
 def _turn(message_id: str, *, out: int, read: int = 0, inp: int = 0, write: int = 0,

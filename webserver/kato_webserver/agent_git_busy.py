@@ -16,7 +16,7 @@ always been allowed there and still is.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.helpers.command_floor import GIT_ACCESS_LOCAL
+from agent_core_lib.helpers.command_floor import GIT_ACCESS_LOCAL
 from kato_core_lib.data_layers.service.side_chats import side_records
 
 AGENT_GIT_BUSY_MESSAGE = (

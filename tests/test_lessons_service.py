@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
+from agent_core_lib.helpers.lessons_doc_utils import (
     LESSONS_BUDGET_CHARS,
 )
 from kato_core_lib.data_layers.data_access.lessons_data_access import (

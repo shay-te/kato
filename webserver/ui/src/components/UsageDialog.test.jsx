@@ -147,8 +147,8 @@ describe('UsageDialog', () => {
   });
 
   test('keeps output, new input and cache reads apart in the summary tiles', async () => {
-    const { container } = await open([BIG]);
-    const tiles = container.querySelectorAll('.usage-tile');
+    await open([BIG]);
+    const tiles = document.body.querySelectorAll('.usage-tile');
     expect(tiles).toHaveLength(4);
     expect(tiles[0].textContent).toContain('Total tokens');
     expect(tiles[0].textContent).toContain('1.5B');
@@ -261,30 +261,30 @@ describe('UsageDialog', () => {
 
   test('the biggest task fills its bar and a smaller one is as long as its share of that', async () => {
     const half = task('UNA-5', 'Half as big', { total: 738_520_000, turns: 2 });
-    const { container } = await open([BIG, half]);
-    const fills = [...container.querySelectorAll('.usage-bar-fill')].map((f) => parseFloat(f.style.width));
+    await open([BIG, half]);
+    const fills = [...document.body.querySelectorAll('.usage-bar-fill')].map((f) => parseFloat(f.style.width));
     expect(fills[0]).toBeCloseTo(100, 5);
     expect(fills[1]).toBeCloseTo(50, 5);
   });
 
   test('a bar is one plain fill, not colour segments to decode', async () => {
-    const { container } = await open([BIG]);
-    expect(container.querySelectorAll('.usage-bar .usage-bar-fill')).toHaveLength(1);
-    expect(container.querySelector('.usage-bar-seg')).toBeNull();
-    expect(container.querySelector('.usage-legend')).toBeNull();
+    await open([BIG]);
+    expect(document.body.querySelectorAll('.usage-bar .usage-bar-fill')).toHaveLength(1);
+    expect(document.body.querySelector('.usage-bar-seg')).toBeNull();
+    expect(document.body.querySelector('.usage-legend')).toBeNull();
   });
 
   test('a tiny task still gets a visible sliver, never an empty bar', async () => {
-    const { container } = await open([BIG, SMALL]);
-    const small = container.querySelectorAll('.usage-bar-fill')[1];
+    await open([BIG, SMALL]);
+    const small = document.body.querySelectorAll('.usage-bar-fill')[1];
     expect(small.style.minWidth).toBe('2px');
   });
 
   test('hovering the bar gives the exact count and both shares', async () => {
-    const { container } = await open([BIG, SMALL]);
-    const title = container.querySelectorAll('.usage-bar')[0].getAttribute('data-tooltip');
+    await open([BIG, SMALL]);
+    const title = document.body.querySelectorAll('.usage-bar')[0].getAttribute('data-tooltip');
     expect(title).toBe('1,477,040,000 tokens — 100% of everything counted, 100% of the biggest task');
-    const small = container.querySelectorAll('.usage-bar')[1].getAttribute('data-tooltip');
+    const small = document.body.querySelectorAll('.usage-bar')[1].getAttribute('data-tooltip');
     expect(small).toBe('10,000 tokens — <1% of everything counted, 0% of the biggest task');
   });
 
@@ -295,8 +295,8 @@ describe('UsageDialog', () => {
       delete copy.usage.unpriced_models;
       return copy;
     };
-    const { container } = await open([old(BIG), old(SMALL)], { pricing_as_of: undefined });
-    const fills = [...container.querySelectorAll('.usage-bar-fill')].map((f) => parseFloat(f.style.width));
+    await open([old(BIG), old(SMALL)], { pricing_as_of: undefined });
+    const fills = [...document.body.querySelectorAll('.usage-bar-fill')].map((f) => parseFloat(f.style.width));
     expect(fills[0]).toBeCloseTo(100, 5);
     expect(fills[1]).toBeGreaterThan(0);
     // …and no money anywhere, not a false $0.
@@ -327,10 +327,10 @@ describe('UsageDialog', () => {
   });
 
   test('a row names the models in the order the task used them', async () => {
-    const { container } = await open([SWITCHED]);
-    const chips = [...container.querySelectorAll('.usage-model-chip')].map((c) => c.textContent);
+    await open([SWITCHED]);
+    const chips = [...document.body.querySelectorAll('.usage-model-chip')].map((c) => c.textContent);
     expect(chips).toEqual(['Opus 5.5', 'Sonnet 5.5']);
-    expect(container.querySelector('.usage-model-arrow')).toBeInTheDocument();
+    expect(document.body.querySelector('.usage-model-arrow')).toBeInTheDocument();
     // The raw id and the turns are on hover, not on the row.
     expect(screen.getByText('Opus 5.5')).toHaveAttribute('data-tooltip', 'claude-opus-5-5 · 420 turns');
   });
@@ -556,7 +556,7 @@ describe('UsageDialog', () => {
   });
 
   test('turning it on lists them, marked deleted, and counts them in the totals', async () => {
-    const { container } = await openWithHistory([BIG], [GONE]);
+    await openWithHistory([BIG], [GONE]);
 
     fireEvent.click(toggle());
 
@@ -568,7 +568,7 @@ describe('UsageDialog', () => {
     expect(gone).toHaveTextContent('last used 2026-09-09');
     // A deleted task's status is no longer a live one — it says "deleted" instead.
     expect(gone.textContent).not.toContain('done');
-    const tiles = container.querySelectorAll('.usage-tile');
+    const tiles = document.body.querySelectorAll('.usage-tile');
     expect(tiles[0].textContent).toContain('2 tasks (1 deleted)');
     // 1,477,040,000 + 100,000 — the server's total with them, not one summed here.
     expect(tiles[0].querySelector('.usage-tile-value')).toHaveAttribute('data-tooltip', '1,477,140,000');

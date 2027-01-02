@@ -1,9 +1,9 @@
 """Read one tool's text on demand without replaying the entire log to every tab."""
 from flask import Flask, jsonify
 
-from agent_core_lib.agent_core_lib.session.index_utils import text_from_content
-from agent_core_lib.agent_core_lib.session.turn_events import output_tail
-from claude_core_lib.claude_core_lib.session.history import (
+from agent_core_lib.session.index_utils import text_from_content
+from agent_core_lib.session.turn_events import output_tail
+from claude_core_lib.session.history import (
     load_history_events,
     message_blocks,
     resolve_agent_session_id,

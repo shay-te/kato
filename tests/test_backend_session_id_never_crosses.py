@@ -22,13 +22,13 @@ import logging
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.session.backend_chats import (
+from agent_core_lib.session.backend_chats import (
     parked_chat,
     switch_backend,
 )
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
-from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
-from codex_core_lib.codex_core_lib.session.manager import CodexSessionManager
+from agent_core_lib.session.record import AgentSessionRecord
+from claude_core_lib.session.manager import ClaudeSessionManager
+from codex_core_lib.session.manager import CodexSessionManager
 
 
 def _record(backend='claude', session_id='claude-id-1'):

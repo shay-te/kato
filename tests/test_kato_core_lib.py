@@ -101,7 +101,7 @@ class KatoCoreLibTests(unittest.TestCase):
             'kato_core_lib.kato_core_lib.TaskCoreLib',
         return_value=ticket_client,
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient',
+            'openhands_core_lib.openhands_client.OpenHandsClient',
             side_effect=[implementation_client, testing_client],
         ) as mock_kato_client_cls, patch(
             'kato_core_lib.kato_core_lib.RepositoryService',
@@ -130,7 +130,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ) as mock_email_core_lib_cls, patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ) as mock_TaskCoreLib, patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient',
+            'openhands_core_lib.openhands_client.OpenHandsClient',
             side_effect=[implementation_client, testing_client],
         ) as mock_kato_client_cls, patch(
             'kato_core_lib.kato_core_lib.TaskDataAccess'
@@ -334,7 +334,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -376,7 +376,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ) as mock_kato_client_cls, patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -520,7 +520,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -551,7 +551,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -584,7 +584,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ) as mock_TaskCoreLib, patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -629,9 +629,9 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ) as mock_kato_client_cls, patch(
-            'claude_core_lib.claude_core_lib.cli_client.ClaudeCliClient'
+            'claude_core_lib.cli_client.ClaudeCliClient'
         ) as mock_claude_client_cls, patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -679,9 +679,9 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
-            'claude_core_lib.claude_core_lib.cli_client.ClaudeCliClient'
+            'claude_core_lib.cli_client.ClaudeCliClient'
         ) as mock_claude_client_cls, patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -731,9 +731,9 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
-            'claude_core_lib.claude_core_lib.cli_client.ClaudeCliClient'
+            'claude_core_lib.cli_client.ClaudeCliClient'
         ) as mock_claude_client_cls, patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(
@@ -773,9 +773,9 @@ class KatoCoreLibTests(unittest.TestCase):
         import os
         import subprocess
 
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
         from kato_core_lib.kato_core_lib import KatoCoreLib
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             is_docker_mode_enabled,
         )
 
@@ -816,23 +816,23 @@ class KatoCoreLibTests(unittest.TestCase):
 
             # Trigger a per-task spawn and verify the docker wrap fires.
             with patch(
-                'claude_core_lib.claude_core_lib.cli_client.subprocess.run',
+                'claude_core_lib.cli_client.subprocess.run',
                 return_value=completed,
             ) as mock_run, patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.assert_gvisor_or_raise',
+                'sandbox_core_lib.manager.assert_gvisor_or_raise',
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.ensure_image',
+                'sandbox_core_lib.manager.ensure_image',
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.check_spawn_rate',
+                'sandbox_core_lib.manager.check_spawn_rate',
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.enforce_no_workspace_secrets',
+                'sandbox_core_lib.manager.enforce_no_workspace_secrets',
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.record_spawn',
+                'sandbox_core_lib.manager.record_spawn',
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.wrap_command',
+                'sandbox_core_lib.manager.wrap_command',
                 return_value=['docker', 'run', '--rm', 'kato-sandbox', 'claude'],
             ) as mock_wrap, patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.make_container_name',
+                'sandbox_core_lib.manager.make_container_name',
                 return_value='kato-sandbox-PROJ-1-end2end',
             ):
                 client.test_task(build_task())
@@ -852,7 +852,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ):
@@ -868,7 +868,7 @@ class KatoCoreLibTests(unittest.TestCase):
         ) as mock_email_core_lib_cls, patch(
             'kato_core_lib.kato_core_lib.TaskCoreLib'
         ), patch(
-            'openhands_core_lib.openhands_core_lib.openhands_client.OpenHandsClient'
+            'openhands_core_lib.openhands_client.OpenHandsClient'
         ), patch(
             'kato_core_lib.kato_core_lib.RepositoryService'
         ), patch(

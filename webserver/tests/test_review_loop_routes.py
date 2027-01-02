@@ -96,7 +96,7 @@ class _RoutesBase(unittest.TestCase):
             reviewer=reviewer, wording=WORDING, options=FAST, **service_kwargs,
         )
         self.addCleanup(self.loops.shutdown, 'test over')
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(self.root / 'sessions'))
         self.addCleanup(manager.shutdown)
         return create_app(
@@ -357,7 +357,7 @@ class ReviewLoopRouteTests(_RoutesBase):
         self.assertEqual(entry['review_loop']['max_rounds'], 5)
 
     def test_without_a_configured_service_every_route_says_so(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         app = create_app(session_manager=ClaudeSessionManager(state_dir=tmp.name), agent_service=None)
@@ -377,7 +377,7 @@ class HooksIntoTheRestTests(unittest.TestCase):
     and a real loop held running by a busy chat."""
 
     def setUp(self) -> None:
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         from review_loop_core_lib.review_loop_core_lib.ports import ChatReadiness
         from tests.fake_claude_cli import FakeClaudeCli
 

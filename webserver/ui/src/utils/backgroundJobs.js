@@ -2,7 +2,7 @@ import { messageBlocks } from './messageContent.js';
 
 // Which background jobs a Claude session is still waiting on — read from its
 // own events. The SAME rule as the server's
-// claude_core_lib/claude_core_lib/session/background_jobs.py (the session's
+// agent-core-lib/claude_core_lib/session/background_jobs.py (the session's
 // ``is_working``); tests/test_background_jobs_parity.py runs both on the same
 // cases, so the tab dot never disagrees with the server about it.
 //

@@ -21,7 +21,7 @@ from __future__ import annotations
 import threading
 
 from container_core_lib.container_core_lib import DockerCli, DockerUnavailable, FolderContainers, Outcome
-from sandbox_core_lib.sandbox_core_lib.manager import SANDBOX_CONTAINER_LABEL
+from sandbox_core_lib.manager import SANDBOX_CONTAINER_LABEL
 
 from kato_core_lib.helpers.automation_switches_utils import stop_containers_on_done
 from kato_core_lib.helpers.late_binding import provider_for

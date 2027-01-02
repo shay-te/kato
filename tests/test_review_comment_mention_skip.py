@@ -21,7 +21,7 @@ yet processed), so a dropped/kept result is unambiguously the filter's doing.
 import unittest
 from unittest.mock import MagicMock
 
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 from kato_core_lib.data_layers.service.review_comment_service import ReviewCommentService
 from tests.review_mention_policy_support import legacy_mention_policy
 

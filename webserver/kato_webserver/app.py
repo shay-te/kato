@@ -70,17 +70,17 @@ from flask import (
     url_for,
 )
 
-from agent_core_lib.agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
+from agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
+from agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
     fix_session_id,
     read_session_id_from,
     same_session_id,
 )
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
-from agent_core_lib.agent_core_lib.helpers.plain_write import is_plain_write
-from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import shared_skill_edit_path
-from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
+from utils_core_lib.text_utils import text_from_mapping
+from agent_core_lib.helpers.plain_write import is_plain_write
+from agent_core_lib.helpers.lessons_doc_utils import SKILLS_WRITE_TOOLS, shared_skills_access_path
+from agent_core_lib.helpers.read_only_tools import (
     READ_ONLY_DISALLOWED_TOOLS,
 )
 from kato_core_lib.helpers.chat_turn_utils import send_chat_turn
@@ -97,7 +97,7 @@ from kato_core_lib.helpers.workspace_repo_utils import (
     sibling_repository_dirs,
     task_workspace_root,
 )
-from claude_core_lib.claude_core_lib.session.wire_protocol import (
+from claude_core_lib.session.wire_protocol import (
     CLAUDE_EVENT_CONTROL_REQUEST,
     CLAUDE_EVENT_PERMISSION_REQUEST,
     CLAUDE_EVENT_PERMISSION_RESPONSE,
@@ -1051,7 +1051,7 @@ def _requested_chat_backend(payload) -> str:
     persisted on the record and used to route every later turn, so an
     unrecognised string would route nowhere for the life of the chat.
     """
-    from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+    from agent_core_lib.data.agent_backend import AgentBackend
     backend = AgentBackend.parse((payload or {}).get('agent_backend'))
     return backend.value if backend is not None else ''
 
@@ -1238,16 +1238,22 @@ def _set_task_mode_of(app: Flask, task_id: str, mode: str = '') -> bool:
     return True
 
 
-def _tagged_model(app: Flask, task_id: str) -> str:
-    """The model the task's ``kato:model:`` tag selects ('' when none / not Claude)."""
-    reader = getattr(app.config.get('PLANNING_SESSION_RUNNER'), 'tagged_model', None)
+def _tagged_value(app: Flask, reader_name: str, task_id: str) -> str:
+    """What one of the task's tags selects, as a spawn will use it ('' = none)."""
+    reader = getattr(app.config.get('PLANNING_SESSION_RUNNER'), reader_name, None)
     if not callable(reader):
         return ''
     try:
-        return str(reader(task_id) or '')
+        value = reader(task_id)
     except Exception:
-        app.logger.exception('failed to read the model tag for task %s', task_id)
+        app.logger.exception('failed to read a tag of task %s', task_id)
         return ''
+    return value if isinstance(value, str) else ''
+
+
+def _tagged_model(app: Flask, task_id: str) -> str:
+    """The model the task's ``kato:model:`` tag selects ('' when none / not Claude)."""
+    return _tagged_value(app, 'tagged_model', task_id)
 
 
 def _get_task_override(app: Flask, key: str, task_id: str) -> str:
@@ -2006,7 +2012,10 @@ def _register_http_routes(app: Flask) -> None:
 
     @app.get('/api/sessions/<task_id>/effort')
     def get_session_effort(task_id: str):
-        return jsonify({'effort': _get_task_override(app, 'TASK_EFFORT_OVERRIDES', task_id)})
+        return jsonify({'effort': (
+            _get_task_override(app, 'TASK_EFFORT_OVERRIDES', task_id)
+            or _tagged_value(app, 'tagged_effort', task_id)
+        )})
 
     @app.post('/api/sessions/<task_id>/effort')
     def set_session_effort(task_id: str):
@@ -2377,10 +2386,10 @@ def _register_http_routes(app: Flask) -> None:
         Query string ``q=<text>`` filters case-insensitively against cwd and
         either message preview. Empty ``q`` returns all (capped server-side).
         """
-        from agent_backend_core_lib.agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
+        from agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
             list_adoptable_sessions,
         )
-        from agent_core_lib.agent_core_lib.session.backend_chats import parked_chat
+        from agent_core_lib.session.backend_chats import parked_chat
 
         query = request.args.get('q', '') or ''
         # Resolved ONCE. Listing rows and the adopted-by lookup below must
@@ -2468,7 +2477,7 @@ def _register_http_routes(app: Flask) -> None:
                 ),
             }), 409
         if backend:
-            from agent_core_lib.agent_core_lib.session.backend_chats import (
+            from agent_core_lib.session.backend_chats import (
                 record_accepts_backend,
                 switch_backend,
             )
@@ -2496,7 +2505,7 @@ def _register_http_routes(app: Flask) -> None:
         # adopted one has to be snapshotted under this task's workspace.
         # Codex resolves a rollout by id in one flat store — it is already
         # where ``codex exec resume`` looks, and copying would duplicate it.
-        from agent_backend_core_lib.agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
+        from agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
             requires_transcript_migration,
         )
         migration = (
@@ -2529,7 +2538,7 @@ def _register_http_routes(app: Flask) -> None:
         # conversations with different agents, so a Claude tab must never
         # list a Codex thread it cannot resume. Defaults to the active
         # backend, which is what the front tab is showing.
-        from agent_core_lib.agent_core_lib.session.backend_chats import (
+        from agent_core_lib.session.backend_chats import (
             parked_chat,
         )
         requested_backend = _requested_chat_backend(request.args) or str(
@@ -2586,7 +2595,7 @@ def _register_http_routes(app: Flask) -> None:
         if record is None:
             return jsonify({'ok': False, 'error': 'session not found'}), 404
 
-        from agent_core_lib.agent_core_lib.session.backend_chats import parked_chat
+        from agent_core_lib.session.backend_chats import parked_chat
         requested_backend = _requested_chat_backend(request.args) or str(
             getattr(record, 'agent_backend', '') or '',
         )
@@ -2734,7 +2743,7 @@ def _register_http_routes(app: Flask) -> None:
         The live subprocess of the outgoing chat is left running: the operator
         switched tabs, they did not end the conversation.
         """
-        from agent_core_lib.agent_core_lib.session.backend_chats import (
+        from agent_core_lib.session.backend_chats import (
             switch_backend,
         )
         backend = _requested_chat_backend(request.get_json(silent=True) or {})
@@ -2829,7 +2838,7 @@ def _register_http_routes(app: Flask) -> None:
         # No ``?refresh``: clearing the probe cache is process-GLOBAL, so it
         # is POST /api/refresh now (the setup panel's "Check again" posts
         # first, then re-reads). This stays a read.
-        from agent_backend_core_lib.agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
+        from agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
             supports_session_adoption,
         )
         from kato_core_lib.helpers.agent_backend_readiness import (
@@ -2873,7 +2882,7 @@ def _register_http_routes(app: Flask) -> None:
 
     @app.get('/api/safety')
     def safety_state():
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             is_bypass_enabled,
             is_running_as_root,
         )
@@ -2921,6 +2930,9 @@ def _register_http_routes(app: Flask) -> None:
             # The ticket system tasks come from ('local' = none: tasks are
             # made in kato), so the UI names the right one. Unset is YouTrack.
             'issue_platform': str(env.get('KATO_ISSUE_PLATFORM') or 'youtrack').strip().lower(),
+            'can_create_tickets': getattr(getattr(
+                app.config.get('AGENT_SERVICE'), 'local_tasks', None,
+            ), 'can_create_tickets', False) is True,
             # The agent a new task's chat starts on ('' = the configured one):
             # New task offers Claude's models only when it is Claude.
             'chat_agent': _new_task_chat_agent(app),
@@ -4729,7 +4741,7 @@ def _chat_runner_defaults(app: Flask, backend: str = ''):
     defaults = pick(backend) if callable(pick) else None
     if not backend:
         return defaults if defaults is not None else getattr(runner, '_defaults', None)
-    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import platform_for_binary
+    from agent_backend_core_lib.client.model_catalog_factory import platform_for_binary
     binary = str(getattr(defaults, 'binary', '') or '')
     return defaults if binary and platform_for_binary(binary) == platform_for_binary(backend) else None
 
@@ -4783,7 +4795,7 @@ def _remote_control_supported(app: Flask, task_id: str) -> bool:
     The second is probed from ``--help`` rather than compared against a
     version floor — see ``supports_remote_control``.
     """
-    from claude_core_lib.claude_core_lib.helpers.remote_control import (
+    from claude_core_lib.helpers.remote_control import (
         supports_remote_control,
     )
     backend = _task_backend(app, task_id)
@@ -4882,7 +4894,7 @@ def _apply_remote_control(app: Flask, task_id: str, on: bool) -> tuple[bool, str
 def _discover_chat_effort_levels(app: Flask, backend: str = '') -> list:
     """Effort levels the chat CLI advertises (discovered, with fallback) —
     ``backend``'s when named ('' = the configured backend's)."""
-    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import (
+    from agent_backend_core_lib.client.model_catalog_factory import (
         discover_effort_levels,
         platform_for_binary,
     )
@@ -4944,7 +4956,7 @@ def _discover_chat_models(app: Flask, force: bool = False, backend: str = '') ->
     discovery TTL cache so a refresh picks up a just-installed CLI's labels
     without waiting out the cache (or restarting kato).
     """
-    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import (
+    from agent_backend_core_lib.client.model_catalog_factory import (
         discover_models,
         platform_for_binary,
     )
@@ -5076,7 +5088,7 @@ def _register_post_message_route(app: Flask) -> None:
             record = manager.get_record(task_id)
             if record is None:
                 return
-            from agent_core_lib.agent_core_lib.session.backend_chats import (
+            from agent_core_lib.session.backend_chats import (
                 switch_backend,
             )
             switch_backend(record, wanted)
@@ -5532,7 +5544,7 @@ def _ensure_recovered_baseline(app: Flask, record) -> int:
 def _recovered_chat_floor(app: Flask, record) -> int:
     """First-turn context size for an in-progress chat, from its transcript."""
     try:
-        from claude_core_lib.claude_core_lib.helpers.chat_floor import (
+        from claude_core_lib.helpers.chat_floor import (
             chat_floor_tokens,
         )
         return chat_floor_tokens(
@@ -5803,7 +5815,7 @@ def _maybe_auto_resolve_pending(
     tool_name, tool_input = _pending_tool(session, request_id)
     if not tool_name or is_answerable_question(tool_input):
         return False
-    skill_path = shared_skill_edit_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
+    skill_path = shared_skills_access_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
     if outside_sandbox and not skill_path and not _timed_grant_may_cover_outside(tool_name, tool_input):
         return False
     # Leaving plan mode is the operator's decision, every time. A remembered
@@ -5834,8 +5846,10 @@ def _maybe_auto_resolve_pending(
         return False
     verdict = _classify_action_for(session, tool_name, tool_input)
     if skill_path and (
-        _requested_restriction(_task_mode_of(app, task_id))
-        or _live_restriction(session)
+        (tool_name in SKILLS_WRITE_TOOLS and (
+            _requested_restriction(_task_mode_of(app, task_id))
+            or _live_restriction(session)
+        ))
         or verdict is None
         or _action_guard_enum_value(verdict.category) != 'none'
     ):
@@ -5856,7 +5870,7 @@ def _maybe_auto_resolve_pending(
         if timed_grant_active(tool_name, programs):
             rationale = 'auto-resolved: time-boxed approval'
         elif skill_path:
-            rationale = 'auto-resolved: shared skill edit'
+            rationale = 'auto-resolved: shared skills folder'
         elif _is_task_folder_edit(app, session, task_id, tool_name, tool_input, verdict):
             rationale = 'auto-resolved: edit inside the task folder'
         else:
@@ -6087,14 +6101,14 @@ def _classify_action_for(session, tool_name: str, tool_input: dict):
         from kato_core_lib.helpers.action_guard_config import (
             resolve_action_guard_policy,
         )
-        from agent_core_lib.agent_core_lib.helpers.command_policy import (
+        from agent_core_lib.helpers.command_policy import (
             classify_action,
         )
-        from agent_core_lib.agent_core_lib.helpers.sandbox_scope import (
+        from agent_core_lib.helpers.sandbox_scope import (
             classify_command_sandbox,
             classify_tool_input_sandbox,
         )
-        skill_path = shared_skill_edit_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
+        skill_path = shared_skills_access_path(tool_name, tool_input, getattr(session, 'lessons_path', ''))
         return classify_action(
             tool_name, tool_input,
             cwd=str(getattr(session, 'cwd', '') or ''),
@@ -6255,7 +6269,7 @@ def _tool_floor_change_needs_respawn(app: Flask, manager, task_id: str, images) 
         # would drop the operator's conversation for no proven reason.
         return False
     try:
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
         from kato_core_lib.helpers.agent_git_access_utils import agent_git_access
         expected = ClaudeCliClient._merge_disallowed_with_floor(
             _configured_disallowed_tools(app),
@@ -6655,7 +6669,7 @@ def _claude_session_metadata_by_id(wanted_ids):
     """
     if not wanted_ids:
         return {}
-    from claude_core_lib.claude_core_lib.session.index import list_sessions_by_id
+    from claude_core_lib.session.index import list_sessions_by_id
 
     try:
         rows = list_sessions_by_id(wanted_ids, max_results=10000)
@@ -6685,7 +6699,7 @@ def _migrate_adopted_session_transcript(
     spawn silently starts a fresh conversation even though we passed
     ``--resume``. Returns the destination path or ``None``.
     """
-    from claude_core_lib.claude_core_lib.session.index import (
+    from claude_core_lib.session.index import (
         list_sessions_by_id,
         migrate_session_to_workspace,
     )
@@ -6956,10 +6970,10 @@ def _replay_preflight_log(workspace_manager, task_id: str):
 # Resolver lives in claude_core_lib (reads the ``agent_session_id``
 # field set by ClaudeSessionManager and feeds the downstream replay
 # of Claude's JSONL transcripts).
-from claude_core_lib.claude_core_lib.session.history import (
+from claude_core_lib.session.history import (
     resolve_agent_session_id as _resolve_agent_session_id,  # noqa: F401 — kept as alias for in-file callers
 )
-from claude_core_lib.claude_core_lib.helpers.context_window import (
+from claude_core_lib.helpers.context_window import (
     context_window_tokens,
     widen_window_to_observed,
 )
@@ -6974,7 +6988,7 @@ def _replay_history(record, agent_session_id: str):
     object's memory, so a chat survived a page reload but not a restart — the
     operator came back to an empty tab.
     """
-    from agent_backend_core_lib.agent_backend_core_lib.client.session_manager_factory import (
+    from agent_backend_core_lib.client.session_manager_factory import (
         PER_TURN_CHAT_PLATFORMS,
     )
     backend = str(getattr(record, 'agent_backend', '') or '').strip().lower()
@@ -6992,7 +7006,7 @@ def _replay_per_turn_history_from_disk(record, backend: str):
     transport uses: that one deliberately answers '' for another backend's
     chat, so it can never hand Claude's transcript to another agent's tab.
     """
-    from agent_backend_core_lib.agent_backend_core_lib.client.session_history_factory import (
+    from agent_backend_core_lib.client.session_history_factory import (
         load_history_events,
     )
     session_id = str(getattr(record, 'agent_session_id', '') or '').strip()
@@ -7093,7 +7107,7 @@ def _current_chat_events(app: Flask, task_id: str) -> list:
     if not agent_session_id:
         return []
     try:
-        from claude_core_lib.claude_core_lib.session.history import load_history_events
+        from claude_core_lib.session.history import load_history_events
         return list(load_history_events(agent_session_id))
     except Exception:
         return []
@@ -7103,7 +7117,7 @@ def _replay_history_from_disk(agent_session_id: str):
     if not agent_session_id:
         return
     try:
-        from claude_core_lib.claude_core_lib.session.history import load_history_events
+        from claude_core_lib.session.history import load_history_events
     except ImportError:
         return
     try:
@@ -7927,7 +7941,7 @@ def _record_to_dict(record) -> dict[str, Any]:
 def _build_fallback_manager(fallback_state_dir: str):
     """Stand up a minimal manager so dev runs of the webserver don't crash."""
     try:
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
     except ImportError:                 # pragma: no cover — claude_core_lib is always installed in this repo; the fallback exists for embedded webserver use outside the kato monorepo
         from kato_webserver.session_registry import SessionRegistry
 

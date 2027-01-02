@@ -5,8 +5,8 @@ import logging
 import threading
 from graphlib import CycleError, TopologicalSorter
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
-from utils_core_lib.utils_core_lib.tick_thread import TickThread
+from utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.tick_thread import TickThread
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 from kato_core_lib.helpers.kato_tag_utils import repository_id_from_tag
 from kato_core_lib.helpers.late_binding import provider_for

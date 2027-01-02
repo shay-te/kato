@@ -34,10 +34,10 @@ import time
 
 from flask import Flask, jsonify
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
-from agent_core_lib.agent_core_lib.session.backend_chats import backends_with_chats, parked_chat
-from claude_core_lib.claude_core_lib.helpers.model_pricing import PRICES_AS_OF
-from claude_core_lib.claude_core_lib.helpers.transcript_usage import (
+from agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.session.backend_chats import backends_with_chats, parked_chat
+from claude_core_lib.helpers.model_pricing import PRICES_AS_OF
+from claude_core_lib.helpers.transcript_usage import (
     TranscriptUsageReader,
     add_usage,
     empty_usage,

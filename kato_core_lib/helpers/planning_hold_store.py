@@ -34,7 +34,7 @@ import json
 import threading
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 from kato_core_lib.helpers.plan_mode_store import PLAN_MODE
 

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from omegaconf import OmegaConf
 
-from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import SHARED_SKILLS_DIRECTORY_ENV
+from agent_core_lib.helpers.lessons_doc_utils import SHARED_SKILLS_DIRECTORY_ENV
 from kato_core_lib.data_layers.data_access.lessons_data_access import LessonsDataAccess
 from kato_core_lib.data_layers.service.done_announcements import DoneAnnouncements
 from kato_core_lib.data_layers.service.lessons_service import FILED_MARKER, LessonsService

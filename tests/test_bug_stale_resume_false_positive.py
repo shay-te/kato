@@ -30,7 +30,7 @@ class BugStaleResumeFalsePositiveTests(unittest.TestCase):
         # contain the marker text must NOT be classified as
         # "died with stale resume id". Otherwise the self-heal path
         # fires on a healthy session.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 

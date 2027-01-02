@@ -59,7 +59,7 @@ class PlanQueueRouteTests(unittest.TestCase):
         )
         self.queue.bind_launcher(self.launcher)
         self.addCleanup(self.queue.shutdown)
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(self.root / 'sessions'))
         self.addCleanup(manager.shutdown)
         self.app = create_app(
@@ -569,7 +569,7 @@ class NoQueueTests(unittest.TestCase):
     def test_every_route_is_503_before_kato_is_configured(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         manager = ClaudeSessionManager(state_dir=str(Path(tmp.name) / 'sessions'))
         self.addCleanup(manager.shutdown)
         client = create_app(session_manager=manager, agent_service=None).test_client()

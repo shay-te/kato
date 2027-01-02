@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from kato_core_lib.data_layers.service.release_notes_done_watcher import ReleaseNotesDoneWatcher
-from provider_client_base.provider_client_base.data.subtask import IssueStatus
+from provider_client_base.data.subtask import IssueStatus
 
 
 class _Tracker(object):

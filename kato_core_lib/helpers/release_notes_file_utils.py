@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.file_lock import exclusive_file_lock
+from utils_core_lib.file_lock import exclusive_file_lock
 
 from kato_core_lib.helpers.atomic_text_utils import atomic_write_text
 

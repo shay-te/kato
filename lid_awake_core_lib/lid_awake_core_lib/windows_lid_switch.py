@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 from lid_awake_core_lib.lid_awake_core_lib.commands import run_command
 

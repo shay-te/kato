@@ -7,8 +7,8 @@ from functools import lru_cache
 from time import monotonic
 from typing import Any
 
-from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
-from provider_client_base.provider_client_base.data.tracker_user import TrackerUser
+from provider_client_base.data.subtask import IssueComment, IssueStatus
+from provider_client_base.data.tracker_user import TrackerUser
 from youtrack_core_lib.youtrack_core_lib.client.youtrack_client_base import YouTrackClientBase
 from youtrack_core_lib.youtrack_core_lib.data.fields import (
     YouTrackAttachmentFields,
@@ -17,7 +17,7 @@ from youtrack_core_lib.youtrack_core_lib.data.fields import (
     YouTrackTagFields,
 )
 from youtrack_core_lib.youtrack_core_lib.data.task import Task
-from utils_core_lib.utils_core_lib.text_utils import (
+from utils_core_lib.text_utils import (
     alphanumeric_lower_text,
     dict_from_mapping,
     list_from_mapping,
@@ -382,6 +382,26 @@ class YouTrackClient(YouTrackClientBase):
         self._ensure_unassigned(readable_id)
         self._join_parent_sprints(parent_id, database_id, readable_id)
         return readable_id
+
+    def create_issue(self, project: str, summary: str, description: str) -> str:
+        _database_id, readable_id = self._create_issue(
+            self._project_database_id(project), summary, description,
+        )
+        self._ensure_unassigned(readable_id)
+        return readable_id
+
+    def _project_database_id(self, project: str) -> str:
+        """The id of the project whose short name (or name) is ``project``."""
+        wanted = normalized_text(project).lower()
+        if not wanted:
+            raise ValueError('no YouTrack project is configured to create the issue in')
+        for item in self._paged_items('/api/admin/projects', {'fields': 'id,shortName,name'}):
+            if isinstance(item, dict) and wanted in (
+                normalized_text(item.get('shortName', '')).lower(),
+                normalized_text(item.get('name', '')).lower(),
+            ):
+                return str(item.get('id', '') or '')
+        raise ValueError(f'YouTrack has no project {project} that this token can see')
 
     def update_subtask(self, issue_id: str, summary: str, description: str) -> None:
         response = self._post_with_retry(

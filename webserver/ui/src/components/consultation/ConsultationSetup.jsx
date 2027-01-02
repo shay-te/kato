@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { fetchClaudeModels, fetchModels } from '../../api.js';
 import { useAgentSignedOut } from '../../hooks/useAgentSignedOut.js';
 import { useEscapeKey } from '../../hooks/useEscapeKey.js';
@@ -114,7 +113,7 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
     ? 'Add, remove or switch the models consulted. Your questions and answers stay; earlier answers keep the models that wrote them.'
     : 'Choose the models that will answer independently and vote on decisions in Delphi reviews.';
   const submitLabel = editing ? 'Save models' : 'Save and open chat';
-  return createPortal(
+  return (
     <ModalShell title={title} ariaLabel="Multi Chat Consultant" onClose={onClose} extraClass="consultation-modal">
       <form className="consultation-form" onSubmit={save}>
         <div className="consultation-config">
@@ -132,7 +131,6 @@ export default function ConsultationSetup({ state, backends, busy, error, onClos
           </button>
         </div>
       </form>
-    </ModalShell>,
-    document.body,
+    </ModalShell>
   );
 }

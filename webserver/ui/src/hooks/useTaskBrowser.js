@@ -3,6 +3,7 @@ import {
   EMPTY_BROWSER, addBrowserTabs, addChatTab, addTerminalTab, browserTabsByTask, closeBrowserTab, navigateBrowser,
   rememberBrowserTasks, restoreBrowserTasks,
 } from '../components/browserTabs.js';
+import { forgetSideChatNames } from '../utils/sideChat.js';
 import { useEscapeKey } from './useEscapeKey.js';
 import { useMaximizedPane } from './useMaximizedPane.js';
 import { MAXIMIZED_PANE, writeMaximizedPane } from '../utils/maximizedPanePref.js';
@@ -51,6 +52,7 @@ export function useTaskBrowser(taskId) {
   }, [taskId]);
 
   const forget = useCallback((taskIds) => {
+    forgetSideChatNames(taskIds);
     setTasks((prev) => {
       const next = new Map(prev);
       for (const id of taskIds) { next.delete(id); }
@@ -101,6 +103,7 @@ export function useTaskBrowser(taskId) {
   }
   function addChat() {
     finishClosing();
+    if (maximized && !full) { restoreLayout(); }
     const key = nextKey.current++;
     update((state) => { return addChatTab(state, key, taskId); });
   }

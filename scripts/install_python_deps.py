@@ -46,6 +46,13 @@ def main(argv: list[str]) -> int:
             'omegaconf>=2.3.0',
         ],
     )
+    run_step(
+        'pip install agent-core-lib',
+        [
+            python_bin, '-m', 'pip', 'install', '--no-cache-dir', '--no-deps',
+            '-e', str(REPO_ROOT / 'agent-core-lib'),
+        ],
+    )
     webserver_path = REPO_ROOT / 'webserver'
     if install_mode == 'editable':
         run_step(

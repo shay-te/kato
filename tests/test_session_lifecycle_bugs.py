@@ -89,7 +89,7 @@ class Bug1NoAutoResumeOnKatoRestartTests(unittest.TestCase):
             ctx.append(p)
             p.start()
         # Force bypass-validator off so the docker preflight block skips.
-        from sandbox_core_lib.sandbox_core_lib import (
+        from sandbox_core_lib import (
             bypass_permissions_validator as real_bypass,
         )
         original = real_bypass.is_docker_mode_enabled

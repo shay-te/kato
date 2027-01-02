@@ -19,7 +19,7 @@ from plan_queue_core_lib.plan_queue_core_lib.data.plan import Plan, PlanMode, Pl
 from plan_queue_core_lib.plan_queue_core_lib.errors import PlanQueueError
 from plan_queue_core_lib.plan_queue_core_lib.plan_record import render_record
 from plan_queue_core_lib.plan_queue_core_lib.ports import LaunchRequest, ProbeError, TaskPhase
-from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
+from provider_client_base.data.subtask import IssueComment, IssueStatus
 
 from kato_core_lib.data_layers.service.plan_queue.history_probe import GitHistoryProbe
 from kato_core_lib.data_layers.service.plan_queue.ownership import KatoOwnership

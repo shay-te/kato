@@ -7,7 +7,7 @@ import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.logging_utils import (
+from agent_core_lib.helpers.logging_utils import (
     set_workflow_root as _set_agent_workflow_root,
 )
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path

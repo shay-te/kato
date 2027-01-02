@@ -25,7 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
+from sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 from kato_core_lib.helpers.logging_utils import configure_logger
 

@@ -34,14 +34,14 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from claude_core_lib.claude_core_lib.session.history import find_session_id_for_cwd
+from claude_core_lib.session.history import find_session_id_for_cwd
 from kato_core_lib.data_layers.service.workspace_manager import (
     WORKSPACE_STATUS_ACTIVE,
     WorkspaceManager,
     WorkspaceRecord,
 )
 from kato_core_lib.helpers.logging_utils import configure_logger
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 from workspace_core_lib.workspace_core_lib.data_layers.data_access.workspace_data_access import (
     DEFAULT_METADATA_FILENAME,
 )

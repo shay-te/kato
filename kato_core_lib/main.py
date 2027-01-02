@@ -29,17 +29,17 @@ from kato_core_lib.helpers.status_broadcaster_utils import (
     StatusBroadcaster,
     install_status_broadcast_handler,
 )
-from sandbox_core_lib.sandbox_core_lib.tls_pin import (
+from sandbox_core_lib.tls_pin import (
     TlsPinError,
     validate_anthropic_tls_pin_or_refuse,
 )
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
+from agent_core_lib.helpers.session_id_utils import (
     read_session_id_from,
 )
 from kato_core_lib.helpers.action_guard_config import print_action_guard_posture
 from kato_core_lib.errors import AgentBackendChangedError
 from kato_core_lib.validate_env import collect_config_errors, collect_runtime_errors
-from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+from sandbox_core_lib.bypass_permissions_validator import (
     BypassPermissionsRefused,
     print_security_posture,
     validate_bypass_permissions,
@@ -183,7 +183,7 @@ def main(cfg: DictConfig) -> int:
     # boot does NOT promote to refusal (operator may be offline /
     # in a build env without connectivity); only a successful
     # connection with a pin mismatch fails-closed. See
-    # ``sandbox_core_lib.sandbox_core_lib.tls_pin``.
+    # ``sandbox_core_lib.tls_pin``.
     try:
         validate_anthropic_tls_pin_or_refuse(logger=logger)
     except TlsPinError as exc:
@@ -200,9 +200,9 @@ def main(cfg: DictConfig) -> int:
     # by the time this gate runs, bypass-without-docker has already
     # been refused, so checking ``is_docker_mode_enabled()`` alone
     # is sufficient.
-    from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import is_docker_mode_enabled
+    from sandbox_core_lib.bypass_permissions_validator import is_docker_mode_enabled
     if is_docker_mode_enabled():
-        from sandbox_core_lib.sandbox_core_lib.manager import (
+        from sandbox_core_lib.manager import (
             check_docker_or_exit,
             check_gvisor_or_exit,
             docker_running_rootless,
@@ -774,11 +774,11 @@ def _run_transition_security_gates(app) -> str:
         validate_anthropic_tls_pin_or_refuse(logger=app.logger)
     except (BypassPermissionsRefused, TlsPinError) as exc:
         return str(exc)
-    from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+    from sandbox_core_lib.bypass_permissions_validator import (
         is_docker_mode_enabled,
     )
     if is_docker_mode_enabled():
-        from sandbox_core_lib.sandbox_core_lib.manager import (
+        from sandbox_core_lib.manager import (
             check_docker_or_exit,
             check_gvisor_or_exit,
         )

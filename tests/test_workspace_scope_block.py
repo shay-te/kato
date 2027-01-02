@@ -23,8 +23,8 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import workspace_scope_block
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+from agent_core_lib.helpers.agent_prompt_utils import workspace_scope_block
+from claude_core_lib.cli_client import ClaudeCliClient
 from kato_core_lib.data_layers.data.fields import PullRequestFields
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
@@ -32,7 +32,7 @@ from kato_core_lib.helpers.workspace_refusal_guidance import (
     KATO_AGENT_GUIDANCE,
     KATO_WORKSPACE_REFUSAL_GUIDANCE,
 )
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 
 
 # Kato-specific tokens that must NEVER appear in the product-agnostic
@@ -232,11 +232,11 @@ class MultiBackendGuidanceParityTests(unittest.TestCase):
         return Task(id='PROJ-1', summary='do', description='things')
 
     def _codex(self, **overrides):
-        from codex_core_lib.codex_core_lib.cli_client import CodexCliClient
+        from codex_core_lib.cli_client import CodexCliClient
         return CodexCliClient(binary='unused-builder-only', **overrides)
 
     def _openhands(self, **overrides):
-        from openhands_core_lib.openhands_core_lib.openhands_client import OpenHandsClient
+        from openhands_core_lib.openhands_client import OpenHandsClient
         return OpenHandsClient('http://localhost', 'unused-key', **overrides)
 
     # Codex/OpenHands lead with their own filesystem-scope preamble, so the

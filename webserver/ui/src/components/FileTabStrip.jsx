@@ -30,7 +30,7 @@ const NO_DRAG = { key: '', over: '' };
 
 export default function FileTabStrip({
   tabs, activeKey, onSelect, onClose, onToggleView, onToggleMarkdownView,
-  onCloseAll, onCloseOthers, onTogglePin, onReorder,
+  onCloseAll, onCloseEveryTab = () => {}, onCloseOthers, onTogglePin, onReorder,
   // Review-loop tabs share this strip so they and file tabs live together —
   // opening a file no longer hides the loops. They are APP-level (one per
   // task, spanning task switches), after the per-task file tabs — and a file
@@ -200,6 +200,12 @@ export default function FileTabStrip({
         />
       )}
     </nav>
+    {!noTabs && (
+      <button type="button" className="session-action" aria-label="Close all tabs"
+        data-tooltip="Close all tabs" onClick={onCloseEveryTab}>
+        <Icon name="xmark" />
+      </button>
+    )}
     <MaximizePaneButton pane={MAXIMIZED_PANE.CENTER} />
     </div>
   );

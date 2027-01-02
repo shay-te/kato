@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from omegaconf import DictConfig
 
-from utils_core_lib.utils_core_lib.text_utils import normalized_lower_text, normalized_text
+from utils_core_lib.text_utils import normalized_lower_text, normalized_text
 
 
 AGENT_BACKEND_OPENHANDS = 'openhands'

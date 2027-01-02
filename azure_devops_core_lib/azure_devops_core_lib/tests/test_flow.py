@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import unittest
 
-from provider_client_base.provider_client_base.data.fields import ReviewCommentFields
+from provider_client_base.data.fields import ReviewCommentFields
 
 from azure_devops_core_lib.azure_devops_core_lib.tests.fakes import (
     BOT_ID,

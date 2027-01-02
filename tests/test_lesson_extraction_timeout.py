@@ -24,7 +24,7 @@ from unittest.mock import patch
 
 from omegaconf import OmegaConf
 
-from claude_core_lib.claude_core_lib.helpers.one_shot_utils import make_one_shot
+from claude_core_lib.helpers.one_shot_utils import make_one_shot
 from kato_core_lib.data_layers.data_access.lessons_data_access import LessonsDataAccess
 from kato_core_lib.data_layers.service.lessons_service import (
     EXTRACTION_CONTEXT_MAX_CHARS,

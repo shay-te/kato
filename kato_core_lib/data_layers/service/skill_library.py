@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from agent_skills_core_lib.agent_skills_core_lib import SkillLibrary
+from agent_skills_core_lib import SkillLibrary
 from kato_core_lib.helpers.kato_paths_utils import configured_path, kato_home_path
 
 

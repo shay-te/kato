@@ -47,7 +47,7 @@ ASSISTANT_RECORD = {
 
 def _replay(records):
     with patch(
-        'claude_core_lib.claude_core_lib.session.history.load_history_events',
+        'claude_core_lib.session.history.load_history_events',
         return_value=records,
     ):
         pairs = list(app_module._replay_history_from_disk('s-1'))

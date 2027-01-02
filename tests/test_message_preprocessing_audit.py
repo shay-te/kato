@@ -32,8 +32,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from claude_core_lib.cli_client import ClaudeCliClient
+from agent_core_lib.helpers.agent_prompt_utils import (
     prepend_chat_workspace_context,
     prepend_forbidden_repository_guardrails,
 )

@@ -1,11 +1,17 @@
+import { createPortal } from 'react-dom';
+
 // Shared modal scrim + chrome: a backdrop that closes on outside-click,
 // the centered dialog box, and a header with a title and a × close
 // button. ``extraClass`` adds a per-modal class to the dialog box (e.g.
 // 'adopt-task-modal', 'commit-diff-modal'); ``title`` may be a node
 // (CommitDiffModal passes a <code> + subject). ``children`` is the body
 // (and footer, if the modal has one).
+//
+// Drawn on ``<body>``, over everything: a modal left where it was opened was
+// trapped inside that column, and an agent's question (popup or in the chat)
+// painted over it.
 export default function ModalShell({ ariaLabel, title, extraClass, onClose, children }) {
-  return (
+  return createPortal(
     <div
       className="adopt-session-modal-backdrop"
       role="dialog"
@@ -30,6 +36,7 @@ export default function ModalShell({ ariaLabel, title, extraClass, onClose, chil
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

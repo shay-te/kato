@@ -10,7 +10,7 @@ from kato_core_lib.data_layers.service.task_preflight_service import (
     TaskPreflightService,
 )
 from kato_core_lib.helpers.task_context_utils import PreparedTaskContext
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     task_attachments_directory,
 )
 from tests.utils import build_task

@@ -13,6 +13,7 @@ vi.mock('../api.js', () => ({
 }));
 
 import { fetchSessionPlan } from '../api.js';
+import ModalShell from './ModalShell.jsx';
 import PermissionModal from './PermissionModal.jsx';
 
 
@@ -289,6 +290,19 @@ describe('PermissionModal — onDecide dispatch', () => {
 
 
 describe('PermissionModal — keyboard shortcuts', () => {
+
+  test('a modal on top of the ask owns the keyboard', () => {
+    const onDecide = vi.fn();
+    render(
+      <>
+        <PermissionModal raw={_raw()} onDecide={onDecide} />
+        <ModalShell ariaLabel="Picker" title="Picker" onClose={() => {}}>x</ModalShell>
+      </>,
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(onDecide).not.toHaveBeenCalled();
+  });
 
   test('Escape → Deny (allow=false, remember=false)', () => {
     const onDecide = vi.fn();

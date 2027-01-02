@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 
+from agent_core_lib.helpers.agent_effort import parse_effort
 from kato_core_lib.data_layers.data.fields import (
     RepositoryFields,
     TaskTags,
@@ -23,7 +24,7 @@ from review_loop_core_lib.review_loop_core_lib.runner import (
     DEFAULT_MAX_ROUNDS,
     MAX_ROUNDS_LIMIT,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 
 
 def build_repository_tag(repo_id: object) -> str:
@@ -147,6 +148,23 @@ def model_tag(model: object) -> str:
 # Written as digits on purpose: ``\d`` also takes other scripts' digits, and the
 # length keeps ``int`` away from a tag of thousands of them.
 _REVIEW_ROUNDS_RE = re.compile(r'[0-9]{1,3}')
+
+
+def effort_tag(effort: object) -> str:
+    """The ``kato:agent_effort:`` tag for ``effort``, or '' when it is no level."""
+    level = parse_effort(effort)
+    return f'{TaskTags.EFFORT_PREFIX}{level}' if level else ''
+
+
+def effort_from_tags(tags: object) -> str:
+    """The level of the first valid ``kato:agent_effort:`` tag, or ''."""
+    for tag in tags or []:
+        text = normalized_text(tag).lower()
+        if text.startswith(TaskTags.EFFORT_PREFIX):
+            level = parse_effort(text[len(TaskTags.EFFORT_PREFIX):])
+            if level:
+                return level
+    return ''
 
 
 def build_review_loop_tag(rounds: object = '') -> str:

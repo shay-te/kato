@@ -5,9 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 from kato_core_lib.validation.base import ValidationBase
-from provider_client_base.provider_client_base.helpers.retry_utils import is_retryable_exception
+from provider_client_base.helpers.retry_utils import is_retryable_exception
 
 if TYPE_CHECKING:
     from kato_core_lib.data_layers.service.implementation_service import ImplementationService

@@ -151,7 +151,7 @@ class RespawnOnSwitchTests(unittest.TestCase):
 
     @staticmethod
     def _floor(**kwargs) -> str:
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
         return ClaudeCliClient._merge_disallowed_with_floor('', **kwargs)
 
     def _needs_respawn(self, disallowed, *, mode='acceptEdits') -> bool:

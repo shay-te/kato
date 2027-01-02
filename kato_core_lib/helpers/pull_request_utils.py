@@ -4,7 +4,7 @@ import re
 
 from kato_core_lib.data_layers.data.fields import ImplementationFields, PullRequestFields
 from kato_core_lib.data_layers.data.task import Task
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
+from utils_core_lib.text_utils import text_from_mapping
 
 
 def pull_request_repositories_text(pull_requests) -> str:

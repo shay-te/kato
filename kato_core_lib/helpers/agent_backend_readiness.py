@@ -23,7 +23,7 @@ import threading
 import time
 from concurrent.futures import Future
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 
 
 # Long enough that tab-switching costs nothing; short enough that an operator
@@ -68,7 +68,7 @@ def _build_probe_client(backend: str, binary: str):
     """
     if backend not in CHAT_BACKENDS:
         return None
-    from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import (
+    from agent_backend_core_lib.client.agent_client_factory import (
         cli_client_class,
         resolve_platform,
     )
@@ -141,7 +141,7 @@ def _logged_in(backend: str, binary: str) -> bool | None:
     Only Claude can say so cheaply."""
     if backend != AgentBackend.CLAUDE.value:
         return None
-    from claude_core_lib.claude_core_lib.helpers.auth_status import claude_login_status
+    from claude_core_lib.helpers.auth_status import claude_login_status
     return claude_login_status(binary or 'claude')['logged_in']
 
 

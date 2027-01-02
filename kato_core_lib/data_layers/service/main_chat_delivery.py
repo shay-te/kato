@@ -26,8 +26,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from claude_core_lib.claude_core_lib.helpers.result_failure import failure_reason
-from claude_core_lib.claude_core_lib.session.streaming import (
+from claude_core_lib.helpers.result_failure import failure_reason
+from claude_core_lib.session.streaming import (
     TURN_ACK_GRACE_SECONDS as SEND_ACK_GRACE_SECONDS,
 )
 

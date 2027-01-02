@@ -52,6 +52,14 @@ npm run build
 
 ## Core-Lib Architecture
 
+**The agent libraries are NOT in this repository.** They live in `shay-te/agent-core-lib`, checked out inside
+this one as `agent-core-lib/`, so other projects can use them: `agent_core_lib`, `agent_backend_core_lib`, the
+transports (`claude`/`codex`/`grok`/`opencode`/`openhands`/`bedrock_core_lib`), `sandbox_core_lib`,
+`provider_client_base`, `utils_core_lib`, `agent_provider_contracts`, `agent_skills_core_lib`. Each is a flat folder
+(`agent-core-lib/claude_core_lib/…`, imported as `claude_core_lib.…`), tested from inside that repository, and a
+change to one is a commit THERE. A gate here that scans source must include that folder (`tests/agent_libs.py`):
+a root `rglob` / `glob` skips it and the gate passes without reading anything.
+
 Monorepo of mostly **closed black-box libs**. `kato_core_lib` is the top-level orchestrator. The agent transports (`claude_core_lib`, `codex_core_lib`, `grok_core_lib`, `opencode_core_lib`, `openhands_core_lib`) depend on THREE shared bases, not one:
 - **`agent_core_lib`** — the reusable agent-behavior layer (prompt helpers, session/text utils, the lessons-document directive + read gate, the resume-prompt renderer, the generic `workspace_scope_block`). Imports zero other core-libs itself.
 - **`sandbox_core_lib`** — workspace-content delimiter framing (`wrap_untrusted_workspace_content`, the prompt-injection defense), the Docker sandbox manager, bypass-permissions validation, system-prompt composition.
@@ -175,10 +183,10 @@ Code moved in previous sessions — do not move it back:
 
 | Was in kato_core_lib | Now lives in |
 |---|---|
-| `helpers/claude_one_shot_utils.py` (re-export) | `claude_core_lib/claude_core_lib/helpers/one_shot_utils.py` |
+| `helpers/claude_one_shot_utils.py` (re-export) | `agent-core-lib/claude_core_lib/helpers/one_shot_utils.py` |
 | `helpers/git_clean_utils.py` (re-export) | `git_core_lib/git_core_lib/helpers/git_clean_utils.py` |
 | `helpers/repository_discovery_utils.py` (re-export) | `git_core_lib/git_core_lib/helpers/repository_discovery_utils.py` |
-| `data/review_comment.py` (re-export) | `provider_client_base/provider_client_base/data/review_comment.py` (direct import) |
+| `data/review_comment.py` (re-export) | `agent-core-lib/provider_client_base/data/review_comment.py` (direct import) |
 | All git subprocess methods on RepositoryService | `git_core_lib/git_core_lib/client/git_client.py` → `GitClientMixin` |
 | `_fallback_web_base_url`, `_provider_from_url_string`, `_default_provider_base_url`, `_missing_pull_request_token_message` | `repository_core_lib/repository_core_lib/helpers/provider_utils.py` |
 

@@ -52,8 +52,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from agent_core_lib.agent_core_lib.helpers.one_shot import AgentOneShotError
-from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import (
+from agent_core_lib.helpers.one_shot import AgentOneShotError
+from agent_core_lib.helpers.lessons_doc_utils import (
     LESSONS_BUDGET_CHARS,
     is_skills_index,
 )
@@ -62,7 +62,7 @@ from kato_core_lib.data_layers.data_access.lessons_data_access import (
 )
 from kato_core_lib.data_layers.service.skill_lesson_filer import SkillLessonFiler
 from kato_core_lib.helpers.logging_utils import configure_logger
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
+from sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
 )
 

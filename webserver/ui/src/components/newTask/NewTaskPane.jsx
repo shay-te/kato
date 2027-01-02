@@ -14,6 +14,7 @@ import { agentLabel } from '../../utils/quickStart.js';
 import NewTaskAttachments, { attachFiles } from './NewTaskAttachments.jsx';
 import NewTaskRepositories from './NewTaskRepositories.jsx';
 import NewTaskStartMode from './NewTaskStartMode.jsx';
+import { rememberRepositorySelection } from './repositorySetStore.js';
 import { discardNewTaskDraft, updateNewTaskDraft, useNewTaskDraft } from './newTaskDraftStore.js';
 import { draftPayload, draftProblems, effectiveEffort, effectiveModel } from './newTaskHelpers.js';
 import {
@@ -31,7 +32,9 @@ import {
 // (quick start's pick — Codex, Grok, OpenCode). The model and effort lists are
 // the default agent's, so they are not offered then: the task runs on its own
 // agent's default, and its chat's picker changes it.
-export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSettings = null, chatAgent = '' }) {
+export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSettings = null, chatAgent = '',
+  canCreateTickets = false, trackerName = '',
+}) {
   const draft = useNewTaskDraft();
   const [previewing, setPreviewing] = useState(false);
   const choices = useAgentChoices();
@@ -68,7 +71,7 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
 
   const [creating, create] = useBusyAction(async () => {
     const picked = chatAgent ? { model: '', effort: '' } : { model, effort };
-    const result = await createLocalTask(draftPayload(draft, picked), files);
+    const result = await createLocalTask(draftPayload(draft, picked, { canCreateTickets }), files);
     if (!result.ok) {
       toast.errorFromResult(result, { title: 'The task was not created' });
       return;
@@ -82,6 +85,11 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
         : 'Cloning its repositories — the chat starts when they are ready.',
       taskId,
     });
+    const problems = result.body.problems || [];
+    if (problems.length) {
+      toast.show({ kind: 'error', title: `${taskId}: the ticket needs a look`, message: problems.join('\n'), durationMs: 0 });
+    }
+    rememberRepositorySelection(draft.repositories);
     discardNewTaskDraft();
     clearNewTaskAttachmentDraft();
     setFiles([]);
@@ -170,6 +178,20 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
             onChange={(repositories) => updateNewTaskDraft({ repositories })}
             onOpenSettings={onOpenSettings}
           />
+          <label
+            className="new-task-section new-task-ticket"
+            data-tooltip={canCreateTickets
+              ? 'Creates the ticket with a kato:repo: tag for each repository, In Progress and assigned to kato'
+              : 'Needs YouTrack or Jira, connected in Settings → Task provider'}
+          >
+            <input
+              type="checkbox"
+              checked={canCreateTickets && draft.onTracker}
+              disabled={!canCreateTickets}
+              onChange={(event) => updateNewTaskDraft({ onTracker: event.target.checked })}
+            />
+            <span>Also create it in {(canCreateTickets && trackerName) || 'YouTrack / Jira'}</span>
+          </label>
           <DependencyPicker sessions={sessions} selected={draft.dependsOn || []}
             onChange={(dependsOn) => updateNewTaskDraft({ dependsOn })} />
           <NewTaskAttachments files={files} onChange={handleFilesChange} />

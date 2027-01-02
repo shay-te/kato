@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from provider_client_base.provider_client_base.client.issue_client_base import (
+from provider_client_base.client.issue_client_base import (
     IssueClientBase,
 )
-from provider_client_base.provider_client_base.data.issue_record import IssueRecord
+from provider_client_base.data.issue_record import IssueRecord
 
 from github_core_lib.github_core_lib.data.fields import (
     GitHubCommentFields,

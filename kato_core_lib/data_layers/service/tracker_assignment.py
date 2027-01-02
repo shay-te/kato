@@ -27,3 +27,12 @@ def assign_verified(tracker, issue_id: str, handle: str) -> None:
             f'{issue_id} was not assigned to {handle}: the tracker shows '
             f'{assignee or "nobody"}'
         )
+
+
+def polled_user(bot_login: str, current_user) -> str:
+    """The user kato's pickup polls for: the configured one, or — when that is
+    an alias for "whoever owns the token" — what ``current_user()`` answers."""
+    configured = str(bot_login or '').strip()
+    if configured.lower() in ('', 'me', 'currentuser()'):
+        return current_user()
+    return configured

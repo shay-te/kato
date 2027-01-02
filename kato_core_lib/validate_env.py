@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 import argparse
 import logging
 import os
@@ -12,7 +12,7 @@ from kato_core_lib.helpers.kato_config_utils import (
     is_bedrock_model,
     is_openrouter_model,
 )
-from utils_core_lib.utils_core_lib.text_utils import (
+from utils_core_lib.text_utils import (
     alphanumeric_lower_text,
     normalized_lower_text,
     normalized_text,

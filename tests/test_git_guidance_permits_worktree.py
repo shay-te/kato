@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import unittest
 
-from agent_core_lib.agent_core_lib.helpers.command_floor import (
+from agent_core_lib.helpers.command_floor import (
     GIT_MUTATING_SUBCOMMANDS,
     prompt_floor_rules,
 )

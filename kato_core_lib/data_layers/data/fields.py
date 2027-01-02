@@ -1,5 +1,5 @@
-from agent_core_lib.agent_core_lib.data.fields import ImplementationFields
-from provider_client_base.provider_client_base.data.fields import (
+from agent_core_lib.data.fields import ImplementationFields
+from provider_client_base.data.fields import (
     PullRequestFields,
     ReviewCommentFields,
 )
@@ -118,6 +118,8 @@ class TaskTags(object):
     # (``kato:model:sonnet:5.5``). Parse it via ``kato_tag_utils``.
     MODEL_SEGMENT = 'model'
     MODEL_PREFIX = f'{KATO_TAG_NAMESPACE}:{MODEL_SEGMENT}:'
+    # Reasoning effort: ``kato:agent_effort:<AgentEffort>``, for any agent.
+    EFFORT_PREFIX = f'{KATO_TAG_NAMESPACE}:agent_effort:'
 
     # Branch name: ``kato:branch:<branch>`` in kato's OWN tags on a task (the
     # workspace metadata) is the branch it works on: named in "New task", taken

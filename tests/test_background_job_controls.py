@@ -4,8 +4,8 @@ import threading
 import unittest
 from pathlib import Path
 
-from claude_core_lib.claude_core_lib.session.streaming import SessionEvent, StreamingClaudeSession
-from claude_core_lib.claude_core_lib.tests.session.test_remote_control import _RespondingProc, _error, _success
+from claude_core_lib.session.streaming import SessionEvent, StreamingClaudeSession
+from claude_core_lib.tests.session.test_remote_control import _RespondingProc, _error, _success
 from kato_webserver.app import create_app
 
 
@@ -92,9 +92,9 @@ class BackgroundJobControlTests(unittest.TestCase):
 class BackgroundJobGateTests(unittest.TestCase):
     def test_only_background_jobs_builds_cli_job_controls(self):
         root = Path(__file__).resolve().parents[1]
-        owner = root / 'claude_core_lib/claude_core_lib/session/background_jobs.py'
+        owner = root / 'agent-core-lib/claude_core_lib/session/background_jobs.py'
         violations = []
-        for package in ('claude_core_lib', 'kato_core_lib', 'webserver/kato_webserver'):
+        for package in ('agent-core-lib/claude_core_lib', 'kato_core_lib', 'webserver/kato_webserver'):
             for path in (root / package).rglob('*.py'):
                 if path == owner or 'tests' in path.parts:
                     continue

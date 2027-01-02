@@ -1,11 +1,11 @@
 from __future__ import annotations
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import fix_session_id
+from agent_core_lib.helpers.session_id_utils import fix_session_id
 
 import re
 from dataclasses import dataclass
 
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
-from provider_client_base.provider_client_base.pull_request_client_base import (
+from provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.pull_request_client_base import (
     coerce_line_number,
 )
 from kato_core_lib.data_layers.data.task import Task
@@ -17,7 +17,7 @@ from kato_core_lib.data_layers.data.fields import (
     TaskFields,
 )
 from kato_core_lib.helpers.task_execution_utils import task_execution_report
-from utils_core_lib.utils_core_lib.text_utils import normalized_text, text_from_mapping
+from utils_core_lib.text_utils import normalized_text, text_from_mapping
 
 KATO_REVIEW_COMMENT_FIXED_PREFIX = 'Kato addressed review comment '
 KATO_REVIEW_COMMENT_REPLY_PREFIX = 'Kato addressed this review comment'

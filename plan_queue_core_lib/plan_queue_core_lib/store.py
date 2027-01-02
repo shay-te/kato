@@ -13,7 +13,7 @@ import logging
 import re
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 from plan_queue_core_lib.plan_queue_core_lib.data.plan import Plan
 

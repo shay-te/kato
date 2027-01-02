@@ -64,7 +64,7 @@ def _refresh_models(app) -> None:
     here rather than through app.py's private helper, so this module stays
     free of a circular import and can be deleted on its own.
     """
-    from agent_backend_core_lib.agent_backend_core_lib.client.model_catalog_factory import (
+    from agent_backend_core_lib.client.model_catalog_factory import (
         discover_models,
         platform_for_binary,
     )

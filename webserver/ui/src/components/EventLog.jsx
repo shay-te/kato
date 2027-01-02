@@ -629,6 +629,13 @@ function serverBubblesFor(
           </Bubble>,
         ];
       }
+      if (raw.subtype === CLAUDE_SYSTEM_SUBTYPE.PLAN_HELD_BACK) {
+        return [
+          <Bubble key={keyOf(raw, index, 'plan-held-back')} kind={BUBBLE_KIND.SYSTEM}>
+            {String(raw.message || '')}
+          </Bubble>,
+        ];
+      }
       return [];
     case CLAUDE_EVENT.ASSISTANT:
       return assistantBubbles(raw, index, onOpenFile, activity.tools, taskId);

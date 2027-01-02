@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import time
 
-from utils_core_lib.utils_core_lib.text_utils import normalized_lower_text
+from utils_core_lib.text_utils import normalized_lower_text
 
 from kato_core_lib.data_layers.service.workspace_manager import (
     WORKSPACE_STATUS_ACTIVE,

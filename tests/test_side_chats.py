@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from claude_core_lib.claude_core_lib import ClaudeSessionManager
+from claude_core_lib import ClaudeSessionManager
 from kato_core_lib.data_layers.service.lid_awake.agents import agents_are_working
 from kato_core_lib.data_layers.service.planning_session_runner import (
     PlanningSessionRunner,

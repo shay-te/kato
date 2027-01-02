@@ -1357,7 +1357,7 @@ class PendingPermissionProbeTests(unittest.TestCase):
 
     def test_history_walk_matches_control_request(self):
         from kato_webserver.app import _session_pending_permission_tool
-        from claude_core_lib.claude_core_lib.session.wire_protocol import (
+        from claude_core_lib.session.wire_protocol import (
             CLAUDE_EVENT_CONTROL_REQUEST,
         )
 
@@ -1374,7 +1374,7 @@ class PendingPermissionProbeTests(unittest.TestCase):
 
     def test_history_walk_finds_tool_in_nested_request(self):
         from kato_webserver.app import _session_pending_permission_tool
-        from claude_core_lib.claude_core_lib.session.wire_protocol import (
+        from claude_core_lib.session.wire_protocol import (
             CLAUDE_EVENT_PERMISSION_REQUEST,
         )
 
@@ -1391,7 +1391,7 @@ class PendingPermissionProbeTests(unittest.TestCase):
 
     def test_history_walk_returns_empty_after_response(self):
         from kato_webserver.app import _session_pending_permission_tool
-        from claude_core_lib.claude_core_lib.session.wire_protocol import (
+        from claude_core_lib.session.wire_protocol import (
             CLAUDE_EVENT_PERMISSION_RESPONSE,
         )
 

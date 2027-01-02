@@ -24,7 +24,7 @@ from kato_core_lib.comment_core_lib import (
     KatoCommentStatus,
     LocalCommentStore,
 )
-from utils_core_lib.utils_core_lib import atomic_write as atomic_json_utils
+from utils_core_lib import atomic_write as atomic_json_utils
 from kato_core_lib.helpers import kato_settings_schema_utils as schema_utils
 from kato_core_lib.helpers import kato_settings_store_utils as store_utils
 
@@ -958,8 +958,8 @@ class GitDiffUtilsUntrackedFileBranchesTests(unittest.TestCase):
 
 
 # NOTE: ``resolve_agent_session_id`` moved to
-# ``claude_core_lib/claude_core_lib/session/history.py``. Its tests
-# live at ``claude_core_lib/claude_core_lib/tests/test_resolve_agent_session_id.py``.
+# ``agent-core-lib/claude_core_lib/session/history.py``. Its tests
+# live at ``agent-core-lib/claude_core_lib/tests/test_resolve_agent_session_id.py``.
 #
 # There is NO codex/openhands/openrouter equivalent. Those backends
 # don't have a webserver SSE history-replay code path (Claude's lives
@@ -1038,7 +1038,7 @@ class ReplayHelpersUnitTests(unittest.TestCase):
         from kato_webserver.app import _replay_history_from_disk
         # Patch the lazy import target to raise — easier than
         # constructing a real corrupt Claude history file.
-        import claude_core_lib.claude_core_lib.session.history as history_mod
+        import claude_core_lib.session.history as history_mod
         original = history_mod.load_history_events
         history_mod.load_history_events = lambda _id: (_ for _ in ()).throw(
             RuntimeError('history corrupt'),
@@ -1052,7 +1052,7 @@ class ReplayHelpersUnitTests(unittest.TestCase):
 
     def test_replay_history_from_disk_yields_one_frame_per_event(self) -> None:
         from kato_webserver.app import _replay_history_from_disk
-        import claude_core_lib.claude_core_lib.session.history as history_mod
+        import claude_core_lib.session.history as history_mod
         original = history_mod.load_history_events
         history_mod.load_history_events = lambda _id: [
             {'type': 'assistant', 'text': 'hi'},

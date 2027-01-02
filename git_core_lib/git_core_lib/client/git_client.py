@@ -19,7 +19,7 @@ from git_core_lib.git_core_lib.helpers.git_command_utils import (
     safe_directory_args,
 )
 from git_core_lib.git_core_lib.helpers.remote_web_page_utils import collapse_remote_web_pages
-from utils_core_lib.utils_core_lib.text_utils import normalized_lower_text
+from utils_core_lib.text_utils import normalized_lower_text
 
 
 class GitClientMixin:

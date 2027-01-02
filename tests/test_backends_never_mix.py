@@ -20,12 +20,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
-from agent_core_lib.agent_core_lib.session.backend_chats import (
+from agent_core_lib.session.backend_chats import (
     parked_chat,
     switch_backend,
 )
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
-from claude_core_lib.claude_core_lib.session.history import (
+from agent_core_lib.session.record import AgentSessionRecord
+from claude_core_lib.session.history import (
     resolve_agent_session_id,
 )
 

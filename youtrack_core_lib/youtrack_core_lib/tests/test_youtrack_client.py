@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
-from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
+from provider_client_base.data.subtask import IssueComment, IssueStatus
 from youtrack_core_lib.youtrack_core_lib.client.youtrack_client import YouTrackClient
 from youtrack_core_lib.youtrack_core_lib.data.fields import (
     TaskCommentFields,

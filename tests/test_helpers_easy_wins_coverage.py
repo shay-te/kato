@@ -346,7 +346,7 @@ class AgentsInstructionUtilsTests(unittest.TestCase):
         # Line 75: ``if not local_path: return ''`` — repository
         # objects without a local_path attribute (or with an empty
         # one) skip AGENTS.md aggregation cleanly.
-        from agent_core_lib.agent_core_lib.helpers.agents_instruction_utils import (
+        from agent_core_lib.helpers.agents_instruction_utils import (
             _repository_section,
         )
         repo = SimpleNamespace(id='repo', local_path='')

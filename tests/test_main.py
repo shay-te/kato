@@ -156,8 +156,8 @@ class MainTests(unittest.TestCase):
         which is what makes the chat resume from where it left off instead
         of starting a fresh conversation.
         """
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
-        from claude_core_lib.claude_core_lib.tests.session.test_manager import _FakeStreamingSession
+        from claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.tests.session.test_manager import _FakeStreamingSession
 
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
@@ -198,8 +198,8 @@ class MainTests(unittest.TestCase):
 
     def test_a_restart_keeps_the_original_id_when_re_adopt_is_attempted(self) -> None:
         """Restart resume must use the first pinned session id."""
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
-        from claude_core_lib.claude_core_lib.tests.session.test_manager import _FakeStreamingSession
+        from claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.tests.session.test_manager import _FakeStreamingSession
 
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
@@ -239,8 +239,8 @@ class MainTests(unittest.TestCase):
 
     def test_a_restart_seeds_from_workspace_metadata_before_spawn(self) -> None:
         """Empty manager state still resumes the id stored on workspace metadata."""
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
-        from claude_core_lib.claude_core_lib.tests.session.test_manager import _FakeStreamingSession
+        from claude_core_lib.session.manager import ClaudeSessionManager
+        from claude_core_lib.tests.session.test_manager import _FakeStreamingSession
 
         with tempfile.TemporaryDirectory() as tmp:
             fakes: list = []
@@ -403,17 +403,17 @@ class MainTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.main._run_task_scan_loop'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_docker_or_exit'
+            'sandbox_core_lib.manager.check_docker_or_exit'
         ) as mock_check_docker, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_gvisor_or_exit'
+            'sandbox_core_lib.manager.check_gvisor_or_exit'
         ) as mock_check_gvisor, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.gvisor_runtime_available',
+            'sandbox_core_lib.manager.gvisor_runtime_available',
             return_value=True,
         ) as mock_gvisor_runtime, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.docker_running_rootless',
+            'sandbox_core_lib.manager.docker_running_rootless',
             return_value=True,
         ) as mock_rootless:
             main(self.cfg)
@@ -446,16 +446,16 @@ class MainTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.main._run_task_scan_loop'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
             return_value=False,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_docker_or_exit'
+            'sandbox_core_lib.manager.check_docker_or_exit'
         ) as mock_check_docker, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_gvisor_or_exit'
+            'sandbox_core_lib.manager.check_gvisor_or_exit'
         ) as mock_check_gvisor, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.gvisor_runtime_available'
+            'sandbox_core_lib.manager.gvisor_runtime_available'
         ) as mock_gvisor_runtime, patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.docker_running_rootless'
+            'sandbox_core_lib.manager.docker_running_rootless'
         ) as mock_rootless:
             main(self.cfg)
 
@@ -490,20 +490,20 @@ class MainTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.main._run_task_scan_loop'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_docker_or_exit'
+            'sandbox_core_lib.manager.check_docker_or_exit'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_gvisor_or_exit'
+            'sandbox_core_lib.manager.check_gvisor_or_exit'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.gvisor_runtime_available',
+            'sandbox_core_lib.manager.gvisor_runtime_available',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.docker_running_rootless',
+            'sandbox_core_lib.manager.docker_running_rootless',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.reap_orphan_sandbox_containers',
+            'sandbox_core_lib.manager.reap_orphan_sandbox_containers',
             return_value=['deadbeef'],
         ) as mock_reap:
             main(self.cfg)
@@ -529,20 +529,20 @@ class MainTests(unittest.TestCase):
         ), patch(
             'kato_core_lib.main._run_task_scan_loop'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
+            'sandbox_core_lib.bypass_permissions_validator.is_docker_mode_enabled',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_docker_or_exit'
+            'sandbox_core_lib.manager.check_docker_or_exit'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.check_gvisor_or_exit'
+            'sandbox_core_lib.manager.check_gvisor_or_exit'
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.gvisor_runtime_available',
+            'sandbox_core_lib.manager.gvisor_runtime_available',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.docker_running_rootless',
+            'sandbox_core_lib.manager.docker_running_rootless',
             return_value=True,
         ), patch(
-            'sandbox_core_lib.sandbox_core_lib.manager.reap_orphan_sandbox_containers',
+            'sandbox_core_lib.manager.reap_orphan_sandbox_containers',
             side_effect=RuntimeError('docker exploded'),
         ):
             main(self.cfg)  # must not raise
@@ -735,14 +735,14 @@ class MainReadOnlyToolsIntegrationTests(unittest.TestCase):
             # daemon; patch it (and the gVisor probe) for the same
             # reason the existing main tests do.
             with patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.check_docker_or_exit'
+                'sandbox_core_lib.manager.check_docker_or_exit'
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.check_gvisor_or_exit'
+                'sandbox_core_lib.manager.check_gvisor_or_exit'
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.gvisor_runtime_available',
+                'sandbox_core_lib.manager.gvisor_runtime_available',
                 return_value=False,
             ), patch(
-                'sandbox_core_lib.sandbox_core_lib.manager.docker_running_rootless',
+                'sandbox_core_lib.manager.docker_running_rootless',
                 return_value=False,
             ):
                 result = self._run_main_with_other_validators_mocked()

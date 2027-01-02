@@ -32,11 +32,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+from claude_core_lib.cli_client import ClaudeCliClient
 from kato_core_lib.comment_core_lib import CommentRecord
 from kato_core_lib.data_layers.service.agent_service import AgentService
 from kato_core_lib.helpers.review_comment_utils import KATO_SELF_REPLY_PREFIXES
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
+from sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
 )
 
@@ -105,7 +105,7 @@ class SnippetFramingParityTests(unittest.TestCase):
     def test_unframed_snippet_is_impossible_when_a_wrapper_is_passed(self) -> None:
         # Guard the helper directly: with wrap= omitted the snippet is bare
         # (the old batch behaviour), with it supplied the snippet is framed.
-        from agent_core_lib.agent_core_lib.helpers import agent_prompt_utils
+        from agent_core_lib.helpers import agent_prompt_utils
 
         comments = [_review_comment('c1', file_path='app.py', line=5)]
         bare = agent_prompt_utils.review_comments_batch_text(

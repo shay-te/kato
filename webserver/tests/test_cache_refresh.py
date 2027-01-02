@@ -39,7 +39,7 @@ class RefreshRouteTests(unittest.TestCase):
             ), patch(
                 'kato_core_lib.helpers.agent_backend_readiness.reset_probe_cache',
             ), patch(
-                'agent_backend_core_lib.agent_backend_core_lib.client'
+                'agent_backend_core_lib.client'
                 '.model_catalog_factory.discover_models',
                 return_value=[],
             ):
@@ -68,7 +68,7 @@ class RefreshRouteTests(unittest.TestCase):
         # table binds the functions at import, and a stub in its place would
         # test the stub rather than the real path.
         with patch(
-            'agent_backend_core_lib.agent_backend_core_lib.client'
+            'agent_backend_core_lib.client'
             '.model_catalog_factory.discover_models',
             side_effect=RuntimeError('probe exploded'),
         ):

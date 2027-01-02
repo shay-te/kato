@@ -40,11 +40,17 @@ from kato_core_lib.data_layers.service.task_moves import CHAT_OPENED_FOR_IT, IN_
 from kato_core_lib.data_layers.service.workspace_provisioning_service import (
     provision_task_workspace_clones,
 )
-from agent_core_lib.agent_core_lib.helpers import agent_prompt_utils
+from agent_core_lib.helpers import agent_prompt_utils
 from kato_core_lib.helpers.logging_utils import configure_logger
 from kato_core_lib.helpers.plan_mode_store import PLAN_MODE
-from kato_core_lib.helpers.kato_tag_utils import automation_level_from_tags, is_model_tag, model_from_tag
+from kato_core_lib.helpers.kato_tag_utils import (
+    automation_level_from_tags,
+    effort_from_tags,
+    is_model_tag,
+    model_from_tag,
+)
 from kato_core_lib.helpers.planning_hold_store import set_planning_hold
+from kato_core_lib.helpers.task_effort_tag_store import set_task_effort_tag
 from kato_core_lib.helpers.task_model_tag_store import set_task_model_tag
 from kato_core_lib.helpers.task_definition_prompt import task_definition_block
 from kato_core_lib.helpers.task_execution_utils import skip_task_result
@@ -55,7 +61,7 @@ from kato_core_lib.helpers.workspace_repo_utils import (
     sibling_repository_dirs,
     task_workspace_root,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text, text_from_attr
+from utils_core_lib.text_utils import normalized_text, text_from_attr
 
 
 @dataclass(frozen=True)
@@ -281,6 +287,11 @@ class WaitPlanningService(object):
             return
         task_id = str(getattr(task, 'id', '') or '').strip()
         model = self._selected_model(task_id, task)
+        # The effort tag is read wherever the model tag is.
+        try:
+            set_task_effort_tag(task_id, effort_from_tags(getattr(task, 'tags', None)))
+        except Exception:
+            self.logger.exception('failed to record the effort tag for task %s', task_id)
         try:
             changed = set_task_model_tag(task_id, model)
         except Exception:

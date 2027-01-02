@@ -17,7 +17,7 @@ which is what they were created with.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 from kato_core_lib.helpers.logging_utils import configure_logger
 
 

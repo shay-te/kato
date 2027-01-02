@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 import requests
 
-from provider_client_base.provider_client_base.helpers.mention_utils import (
+from provider_client_base.helpers.mention_utils import (
     extract_all_mention_tokens,
     mentions_include_identity,
 )

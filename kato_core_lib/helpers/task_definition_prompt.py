@@ -18,10 +18,10 @@ the model has to be able to tell them apart from kato's own scaffolding. Only
 
 from __future__ import annotations
 
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
+from sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 
 
 def task_definition_block(

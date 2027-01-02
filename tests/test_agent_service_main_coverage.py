@@ -17,7 +17,7 @@ import tempfile
 import time
 import unittest
 
-from utils_core_lib.utils_core_lib.text_utils import normalized_lower_text
+from utils_core_lib.text_utils import normalized_lower_text
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 

@@ -513,7 +513,7 @@ export default function FilesTab({
         onClick={() => setAddModalOpen(true)}
         disabled={!taskId}
       >
-        <Icon name="folder-plus" />
+        <Icon name="repo-plus" />
       </button>
       <button
         type="button"

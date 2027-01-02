@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import PR_DESCRIPTION_FILENAME
+from agent_core_lib.helpers.agent_prompt_utils import PR_DESCRIPTION_FILENAME
 
 from kato_core_lib.data_layers.data.release_note_source import ReleaseNoteSource
 from kato_core_lib.helpers.kato_tag_utils import task_branch

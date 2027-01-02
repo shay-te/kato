@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import fix_session_id
+from agent_core_lib.helpers.session_id_utils import fix_session_id
 from kato_core_lib.data_layers.data.fields import ImplementationFields, PullRequestFields, StatusFields, TaskFields
 from kato_core_lib.helpers.processed_review_comments_store import (
     read_processed_map,
@@ -12,7 +12,7 @@ from kato_core_lib.helpers.pull_request_context_utils import (
     build_pull_request_context,
     pull_request_context_key,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 
 
 class AgentStateRegistry(object):

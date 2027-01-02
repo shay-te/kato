@@ -46,7 +46,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from kato_webserver.http_payload import TaggedPayload, serialize_payload
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.atomic_write import atomic_write_json
 
 #: Response header set (to ``hit``) on a tree served from the cache, so the
 #: client knows to follow up with a fresh build. A header rather than a key

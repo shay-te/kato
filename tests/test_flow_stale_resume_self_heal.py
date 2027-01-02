@@ -36,7 +36,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 
 # ---------------------------------------------------------------------------
 # Helpers — different stub shapes for the various detection paths.
@@ -99,7 +99,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
 
     def test_flow_stale_resume_detected_from_stderr_marker(self) -> None:
         # Contract A: the canonical CLI error in stderr triggers detection.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = _stub_session_with_stderr([
@@ -116,7 +116,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
         # Contract B: stderr can be empty (CLI piped output) but the
         # terminal event carries the same marker in ``result``. Lock
         # that fallback path.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = _stub_session_with_terminal_event({
@@ -133,7 +133,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
         # (e.g., debug logs). The detector MUST require ``is_error`` =
         # True before parsing the result text. Otherwise stale-resume handling fires
         # on a perfectly-healthy session.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = _stub_session_with_terminal_event({
@@ -148,7 +148,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
     def test_flow_stale_resume_negative_when_no_terminal_event(self) -> None:
         # If the session is alive (or just spawning) with no terminal
         # event yet, detection must return False — not crash on None.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = SimpleNamespace(
@@ -165,7 +165,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
         # A leftover marker from a DIFFERENT session id (e.g., the CLI
         # printed about session 'X' but kato passed 'Y') must NOT
         # trigger stale-resume handling — that would cascade-fail healthy sessions.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = _stub_session_with_stderr([
@@ -180,7 +180,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
         # A normal session that finished its turn and exited (no marker
         # anywhere) must NOT trigger stale-resume handling — that would force a
         # spurious respawn.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         session = _stub_session_with_stderr([
@@ -194,7 +194,7 @@ class FlowStaleResumeDetectionTests(unittest.TestCase):
         # Robustness: if ``stderr_snapshot`` raises (subprocess pipe in
         # an odd state), detection must continue and consult the
         # terminal-event fallback rather than crashing the spawn flow.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -225,7 +225,7 @@ class FlowStaleResumePollingTests(unittest.TestCase):
     def test_flow_stale_resume_poll_returns_true_when_marker_appears(self) -> None:
         # Spawn fails right away — the poll loop's first iteration
         # detects the marker.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -245,7 +245,7 @@ class FlowStaleResumePollingTests(unittest.TestCase):
         # Healthy session that doesn't emit the marker before the
         # deadline: poll returns False. The orchestrator carries on
         # and lets the session run normally.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -274,7 +274,7 @@ class FlowStaleResumePollingTests(unittest.TestCase):
     def test_flow_stale_resume_poll_zero_timeout_returns_immediately(self) -> None:
         # Defensive: if a caller passes 0 (or negative), the loop must
         # not enter at all. Returns False, doesn't hang.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -302,7 +302,7 @@ class FlowStaleResumePersistenceTests(unittest.TestCase):
         # ``_resume_id_for_spawn`` is called BEFORE spawn. If the
         # previous process rejected --resume, the active id still stays
         # pinned; fresh-session fallback is not allowed.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager, AgentSessionRecord,
             SESSION_STATUS_TERMINATED,
         )
@@ -343,7 +343,7 @@ class FlowStaleResumePersistenceTests(unittest.TestCase):
     def test_flow_stale_resume_no_persist_on_healthy_session(self) -> None:
         # Negative case: healthy existing session, no marker, no
         # stale-resume handling. The resume id must come back unchanged.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager, AgentSessionRecord,
             SESSION_STATUS_TERMINATED,
         )
@@ -371,7 +371,7 @@ class FlowStaleResumePersistenceTests(unittest.TestCase):
     def test_flow_stale_resume_with_no_previous_record_returns_empty(self) -> None:
         # First-ever spawn: no previous record. Resume id is empty by
         # definition; the stale-resume short-circuit must skip.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:
@@ -387,7 +387,7 @@ class FlowStaleResumePersistenceTests(unittest.TestCase):
         # (terminate happened cleanly). Without an existing session,
         # stale-resume handling can't fire — return the id as-is and let the SPAWN
         # path detect a runtime failure.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager, AgentSessionRecord,
             SESSION_STATUS_TERMINATED,
         )
@@ -416,7 +416,7 @@ class FlowStaleResumeEndToEndTests(unittest.TestCase):
     def test_flow_stale_resume_end_to_end_dead_id_raises_no_fresh_session(self) -> None:
         # The full flow inside ``_spawn_with_resume_self_heal``: spawn
         # with stale id → marker detected → terminate → raise.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 
@@ -466,7 +466,7 @@ class FlowStaleResumeEndToEndTests(unittest.TestCase):
     def test_flow_stale_resume_end_to_end_healthy_resume_no_respawn(self) -> None:
         # Negative end-to-end: a healthy resume must NOT respawn.
         # Otherwise we'd double every spawn, halving throughput.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
 

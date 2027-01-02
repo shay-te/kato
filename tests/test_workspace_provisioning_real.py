@@ -118,8 +118,8 @@ class ProvisionTaskWorkspaceClonesRealTests(unittest.TestCase):
         from functools import partial
         from unittest.mock import patch
 
-        from bedrock_core_lib.bedrock_core_lib.session.manager import BedrockSessionManager
-        from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+        from bedrock_core_lib.session.manager import BedrockSessionManager
+        from claude_core_lib.session.manager import ClaudeSessionManager
         from kato_core_lib.data_layers.service.agent_session_router import AgentSessionRouter
         from kato_core_lib.data_layers.service.task_preflight_service import TaskPreflightService
         from kato_core_lib.helpers.chat_agent_utils import chat_agent, start_on_chosen_agent

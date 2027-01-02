@@ -30,7 +30,7 @@ class BugPermissionPoppedBeforeWriteTests(unittest.TestCase):
         #   - _pending_control_requests populated with one entry
         #   - _write_stdin_line forced to raise (simulating dead subprocess)
         #   - then assert the entry is STILL in _pending_control_requests
-        from claude_core_lib.claude_core_lib.session.streaming import (
+        from claude_core_lib.session.streaming import (
             StreamingClaudeSession,
         )
 

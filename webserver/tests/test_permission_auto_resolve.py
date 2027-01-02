@@ -483,7 +483,7 @@ class TaskFolderEditTests(_BaseCase):
         session = self._shared_skill_ask()
         self.assertEqual(self._resolve(session), [])
         self.assertTrue(session.permission_calls[0]['allow'])
-        self.assertIn('shared skill edit', session.permission_calls[0]['rationale'])
+        self.assertIn('shared skills folder', session.permission_calls[0]['rationale'])
 
     def test_shared_skill_edit_does_not_replay_or_mark_the_task_as_waiting(self):
         session = self._shared_skill_ask()
@@ -504,9 +504,17 @@ class TaskFolderEditTests(_BaseCase):
         self._assert_waits_for_a_person(self._shared_skill_ask(), picked='explain')
 
     def test_shared_skill_exception_does_not_cover_other_tools_or_folders(self):
-        self._assert_waits_for_a_person(self._shared_skill_ask(tool='Write', mode='acceptEdits'))
+        self._assert_waits_for_a_person(self._shared_skill_ask(tool='NotebookEdit', mode='acceptEdits'))
         pending = self._resolve(self._shared_skill_ask(sibling=True))
         self.assertEqual(pending[0]['action_guard']['category'], 'out_of_scope')
+
+    def test_the_shared_skills_folder_takes_new_files_and_reads(self):
+        for tool, mode in (('Write', 'default'), ('Read', 'plan')):
+            session = self._shared_skill_ask(tool=tool, mode=mode)
+            if tool == 'Read':
+                session._tool_input = {'file_path': session._tool_input['file_path']}
+            self.assertEqual(self._resolve(session), [])
+            self.assertTrue(session.permission_calls[0]['allow'])
 
     def test_shared_skill_edit_respects_a_remembered_deny(self):
         from kato_core_lib.helpers.tool_decision_store import remember_tool_decision

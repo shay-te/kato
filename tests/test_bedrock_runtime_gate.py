@@ -8,28 +8,30 @@ import unittest
 
 from omegaconf import OmegaConf
 
-from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import (
+from agent_backend_core_lib.client.agent_client_factory import (
     AgentClientFactory, resolve_platform,
 )
-from agent_backend_core_lib.agent_backend_core_lib.client.session_manager_factory import (
+from agent_backend_core_lib.client.session_manager_factory import (
     session_manager_class,
 )
-from agent_provider_contracts.agent_provider_contracts.agent_provider import AgentProvider
-from agent_provider_contracts.agent_provider_contracts.agent_session import AgentSession
-from bedrock_core_lib.bedrock_core_lib.cli_client import BedrockCliClient
-from grok_core_lib.grok_core_lib.cli_client import GrokCliClient
+from agent_provider_contracts.agent_provider import AgentProvider
+from agent_provider_contracts.agent_session import AgentSession
+from bedrock_core_lib.cli_client import BedrockCliClient
+from grok_core_lib.cli_client import GrokCliClient
+
+from tests.agent_libs import core_lib_dirs
 
 
 class BedrockRuntimeGateTests(unittest.TestCase):
     def test_converse_calls_live_in_the_runtime(self):
         violations = []
         repo = Path(__file__).resolve().parents[1]
-        packages = (*repo.glob('*_core_lib'), repo / 'webserver' / 'kato_webserver')
+        packages = (*core_lib_dirs(repo), repo / 'webserver' / 'kato_webserver')
         for package in packages:
             for path in package.rglob('*.py'):
                 relative = path.relative_to(repo)
                 if 'tests' in relative.parts or relative.as_posix() == (
-                    'bedrock_core_lib/bedrock_core_lib/session/context.py'
+                    'agent-core-lib/bedrock_core_lib/session/context.py'
                 ):
                     continue
                 for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):

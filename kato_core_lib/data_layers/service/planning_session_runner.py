@@ -13,30 +13,30 @@ approve permissions while the agent works.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 import time
 from collections.abc import Callable
 from pathlib import PureWindowsPath
 from dataclasses import dataclass, replace
 
-from agent_core_lib.agent_core_lib.helpers.native_review import native_review_args
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
+from agent_core_lib.helpers.native_review import native_review_args
+from agent_core_lib.helpers.session_id_utils import (
     AGENT_SESSION_ID,
     read_session_id_from,
 )
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
-from agent_core_lib.agent_core_lib.session.record import (
+from claude_core_lib.cli_client import ClaudeCliClient
+from agent_core_lib.session.record import (
     SESSION_STATUS_REVIEW,
     SESSION_STATUS_TERMINATED,
 )
-from claude_core_lib.claude_core_lib.session.manager import (
+from claude_core_lib.session.manager import (
     ClaudeSessionManager,
 )
 from kato_core_lib.data_layers.data.fields import ImplementationFields
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 from kato_core_lib.data_layers.data.task import Task
-from agent_core_lib.agent_core_lib.helpers import agent_prompt_utils
-from agent_core_lib.agent_core_lib.helpers.result_utils import build_openhands_result
+from agent_core_lib.helpers import agent_prompt_utils
+from agent_core_lib.helpers.result_utils import build_openhands_result
 from kato_core_lib.helpers.chat_turn_utils import send_chat_turn
 from kato_core_lib.helpers.logging_utils import configure_logger
 from kato_core_lib.helpers.claude_model_settings_utils import live_claude_model
@@ -58,11 +58,16 @@ from kato_core_lib.helpers.standing_instructions_utils import (
     with_standing_instructions,
 )
 from kato_core_lib.helpers.task_definition_prompt import task_definition_block
+from kato_core_lib.helpers.task_effort_tag_store import task_effort_tag
 from kato_core_lib.helpers.task_model_tag_store import task_model_tag
+from agent_backend_core_lib.client.model_catalog_factory import (
+    discover_effort_levels,
+)
+from agent_core_lib.helpers.agent_effort import closest_effort
 from kato_core_lib.helpers.workspace_refusal_guidance import (
     KATO_AGENT_GUIDANCE,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 
 
 def _is_waiting_for_operator(session) -> bool:
@@ -357,6 +362,15 @@ class PlanningSessionRunner(object):
         if self._task_backend(task_id) != AgentBackend.CLAUDE:
             return ''
         return task_model_tag(task_id)
+
+    def tagged_effort(self, task_id: str) -> str:
+        """The task's ``kato:agent_effort:`` level, as the nearest one its
+        chat's agent offers ('' = no tag)."""
+        level = task_effort_tag(task_id)
+        if not level:
+            return ''
+        backend = self._task_backend(task_id) or self._default_backend
+        return closest_effort(level, discover_effort_levels(getattr(backend, 'value', backend)))
 
     def _task_backend(self, task_id: str) -> AgentBackend | None:
         resolver = getattr(self._session_manager, 'backend_for', None)
@@ -911,7 +925,7 @@ class PlanningSessionRunner(object):
                 or defaults.disallowed_tools
             ),
             max_turns=defaults.max_turns,
-            effort=effort or defaults.effort,
+            effort=effort or self.tagged_effort(task_id) or defaults.effort,
             expected_branch=branch_name,
             lessons_path=defaults.lessons_path,
             docker_mode_on=defaults.docker_mode_on,
@@ -1029,7 +1043,7 @@ class PlanningSessionRunner(object):
     ) -> str:
         # Reuse the same prompt the one-shot ClaudeCliClient builds so the
         # planning agent sees identical guardrails and instructions.
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
 
         builder = ClaudeCliClient(binary='unused-builder-only')
         return builder._build_implementation_prompt(task, prepared_task)

@@ -27,12 +27,12 @@ cannot write a file.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
+from agent_core_lib.helpers.read_only_tools import (
     READ_ONLY_ALLOWED_TOOLS,
     READ_ONLY_DISALLOWED_TOOLS,
     is_read_only_tool_set,
 )
-from utils_core_lib.utils_core_lib.text_utils import normalized_text
+from utils_core_lib.text_utils import normalized_text
 
 # The composer's token for this mode. Deliberately NOT a CLI permission mode —
 # it is resolved into one by ``resolve_explain_spawn``.

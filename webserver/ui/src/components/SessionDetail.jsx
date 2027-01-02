@@ -65,6 +65,7 @@ export default function SessionDetail({
   onResizePointerDown,
   browserOpen,
   onToggleBrowser,
+  onNewChatTab,
   onOpenBrowserFiles,
   onOpenFile,
   onRegisterReconnect,
@@ -833,6 +834,7 @@ export default function SessionDetail({
       onTicketStateChanged={onTicketStateChanged}
       browserOpen={browserOpen}
       onToggleBrowser={onToggleBrowser}
+      onNewChatTab={onNewChatTab}
       onRemoveTask={onForgetTask}
       searchSlot={
         <ChatSearch

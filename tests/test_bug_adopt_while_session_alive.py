@@ -76,7 +76,7 @@ class BugAdoptWhileSessionAliveTests(unittest.TestCase):
         # Operator calls adopt_session_id with id 'external-id-from-vscode'.
         # The operator's intent is to continue the conversation from the
         # external session on the NEXT spawn.
-        from claude_core_lib.claude_core_lib.session.manager import (
+        from claude_core_lib.session.manager import (
             ClaudeSessionManager,
         )
         with tempfile.TemporaryDirectory() as state_dir:

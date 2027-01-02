@@ -23,15 +23,15 @@ import threading
 import time
 import uuid
 
-from agent_core_lib.agent_core_lib.helpers.comment_prompt import (
+from agent_core_lib.helpers.comment_prompt import (
     CommentThreadSpec,
     build_comment_prompt_context,
 )
-from agent_core_lib.agent_core_lib.session.record_files import record_key
-from claude_core_lib.claude_core_lib.session.streaming import (
+from agent_core_lib.session.record_files import record_key
+from claude_core_lib.session.streaming import (
     TURN_ACK_GRACE_SECONDS as _COMMENT_SEND_ACK_GRACE_SECONDS,
 )
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import (
+from sandbox_core_lib.workspace_delimiter import (
     wrap_untrusted_workspace_content,
 )
 

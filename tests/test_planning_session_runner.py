@@ -9,11 +9,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from agent_core_lib.agent_core_lib.session.record import (
+from agent_core_lib.session.record import (
     SESSION_STATUS_REVIEW,
     SESSION_STATUS_TERMINATED,
 )
-from claude_core_lib.claude_core_lib.session.streaming import SessionEvent
+from claude_core_lib.session.streaming import SessionEvent
 from kato_core_lib.data_layers.data.fields import ImplementationFields
 from kato_core_lib.data_layers.service.planning_session_runner import (
     PlanningSessionRunner,

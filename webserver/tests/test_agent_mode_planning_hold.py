@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
-from agent_core_lib.agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
+from agent_core_lib.session.chat_history_gone import ChatHistoryGoneError
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch

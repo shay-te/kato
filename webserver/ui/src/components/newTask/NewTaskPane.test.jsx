@@ -120,7 +120,8 @@ describe('NewTaskPane', () => {
   test('every repository kato found is listed A→Z, and any can be picked', async () => {
     fakeKato();
     renderPane();
-    const boxes = await screen.findAllByRole('checkbox');
+    await screen.findByText('billing');
+    const boxes = [...document.querySelectorAll('.new-task-repo input')];
     expect(boxes.map((box) => box.closest('label').textContent)).toEqual(['api', 'billing', 'web']);
     expect(boxes.every((box) => !box.disabled)).toBe(true);
   });

@@ -238,7 +238,7 @@ class AgentCheckTests(unittest.TestCase):
         self.assertIs(statuses['claude']['logged_in'], True)
 
     def test_the_real_sign_in_check_is_the_default(self) -> None:
-        with mock.patch('claude_core_lib.claude_core_lib.helpers.auth_status.claude_login_status',
+        with mock.patch('claude_core_lib.helpers.auth_status.claude_login_status',
                         return_value={'logged_in': True, 'method': 'claude.ai'}):
             status = agent_check.agent_status('claude', {}, version_of=lambda env, backend: '2.1.0')
         self.assertIs(status['logged_in'], True)

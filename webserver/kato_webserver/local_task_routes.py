@@ -85,12 +85,18 @@ def register_local_task_routes(
                 ids = dependencies.validate(ids)
             except ValueError as exc:
                 return jsonify(error=str(exc)), 400
+        problems: list[str] = []
+        on_tracker = {
+            'on_tracker': True, 'problems': problems,
+            'model': str(body.get('model') or ''), 'effort': effort,
+        } if body.get('on_tracker') is True else {}
         try:
             task = service.create(
                 str(body.get('summary') or ''),
                 str(body.get('description') or ''),
                 [str(item) for item in repositories],
                 branch=str(body.get('branch') or ''),
+                **on_tracker,
             )
         except LocalTaskRejected as exc:
             return jsonify({'error': str(exc)}), 400
@@ -108,6 +114,7 @@ def register_local_task_routes(
             starter.start(task_id, start_mode, model=model, effort=effort)
         return jsonify({
             'task_id': task_id, 'summary': task.summary, 'start_mode': start_mode,
+            'problems': problems,
         }), 202
 
 

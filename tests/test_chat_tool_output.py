@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
-from claude_core_lib.claude_core_lib.session.streaming import SessionEvent, StreamingClaudeSession
+from agent_core_lib.session.record import AgentSessionRecord
+from claude_core_lib.session.streaming import SessionEvent, StreamingClaudeSession
 from kato_webserver.app import create_app
 
 

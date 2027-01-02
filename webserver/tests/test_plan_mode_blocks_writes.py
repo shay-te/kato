@@ -120,7 +120,7 @@ class PlanModeBlocksMutatingAutoApprovalTests(unittest.TestCase):
         # A second hand-written copy of "which tools write" would drift, and
         # the copy that drifted would be the one deciding whether plan mode
         # holds. It comes from the same read-only split Explain uses.
-        from agent_core_lib.agent_core_lib.helpers.read_only_tools import (
+        from agent_core_lib.helpers.read_only_tools import (
             READ_ONLY_DISALLOWED_TOOLS,
         )
         expected = {

@@ -8,7 +8,7 @@ from kato_core_lib.helpers.kato_config_utils import retry_count
 from kato_core_lib.helpers.logging_utils import configure_logger
 
 if TYPE_CHECKING:
-    from agent_provider_contracts.agent_provider_contracts.agent_provider import (
+    from agent_provider_contracts.agent_provider import (
         AgentProvider,
     )
 

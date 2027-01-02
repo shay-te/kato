@@ -22,6 +22,7 @@ import SettingsSectionHead from './settings/SettingsSectionHead.jsx';
 import SettingsActions from './settings/SettingsActions.jsx';
 import SettingsChoice from './settings/SettingsChoice.jsx';
 import ConnectionTest from './settings/ConnectionTest.jsx';
+import SettingsViewTabs, { useSettingsView } from './settings/SettingsViewTabs.jsx';
 import { recheckConnections } from '../api.js';
 import { SAVE_TO_APPLY, recheckOutcome } from '../utils/connectionRecheck.js';
 
@@ -55,6 +56,7 @@ export default function ProviderCredentialsPanel({
   });
   const [selected, setSelected] = useState('');
   const [draft, setDraft] = useState({});
+  const [view, setView] = useSettingsView();
 
   const { loading, error, refresh } = useSettingsResource(fetchFn, (body) => {
     // Set-up hosts first, so the tab opens on one the operator uses.
@@ -167,6 +169,8 @@ export default function ProviderCredentialsPanel({
     icon: name === 'local' ? 'board' : name,
   }));
   const providerValue = includeActive ? (selected || meta.active) : selected;
+  const hasAdvanced = workflowFieldKeys.length > 0;
+  const onAdvanced = hasAdvanced && view === 'advanced';
 
   return (
     <div className="settings-drawer-panel">
@@ -202,25 +206,30 @@ export default function ProviderCredentialsPanel({
             <p className={`connection-apply connection-apply--${applied.kind}`} role="status">{applied.text}</p>
           )}
 
-          <div className="settings-drawer-divider" />
+          {hasAdvanced
+            ? <SettingsViewTabs active={view} onSelect={setView} />
+            : <div className="settings-drawer-divider" />}
 
-          {connectionTitle}
-          {connectionFields}
-          <div className="settings-drawer-fields">
-            {connectionFieldKeys.map(renderField)}
+          <div hidden={onAdvanced}>
+            {connectionTitle}
+            {connectionFields}
+            <div className="settings-drawer-fields">
+              {connectionFieldKeys.map(renderField)}
+            </div>
+            {scopeFields}
           </div>
-          {scopeFields}
 
-          {workflowFieldKeys.length > 0 && (
-            <details className="settings-drawer-advanced">
-              <summary>
-                Workflow states
-                <span className="settings-drawer-advanced-hint">optional — empty uses the default shown</span>
-              </summary>
+          {hasAdvanced && (
+            <section hidden={!onAdvanced} aria-label="Workflow states">
+              <SettingsSectionHead title="Workflow states">
+                <p className="settings-drawer-field-group-help">
+                  Optional — an empty one uses the default shown.
+                </p>
+              </SettingsSectionHead>
               <div className="settings-drawer-fields">
                 {workflowFieldKeys.map(renderField)}
               </div>
-            </details>
+            </section>
           )}
 
           <SettingsActions

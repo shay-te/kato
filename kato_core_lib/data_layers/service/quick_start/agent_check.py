@@ -85,12 +85,12 @@ def all_agents_status(env: dict, **options) -> dict:
 
 
 def _login_status(binary: str) -> dict:
-    from claude_core_lib.claude_core_lib.helpers.auth_status import claude_login_status
+    from claude_core_lib.helpers.auth_status import claude_login_status
     return claude_login_status(binary)
 
 
 def _grok_login_status(env: dict) -> dict:
     import os
 
-    from grok_core_lib.grok_core_lib.helpers.auth_status import grok_login_status
+    from grok_core_lib.helpers.auth_status import grok_login_status
     return grok_login_status({**os.environ, **{k: v for k, v in env.items() if v}})

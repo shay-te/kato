@@ -33,12 +33,12 @@ from bitbucket_core_lib.bitbucket_core_lib.data.fields import (
     ISSUE_COMMENT_BODY,
     BitbucketIssueFields,
 )
-from provider_client_base.provider_client_base.data.fields import (
+from provider_client_base.data.fields import (
     PullRequestFields,
     ReviewCommentFields,
 )
-from provider_client_base.provider_client_base.data.issue_record import IssueRecord
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.issue_record import IssueRecord
+from provider_client_base.data.review_comment import ReviewComment
 
 BASE_URL = 'https://api.bitbucket.org/2.0'
 TOKEN = 'bb-token'

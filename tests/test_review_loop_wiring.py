@@ -17,8 +17,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
-from claude_core_lib.claude_core_lib.session.manager import ClaudeSessionManager
+from claude_core_lib.cli_client import ClaudeCliClient
+from claude_core_lib.session.manager import ClaudeSessionManager
 from review_loop_core_lib.review_loop_core_lib.data.state import (
     ReviewLoopState,
     ReviewLoopStatus,

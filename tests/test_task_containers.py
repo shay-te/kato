@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 from container_core_lib.container_core_lib import FolderContainers
 from container_core_lib.container_core_lib.tests.fakes import FakeDocker, compose_labels, raw_container
-from sandbox_core_lib.sandbox_core_lib.manager import SANDBOX_CONTAINER_LABEL
+from sandbox_core_lib.manager import SANDBOX_CONTAINER_LABEL
 
 from kato_core_lib.data_layers.service.task_containers import TaskContainers
 

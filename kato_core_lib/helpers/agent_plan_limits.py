@@ -24,7 +24,7 @@ def agent_plan_limits(backend: str, *, codex_limits: Callable[[], dict | None] |
     backend = str(backend or '').strip().lower()
     if backend == 'codex':
         if codex_limits is None:
-            from codex_core_lib.codex_core_lib.helpers.plan_limits import codex_plan_limits
+            from codex_core_lib.helpers.plan_limits import codex_plan_limits
             codex_limits = codex_plan_limits
         try:
             limits = codex_limits()

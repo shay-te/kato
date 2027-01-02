@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from core_lib.data_layers.service.service import Service
 from git_core_lib.git_core_lib.helpers.repository_discovery_utils import azure_devops_remote
 
-from agent_core_lib.agent_core_lib.helpers.project_conventions_utils import (
+from agent_core_lib.helpers.project_conventions_utils import (
     repository_conventions_text,
 )
 from kato_core_lib.helpers.git_host_refusal_utils import refusal_hint
@@ -18,8 +18,8 @@ from kato_core_lib.data_layers.data.fields import (
     ReviewCommentFields,
     TaskCommentFields,
 )
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
-from provider_client_base.provider_client_base.helpers.mention_utils import (
+from provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.helpers.mention_utils import (
     extract_all_mention_tokens,
     mentions_include_identity,
     normalize_bot_identities,
@@ -63,7 +63,7 @@ from kato_core_lib.helpers.review_comment_utils import (
     review_fix_result,
 )
 from kato_core_lib.helpers.task_lookup_utils import find_task_by_id
-from utils_core_lib.utils_core_lib.text_utils import normalized_text, text_from_attr
+from utils_core_lib.text_utils import normalized_text, text_from_attr
 
 _URL = re.compile(r'\s*(?:for url:\s*)?https?://\S+', re.IGNORECASE)
 

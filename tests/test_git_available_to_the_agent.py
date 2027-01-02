@@ -18,15 +18,15 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     repository_scope_text,
 )
-from agent_core_lib.agent_core_lib.helpers.command_policy import (
+from agent_core_lib.helpers.command_policy import (
     CommandPolicy,
     Decision,
     classify_action,
 )
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+from claude_core_lib.cli_client import ClaudeCliClient
 
 _POLICY = CommandPolicy.secure_default()
 
@@ -332,7 +332,7 @@ class TheFloorMustNotBeDefeatableByAWrapperTests(unittest.TestCase):
     def test_it_is_a_floor_the_operator_cannot_loosen(self) -> None:
         # Who owns the branch is not a posture setting. An operator may tune
         # a lot of this module; not this.
-        from agent_core_lib.agent_core_lib.helpers.command_policy import (
+        from agent_core_lib.helpers.command_policy import (
             RiskCategory,
         )
         loose = CommandPolicy.from_mapping({RiskCategory.OUT_OF_SCOPE: Decision.ALLOW})

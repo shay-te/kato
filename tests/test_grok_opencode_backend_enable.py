@@ -82,8 +82,8 @@ class WiringTests(unittest.TestCase):
     def test_on_wires_a_real_manager_for_each(self) -> None:
         backends, router = self._backends(grok=True, opencode=True)
         self.assertEqual(backends, ['claude', 'grok', 'opencode'])
-        from grok_core_lib.grok_core_lib.session.manager import GrokSessionManager
-        from opencode_core_lib.opencode_core_lib.session.manager import OpenCodeSessionManager
+        from grok_core_lib.session.manager import GrokSessionManager
+        from opencode_core_lib.session.manager import OpenCodeSessionManager
         managers = router._managers
         self.assertIsInstance(managers['grok'], GrokSessionManager)
         self.assertIsInstance(managers['opencode'], OpenCodeSessionManager)
@@ -110,8 +110,8 @@ class ReadinessAndRunnerTests(unittest.TestCase):
 
     def test_the_readiness_probe_builds_each_cli_s_own_client(self) -> None:
         from kato_core_lib.helpers import agent_backend_readiness as readiness
-        from grok_core_lib.grok_core_lib.cli_client import GrokCliClient
-        from opencode_core_lib.opencode_core_lib.cli_client import OpenCodeCliClient
+        from grok_core_lib.cli_client import GrokCliClient
+        from opencode_core_lib.cli_client import OpenCodeCliClient
         self.assertIsInstance(readiness._build_probe_client('grok', ''), GrokCliClient)
         self.assertIsInstance(readiness._build_probe_client('opencode', '/opt/oc'), OpenCodeCliClient)
         self.assertEqual(readiness._build_probe_client('opencode', '/opt/oc')._binary, '/opt/oc')

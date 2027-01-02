@@ -710,6 +710,7 @@ const MessageForm = forwardRef(function MessageForm({
   async function ingestTextFiles(files) {
     const blocks = [];
     const binaries = [];
+    const inlined = [];
     for (const file of files) {
       // Too big to inline: save it into the task workspace and reference the
       // path. Truncating used to be the answer, which handed the agent a log
@@ -739,6 +740,7 @@ const MessageForm = forwardRef(function MessageForm({
       const { text, truncated, reason } = await readTextAttachment(file);
       if (text != null) {
         blocks.push(formatTextAttachment(file.name, text, { truncated }));
+        inlined.push(file.name);
       } else if (reason === TEXT_REJECT_REASON.BINARY) {
         // Named like text, holds bytes: hand it over as a file instead.
         binaries.push(file);
@@ -752,6 +754,16 @@ const MessageForm = forwardRef(function MessageForm({
       }
     }
     appendBlocks(blocks);
+    // Its text lands at the end of the draft, which in a long one looks like
+    // nothing was attached at all.
+    if (inlined.length > 0) {
+      toast.show({
+        kind: 'success',
+        title: `Added to your message: ${inlined.join(', ')}`,
+        message: 'Text files are pasted in as text, at the end of your message.',
+        durationMs: 6000,
+      });
+    }
     if (binaries.length > 0) { await saveDocuments(binaries); }
   }
 

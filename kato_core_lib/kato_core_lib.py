@@ -6,15 +6,15 @@ from omegaconf import DictConfig
 
 from core_lib.core_lib import CoreLib
 
-from agent_backend_core_lib.agent_backend_core_lib import AgentBackendCoreLib
-from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import resolve_platform
-from utils_core_lib.utils_core_lib.text_utils import text_from_mapping
+from agent_backend_core_lib import AgentBackendCoreLib
+from agent_backend_core_lib.client.agent_client_factory import resolve_platform
+from utils_core_lib.text_utils import text_from_mapping
 # ClaudeSessionManager is the only Claude-specific surface kato
 # still touches directly — it owns the planning UI's chat-time
 # streaming sessions, which has no equivalent in OpenHands and
 # therefore intentionally lives outside ``AgentProvider``.
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
-from claude_core_lib.claude_core_lib import ClaudeSessionManager
+from agent_core_lib.data.agent_backend import AgentBackend
+from claude_core_lib import ClaudeSessionManager
 from kato_core_lib.data_layers.service.side_chats import SessionsWithSideChats
 from kato_core_lib.data_layers.service.agent_session_router import (
     AgentSessionRouter,
@@ -70,10 +70,10 @@ from kato_core_lib.helpers.lessons_path_utils import (
     lesson_extraction_cwd,
     resolve_and_sync_lessons_path,
 )
-from claude_core_lib.claude_core_lib.helpers.file_editor_utils import make_file_editor
-from claude_core_lib.claude_core_lib.helpers.one_shot_utils import make_one_shot
+from claude_core_lib.helpers.file_editor_utils import make_file_editor
+from claude_core_lib.helpers.one_shot_utils import make_one_shot
 from kato_core_lib.helpers.runtime_identity_utils import runtime_source_fingerprint
-from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+from sandbox_core_lib.bypass_permissions_validator import (
     is_docker_mode_enabled,
     is_read_only_tools_enabled,
 )
@@ -169,7 +169,7 @@ def _export_agent_env_from_kato_config() -> None:
     dedupe = os.environ.get('KATO_DEDUPE_READS', '').strip()
     if dedupe:
         os.environ.setdefault('AGENT_READ_DEDUPE_ENABLED', dedupe)
-    from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import SHARED_SKILLS_DIRECTORY_ENV
+    from agent_core_lib.helpers.lessons_doc_utils import SHARED_SKILLS_DIRECTORY_ENV
     skills_directory = os.environ.get(SHARED_SKILLS_KEY, '').strip()
     if skills_directory:
         os.environ[SHARED_SKILLS_DIRECTORY_ENV] = skills_directory
@@ -219,7 +219,7 @@ def _export_agent_workspaces_root(workspace_manager) -> None:
     with it. ``setdefault`` like the rest of the bridge — an explicitly set
     ``AGENT_*`` value still wins.
     """
-    from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+    from agent_core_lib.helpers.agent_prompt_utils import (
         WORKSPACES_ROOT_ENV,
     )
     root = str(getattr(workspace_manager, 'root', '') or '').strip()
@@ -487,7 +487,7 @@ class KatoCoreLib(CoreLib):
         Each per-turn manager (Codex, Grok, OpenCode) owns only its live
         sessions and publishes the records it writes back into that one view.
         """
-        from agent_backend_core_lib.agent_backend_core_lib.client.session_manager_factory import (
+        from agent_backend_core_lib.client.session_manager_factory import (
             PER_TURN_CHAT_PLATFORMS,
             has_chat,
             session_manager_class,

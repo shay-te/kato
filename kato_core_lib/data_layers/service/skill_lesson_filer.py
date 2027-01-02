@@ -3,9 +3,9 @@
 import tempfile
 from pathlib import Path
 
-from agent_core_lib.agent_core_lib.helpers.lessons_doc_utils import lessons_skills_directory, shared_skill_edit_path
+from agent_core_lib.helpers.lessons_doc_utils import lessons_skills_directory, shared_skill_edit_path
 from kato_core_lib.helpers.atomic_text_utils import atomic_write_text
-from sandbox_core_lib.sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
+from sandbox_core_lib.workspace_delimiter import wrap_untrusted_workspace_content
 
 
 class SkillLessonFiler(object):

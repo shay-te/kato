@@ -18,8 +18,8 @@ import os
 import time
 from pathlib import Path
 
-from utils_core_lib.utils_core_lib.atomic_write import atomic_write_json
-from utils_core_lib.utils_core_lib.file_lock import hold_exclusive_file_lock
+from utils_core_lib.atomic_write import atomic_write_json
+from utils_core_lib.file_lock import hold_exclusive_file_lock
 
 from kato_core_lib.helpers.kato_paths_utils import kato_home_path
 from kato_core_lib.helpers.logging_utils import configure_logger

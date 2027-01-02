@@ -20,7 +20,7 @@ from kato_core_lib.data_layers.service.local_task_service import START_IMPLEMENT
 from kato_core_lib.data_layers.service.plan_queue.step_footer import subtask_description, subtask_summary
 from kato_core_lib.data_layers.service.pickup_block import clear_pickup_block
 from kato_core_lib.data_layers.service.task_moves import COUNTED_DONE_ON_ITS_PLAN, DONE, TaskMoves
-from kato_core_lib.data_layers.service.tracker_assignment import assign_verified
+from kato_core_lib.data_layers.service.tracker_assignment import assign_verified, polled_user
 from kato_core_lib.helpers.agent_comment_classification import PLAN_STEP_COMMENT_PREFIX
 from kato_core_lib.helpers.kato_tag_utils import is_model_tag, model_tag
 from kato_core_lib.helpers.late_binding import provider_for
@@ -29,7 +29,6 @@ from kato_core_lib.helpers.late_binding import provider_for
 #: would otherwise block the pickup of a sub-task handed back and released again.
 RELEASED_AGAIN_COMMENT = 'kato: retry approved — the plan queue released this task again.'
 COUNTED_DONE_COMMENT = f'{PLAN_STEP_COMMENT_PREFIX}counted as done without a pull request.'
-_POLLING_ALIASES = ('', 'me', 'currentuser()')
 
 
 class TrackerStepLauncher(object):
@@ -128,10 +127,7 @@ class TrackerStepLauncher(object):
 
     def assignee(self) -> str:
         """The user kato's pickup polls for — whom a released step goes to."""
-        configured = str(self._get_task_service().bot_login or '').strip()
-        if configured.lower() in _POLLING_ALIASES:
-            return self._ownership.user()
-        return configured
+        return polled_user(self._get_task_service().bot_login, self._ownership.user)
 
     # ----- helpers -----
 

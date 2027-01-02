@@ -110,7 +110,7 @@ def _store_owner(session_id: str) -> str:
     Returns '' when no single backend claims it — the ambiguous case the
     caller must refuse to act on.
     """
-    from agent_backend_core_lib.agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
+    from agent_backend_core_lib.client.session_index_factory import (  # noqa: E501
         list_adoptable_sessions,
     )
 

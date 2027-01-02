@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import sys
 
-from agent_core_lib.agent_core_lib.helpers.command_policy import CommandPolicy
+from agent_core_lib.helpers.command_policy import CommandPolicy
 from kato_core_lib.helpers.action_guard_audit import action_guard_audit_path
 from kato_core_lib.helpers.kato_settings_schema_utils import (
     ACTION_GUARD_SECURE_DEFAULTS,

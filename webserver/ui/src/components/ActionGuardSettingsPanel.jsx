@@ -3,6 +3,7 @@ import { fetchActionGuardAudit } from '../api.js';
 import { useSchemaSectionDraft } from '../hooks/useSchemaSectionDraft.js';
 import PanelMessage from './settings/PanelMessage.jsx';
 import SettingsPanelHead from './settings/SettingsPanelHead.jsx';
+import SettingsViewTabs, { useSettingsView } from './settings/SettingsViewTabs.jsx';
 import SettingsSectionHead from './settings/SettingsSectionHead.jsx';
 import SettingsActions from './settings/SettingsActions.jsx';
 
@@ -30,7 +31,13 @@ function categoryOf(key) {
 }
 
 
+const GUARD_VIEWS = Object.freeze([
+  Object.freeze({ id: 'rules', label: 'Rules' }),
+  Object.freeze({ id: 'log', label: 'Activity log' }),
+]);
+
 export default function ActionGuardSettingsPanel() {
+  const [view, setView] = useSettingsView('', GUARD_VIEWS);
   const {
     loading, error, fields, draft, setField, savedAt, saveBarProps,
   } = useSchemaSectionDraft(SECTION_ID, {
@@ -69,75 +76,79 @@ export default function ActionGuardSettingsPanel() {
         </p>
       </SettingsPanelHead>
 
-      <label className="settings-drawer-field is-toggle-row">
-        <span className="settings-drawer-field-label">
-          <span className="settings-drawer-field-name">Action Guard enabled</span>
-          <span className="settings-drawer-field-hint">
-            Master switch for content-aware blocking. The CLI denylist floor
-            stays on regardless.
+      <SettingsViewTabs views={GUARD_VIEWS} active={view} onSelect={setView} />
+
+      <div hidden={view !== 'rules'}>
+        <label className="settings-drawer-field is-toggle-row">
+          <span className="settings-drawer-field-label">
+            <span className="settings-drawer-field-name">Action Guard enabled</span>
+            <span className="settings-drawer-field-hint">
+              Master switch for content-aware blocking. The CLI denylist floor
+              stays on regardless.
+            </span>
           </span>
-        </span>
-        <input
-          type="checkbox"
-          className="settings-drawer-toggle"
-          checked={enabled}
-          aria-label="Action Guard enabled"
-          onChange={(e) => setField(ENABLED_KEY, e.target.checked ? 'true' : 'false')}
-        />
-      </label>
+          <input
+            type="checkbox"
+            className="settings-drawer-toggle"
+            checked={enabled}
+            aria-label="Action Guard enabled"
+            onChange={(e) => setField(ENABLED_KEY, e.target.checked ? 'true' : 'false')}
+          />
+        </label>
 
-      <SettingsSectionHead title="Risk categories" />
+        <SettingsSectionHead title="Risk categories" />
 
-      <table className="settings-drawer-approvals-table">
-        <thead>
-          <tr><th>Risk category</th><th>Posture</th></tr>
-        </thead>
-        <tbody>
-          {categoryFields.map((f) => {
-            const category = categoryOf(f.key);
-            const locked = ALWAYS_BLOCK.has(category);
-            return (
-              <tr key={f.key} data-field-key={f.key}>
-                <td>
-                  <div className="settings-drawer-approval-id">{f.label}</div>
-                  {f.help && <div className="settings-drawer-field-hint">{f.help}</div>}
-                </td>
-                <td>
-                  {locked ? (
-                    <span
-                      className="settings-drawer-source source-action_guard_secure_default"
-                      data-tooltip="No legitimate use — always blocked"
-                    >
-                      Always block
-                    </span>
-                  ) : (
-                    <select
-                      className="settings-drawer-input is-compact"
-                      value={draft[f.key] ?? ''}
-                      disabled={!enabled}
-                      aria-label={`Posture for ${f.label}`}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                    >
-                      {DECISIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+        <table className="settings-drawer-approvals-table">
+          <thead>
+            <tr><th>Risk category</th><th>Posture</th></tr>
+          </thead>
+          <tbody>
+            {categoryFields.map((f) => {
+              const category = categoryOf(f.key);
+              const locked = ALWAYS_BLOCK.has(category);
+              return (
+                <tr key={f.key} data-field-key={f.key}>
+                  <td>
+                    <div className="settings-drawer-approval-id">{f.label}</div>
+                    {f.help && <div className="settings-drawer-field-hint">{f.help}</div>}
+                  </td>
+                  <td>
+                    {locked ? (
+                      <span
+                        className="settings-drawer-source source-action_guard_secure_default"
+                        data-tooltip="No legitimate use — always blocked"
+                      >
+                        Always block
+                      </span>
+                    ) : (
+                      <select
+                        className="settings-drawer-input is-compact"
+                        value={draft[f.key] ?? ''}
+                        disabled={!enabled}
+                        aria-label={`Posture for ${f.label}`}
+                        onChange={(e) => setField(f.key, e.target.value)}
+                      >
+                        {DECISIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
 
-      <SettingsActions {...saveBarProps} />
+        <SettingsActions {...saveBarProps} />
 
-      {savedAt && (
-        <p className="settings-drawer-message">
-          ✓ Saved — applies to the next agent action (no restart).
-        </p>
-      )}
+        {savedAt && (
+          <p className="settings-drawer-message">
+            ✓ Saved — applies to the next agent action (no restart).
+          </p>
+        )}
+      </div>
 
-      <div className="settings-action-guard-audit">
-        <SettingsSectionHead title="Activity log">
+      <div className="settings-action-guard-audit" hidden={view !== 'log'}>
+        <SettingsSectionHead title="History">
           <p className="settings-drawer-field-hint">
             A read-only history of every action the agent attempted and how the
             guard ruled — newest first. Saved to{' '}

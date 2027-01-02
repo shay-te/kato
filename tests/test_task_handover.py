@@ -51,8 +51,8 @@ from kato_core_lib.data_layers.service.task_handover import (
 from kato_core_lib.data_layers.service.task_service import TaskService
 from kato_core_lib.data_layers.service.tracker_assignment import assign_verified
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
-from provider_client_base.provider_client_base.data.subtask import IssueComment, IssueStatus
-from provider_client_base.provider_client_base.data.tracker_user import TrackerUser
+from provider_client_base.data.subtask import IssueComment, IssueStatus
+from provider_client_base.data.tracker_user import TrackerUser
 
 OPEN, PROGRESS, REVIEW, DONE = 'Open', 'In Progress', 'Pull Request', 'Done'
 ME = 'kato-bot'

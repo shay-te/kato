@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from kato_core_lib.data_layers.data.fields import RepositoryFields
-from utils_core_lib.utils_core_lib.text_utils import normalized_text, text_from_attr
+from utils_core_lib.text_utils import normalized_text, text_from_attr
 
 #: How long an answer — a pull request found, or none — is used before asking again.
 ANSWER_TTL_SECONDS = 600.0

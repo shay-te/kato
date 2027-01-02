@@ -7,8 +7,8 @@ import unittest
 
 from requests import HTTPError
 
-from provider_client_base.provider_client_base.data.fields import ReviewCommentFields
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.fields import ReviewCommentFields
+from provider_client_base.data.review_comment import ReviewComment
 
 from azure_devops_core_lib.azure_devops_core_lib.client.auth import pat_basic_auth_header
 from azure_devops_core_lib.azure_devops_core_lib.client.azure_devops_client import (

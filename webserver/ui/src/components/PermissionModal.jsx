@@ -97,6 +97,9 @@ export default function PermissionModal({
         tag === 'INPUT' || tag === 'TEXTAREA' || !!(target && target.isContentEditable)
       );
       if (inTextField) { return; }
+      // A modal on top of this ask owns the keyboard: its Escape must not
+      // deny a request that is hidden behind it.
+      if (document.querySelector('.adopt-session-modal-backdrop')) { return; }
       // A FOCUSED BUTTON activates itself on Enter, and this listener is on
       // ``window`` in the CAPTURE phase — so it ran first, approved, and
       // ``preventDefault`` then suppressed the click the button would have

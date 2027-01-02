@@ -17,7 +17,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from claude_core_lib.claude_core_lib.session.background_jobs import outstanding_background_jobs
+from claude_core_lib.session.background_jobs import outstanding_background_jobs
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CASES_PATH = REPO_ROOT / 'tests' / 'fixtures' / 'background_jobs_cases.json'

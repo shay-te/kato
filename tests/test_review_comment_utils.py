@@ -4,7 +4,7 @@ from kato_core_lib.data_layers.data.fields import (
     PullRequestFields,
     ReviewCommentFields,
 )
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 from kato_core_lib.helpers.review_comment_utils import (
     KATO_REVIEW_COMMENT_NO_CHANGES_PREFIX,
     ReviewReplyTemplate,

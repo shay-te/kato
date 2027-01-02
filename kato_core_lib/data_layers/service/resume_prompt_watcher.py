@@ -28,14 +28,14 @@ from __future__ import annotations
 
 import threading
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import (
+from agent_core_lib.helpers.session_id_utils import (
     read_session_id_from,
 )
 from kato_core_lib.helpers.logging_utils import configure_logger
-from agent_core_lib.agent_core_lib.helpers.plan_capture_utils import (
+from agent_core_lib.helpers.plan_capture_utils import (
     extract_plan_from_events,
 )
-from agent_core_lib.agent_core_lib.helpers.resume_prompt_utils import (
+from agent_core_lib.helpers.resume_prompt_utils import (
     build_inputs_from_session,
     render_resume_prompt,
 )

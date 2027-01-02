@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from agent_core_lib.agent_core_lib.helpers.command_policy import (
+from agent_core_lib.helpers.command_policy import (
     CONFIGURABLE_CATEGORIES,
     Decision,
     RiskCategory,

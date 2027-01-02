@@ -81,7 +81,7 @@ class _RemoteControlRouteCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         probe = patch(
-            'claude_core_lib.claude_core_lib.helpers.remote_control.'
+            'claude_core_lib.helpers.remote_control.'
             'supports_remote_control',
             return_value=self.supported,
         )
@@ -218,7 +218,7 @@ class RemoteControlBinaryTests(_RemoteControlRouteCase):
 
     def _probe_binary(self, app) -> str:
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.remote_control.'
+            'claude_core_lib.helpers.remote_control.'
             'supports_remote_control',
             return_value=True,
         ) as probe:

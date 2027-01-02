@@ -1,7 +1,7 @@
 """Tests for the Kato-specific resume_prompt.md atomic writer.
 
 The generic renderer + session adapter are tested in
-``agent_core_lib/agent_core_lib/tests/test_resume_prompt_utils.py``;
+``agent-core-lib/agent_core_lib/tests/test_resume_prompt_utils.py``;
 this file covers only the workspace-on-disk write path that stays in
 ``kato_core_lib``.
 """

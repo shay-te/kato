@@ -3,7 +3,7 @@
 The "Named open gaps" table in ``BYPASS_PROTECTIONS.md`` marks each
 gap as **Open** or **Closed**. A gap is **Closed** only when:
 
-  1. A module in ``sandbox_core_lib.sandbox_core_lib.*`` implements the
+  1. A module in ``sandbox_core_lib.*`` implements the
      mitigation, AND
   2. A *production* call site in ``kato_core_lib.*`` actually
      invokes it on the relevant code path.
@@ -43,17 +43,17 @@ import unittest
 from pathlib import Path
 
 from kato_core_lib import main as kato_main
-from claude_core_lib.claude_core_lib import cli_client as cli_client_module
-from codex_core_lib.codex_core_lib import cli_client as codex_cli_client_module
-from grok_core_lib.grok_core_lib import cli_client as grok_cli_client_module
-from opencode_core_lib.opencode_core_lib import cli_client as opencode_cli_client_module
-from openhands_core_lib.openhands_core_lib import (
+from claude_core_lib import cli_client as cli_client_module
+from codex_core_lib import cli_client as codex_cli_client_module
+from grok_core_lib import cli_client as grok_cli_client_module
+from opencode_core_lib import cli_client as opencode_cli_client_module
+from openhands_core_lib import (
     openhands_client as openhands_client_module,
 )
-from sandbox_core_lib.sandbox_core_lib import manager as sandbox_manager
+from sandbox_core_lib import manager as sandbox_manager
 
 
-_DOC_PATH = Path(__file__).resolve().parent.parent / 'sandbox_core_lib' / 'SANDBOX_PROTECTIONS.md'
+_DOC_PATH = Path(__file__).resolve().parent.parent / 'agent-core-lib' / 'sandbox_core_lib' / 'SANDBOX_PROTECTIONS.md'
 
 
 def _doc_status_for(og_id: str) -> str:
@@ -107,7 +107,7 @@ class OG2AuditShippingWiringTests(unittest.TestCase):
         source = inspect.getsource(sandbox_manager.record_spawn)
         # Deferred import line is the canonical wiring signal.
         self.assertIn(
-            'from sandbox_core_lib.sandbox_core_lib.audit_log_shipping import',
+            'from sandbox_core_lib.audit_log_shipping import',
             source,
             'record_spawn no longer imports audit_log_shipping — '
             'OG2 closure is broken; either restore the import or '
@@ -197,7 +197,7 @@ class OG4TlsPinWiringTests(unittest.TestCase):
         # following the doc's recovery steps would do nothing
         # (deleting a non-existent file) and stay broken. Lock the
         # two together.
-        from sandbox_core_lib.sandbox_core_lib.tls_pin import _default_pin_file_path
+        from sandbox_core_lib.tls_pin import _default_pin_file_path
 
         path = _default_pin_file_path()
         # Render with ~ substitution the same way the runtime does.
@@ -253,7 +253,7 @@ class OG9aWorkspaceDelimiterWiringTests(unittest.TestCase):
         """
         import inspect
 
-        from agent_core_lib.agent_core_lib.cli_agent_shared import (
+        from agent_core_lib.cli_agent_shared import (
             CliAgentSharedBehaviour,
         )
 
@@ -348,7 +348,7 @@ class OG9aWorkspaceDelimiterWiringTests(unittest.TestCase):
         # must be unconditional too (a prior version of this guard
         # checked the docker-only addendum, which would have missed
         # the addendum going silently inert outside docker mode).
-        from sandbox_core_lib.sandbox_core_lib.system_prompt import (
+        from sandbox_core_lib.system_prompt import (
             UNTRUSTED_WORKSPACE_CONTENT_ADDENDUM,
         )
         self.assertIn('UNTRUSTED_WORKSPACE_FILE', UNTRUSTED_WORKSPACE_CONTENT_ADDENDUM)
@@ -372,7 +372,7 @@ class ReadOnlyToolsAllowlistPinTests(unittest.TestCase):
 
     To widen the allowlist:
       1. Add the entry to
-         ``sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.READ_ONLY_TOOLS_ALLOWLIST``.
+         ``sandbox_core_lib.bypass_permissions_validator.READ_ONLY_TOOLS_ALLOWLIST``.
       2. Add the same entry to ``_PINNED_READ_ONLY_ALLOWLIST`` below.
       3. Update the BYPASS_PROTECTIONS.md TL;DR + Recent changes
          entry that enumerates the allowlist members.
@@ -380,7 +380,7 @@ class ReadOnlyToolsAllowlistPinTests(unittest.TestCase):
     """
 
     # Keep this list in lock-step with
-    # ``sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator.READ_ONLY_TOOLS_ALLOWLIST``.
+    # ``sandbox_core_lib.bypass_permissions_validator.READ_ONLY_TOOLS_ALLOWLIST``.
     # Sorted so diff churn on additions is minimal.
     _PINNED_READ_ONLY_ALLOWLIST = frozenset({
         'Bash(cat:*)',
@@ -397,7 +397,7 @@ class ReadOnlyToolsAllowlistPinTests(unittest.TestCase):
     })
 
     def test_allowlist_membership_matches_pin(self) -> None:
-        from sandbox_core_lib.sandbox_core_lib.bypass_permissions_validator import (
+        from sandbox_core_lib.bypass_permissions_validator import (
             READ_ONLY_TOOLS_ALLOWLIST,
         )
         self.assertEqual(
@@ -439,7 +439,7 @@ class ReadOnlyToolsAllowlistPinTests(unittest.TestCase):
         # by ``ClaudeCliClient._build_command`` contains every entry
         # in the pinned allowlist. Locks the wiring from constant to
         # subprocess invocation.
-        from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+        from claude_core_lib.cli_client import ClaudeCliClient
 
         client = ClaudeCliClient(binary='claude', read_only_tools_on=True)
         cmd = client._build_command(additional_dirs=[], agent_session_id='')

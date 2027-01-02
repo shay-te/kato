@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from provider_client_base.provider_client_base.data.subtask import IssueStatus
+from provider_client_base.data.subtask import IssueStatus
 
 from kato_core_lib.data_layers.service.ticket_states import BATCH_SIZE, REFRESH_SECONDS, TicketStates
 from tests.chaos_lib import build_real_workspace_service

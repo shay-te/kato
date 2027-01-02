@@ -55,7 +55,7 @@ from kato_core_lib.data_layers.service.task_moves import (
 from kato_core_lib.data_layers.service.wait_planning_service import WaitPlanningService
 from local_task_core_lib.local_task_core_lib.data.local_task import LocalTaskState
 from local_task_core_lib.local_task_core_lib.store import LocalTaskStore
-from provider_client_base.provider_client_base.data.subtask import IssueStatus
+from provider_client_base.data.subtask import IssueStatus
 from tests.chaos_lib import build_real_workspace_service
 from tests.utils import build_task
 

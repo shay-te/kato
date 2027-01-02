@@ -29,7 +29,7 @@ so the test pins exactly what's being read / written.
 """
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.session.record import AgentSessionRecord
+from agent_core_lib.session.record import AgentSessionRecord
 
 import os
 import tempfile
@@ -39,7 +39,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from claude_core_lib.claude_core_lib.session.manager import (
+from claude_core_lib.session.manager import (
     ClaudeSessionManager,
 )
 

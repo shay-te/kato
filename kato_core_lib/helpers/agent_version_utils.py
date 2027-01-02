@@ -26,7 +26,7 @@ would never say so.
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
+from agent_core_lib.data.agent_backend import AgentBackend
 import json
 import os
 import re
@@ -129,7 +129,7 @@ def _resolve_backend(env: dict, backend: str = '') -> str:
     explicit = str(backend or '').strip()
     if explicit:
         try:
-            from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import (
+            from agent_backend_core_lib.client.agent_client_factory import (
                 resolve_platform,
             )
             return resolve_platform(explicit).value
@@ -139,7 +139,7 @@ def _resolve_backend(env: dict, backend: str = '') -> str:
                 return guessed
     name = (env.get('KATO_AGENT_BACKEND', '') or '').strip()
     try:
-        from agent_backend_core_lib.agent_backend_core_lib.client.agent_client_factory import (
+        from agent_backend_core_lib.client.agent_client_factory import (
             resolve_platform,
         )
         return resolve_platform(name).value

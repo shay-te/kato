@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from agent_core_lib.agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
+from agent_core_lib.helpers.session_id_utils import AGENT_SESSION_ID
 from kato_webserver import app as app_module
 from kato_webserver.git_diff_utils import WorkspaceFileIndex
 from kato_webserver.task_agent_stop import fire_webserver_hook
@@ -190,7 +190,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
     def test_models_route_uses_claude_discovery(self):
         client = self._client()
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.model_catalog.discover_models',
+            'claude_core_lib.helpers.model_catalog.discover_models',
             return_value=[{'id': 'opus', 'label': 'Opus'}],
         ):
             body = client.get('/api/models').get_json()
@@ -199,7 +199,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
     def test_models_route_uses_codex_discovery_for_codex_binary(self):
         client = self._client(_runner_with_binary('/usr/bin/codex'))
         with patch(
-            'codex_core_lib.codex_core_lib.helpers.model_catalog.discover_models',
+            'codex_core_lib.helpers.model_catalog.discover_models',
             return_value=[{'id': 'gpt', 'label': 'GPT'}],
         ) as codex_discover:
             body = client.get('/api/models').get_json()
@@ -209,7 +209,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
     def test_models_route_falls_back_on_discovery_exception(self):
         client = self._client()
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.model_catalog.discover_models',
+            'claude_core_lib.helpers.model_catalog.discover_models',
             side_effect=RuntimeError('no network'),
         ):
             body = client.get('/api/models').get_json()
@@ -220,7 +220,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
     def test_effort_levels_route_uses_discovery(self):
         client = self._client()
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.effort_levels.discover_effort_levels',
+            'claude_core_lib.helpers.effort_levels.discover_effort_levels',
             return_value=['low', 'high'],
         ):
             body = client.get('/api/effort-levels').get_json()
@@ -229,7 +229,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
     def test_effort_levels_route_falls_back_on_exception(self):
         client = self._client()
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.effort_levels.discover_effort_levels',
+            'claude_core_lib.helpers.effort_levels.discover_effort_levels',
             side_effect=RuntimeError('cannot run --help'),
         ):
             body = client.get('/api/effort-levels').get_json()
@@ -241,7 +241,7 @@ class ModelEffortDiscoveryTests(unittest.TestCase):
         runner = SimpleNamespace(_defaults=_Defaults(binary='claude', effort='high'))
         client = self._client(runner)
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.effort_levels.discover_effort_levels',
+            'claude_core_lib.helpers.effort_levels.discover_effort_levels',
             return_value=['low', 'high'],
         ):
             body = client.get('/api/effort-levels').get_json()
@@ -298,7 +298,7 @@ class ListClaudeSessionsTests(unittest.TestCase):
         )
         with patch.object(app_module, 'read_session_id_from', return_value='sid-1'), \
                 patch(
-                    'claude_core_lib.claude_core_lib.session.index.list_sessions',
+                    'claude_core_lib.session.index.list_sessions',
                     return_value=[row],
                 ):
             body = app.test_client().get('/api/agent/sessions').get_json()
@@ -999,10 +999,10 @@ class MigrateTranscriptTests(unittest.TestCase):
         with patch.object(
             app_module, '_chat_resume_context', return_value=('/cwd', 's', ''),
         ), patch(
-            'claude_core_lib.claude_core_lib.session.index.list_sessions_by_id',
+            'claude_core_lib.session.index.list_sessions_by_id',
             return_value=[entry],
         ), patch(
-            'claude_core_lib.claude_core_lib.session.index.migrate_session_to_workspace',
+            'claude_core_lib.session.index.migrate_session_to_workspace',
             return_value='/cwd/projects/x/sid-1.jsonl',
         ) as migrate:
             result = _migrate_adopted_session_transcript(app, 'T-1', 'sid-1')
@@ -1019,7 +1019,7 @@ class MigrateTranscriptTests(unittest.TestCase):
         with patch.object(
             app_module, '_chat_resume_context', return_value=('/cwd', 's', ''),
         ), patch(
-            'claude_core_lib.claude_core_lib.session.index.list_sessions_by_id',
+            'claude_core_lib.session.index.list_sessions_by_id',
             return_value=[entry],
         ):
             result = _migrate_adopted_session_transcript(app, 'T-1', 'sid-1')
@@ -1097,7 +1097,7 @@ class PendingPermissionToolTests(unittest.TestCase):
         from kato_webserver.app import _session_pending_permission_tool
 
         # A permission_response newest -> '' (3168-3169 return path).
-        from claude_core_lib.claude_core_lib.session.wire_protocol import (
+        from claude_core_lib.session.wire_protocol import (
             CLAUDE_EVENT_PERMISSION_RESPONSE,
         )
         session = SimpleNamespace(
@@ -1297,7 +1297,7 @@ class ClaudeSessionsBlankIdTests(unittest.TestCase):
         )
         with patch.object(app_module, 'read_session_id_from', return_value=''), \
                 patch(
-                    'claude_core_lib.claude_core_lib.session.index.list_sessions',
+                    'claude_core_lib.session.index.list_sessions',
                     return_value=[row],
                 ):
             body = app.test_client().get('/api/agent/sessions').get_json()
@@ -1572,14 +1572,14 @@ class ReplayHistoryFromDiskTests(unittest.TestCase):
 
     def test_load_history_exception_yields_nothing(self):
         with patch(
-            'claude_core_lib.claude_core_lib.session.history.load_history_events',
+            'claude_core_lib.session.history.load_history_events',
             side_effect=RuntimeError('disk error'),
         ):
             self.assertEqual(list(_replay_history_from_disk('sid')), [])
 
     def test_load_history_events_are_emitted(self):
         with patch(
-            'claude_core_lib.claude_core_lib.session.history.load_history_events',
+            'claude_core_lib.session.history.load_history_events',
             return_value=[{'type': 'assistant'}, {'type': 'result'}],
         ):
             frames = list(_replay_history_from_disk('sid'))
@@ -1594,7 +1594,7 @@ class ReplayHistoryFromDiskTests(unittest.TestCase):
         real_import = builtins.__import__
 
         def fake_import(name, *args, **kwargs):
-            if name == 'claude_core_lib.claude_core_lib.session.history' and \
+            if name == 'claude_core_lib.session.history' and \
                     args and args[2] and 'load_history_events' in args[2]:
                 raise ImportError('claude_core_lib not installed')
             return real_import(name, *args, **kwargs)
@@ -2053,7 +2053,7 @@ class ContextUsageSurvivesIdleSessionTests(unittest.TestCase):
             context_baseline_tokens=0, agent_session_id='sess', cwd='/nope',
         )
         with patch(
-            'claude_core_lib.claude_core_lib.helpers.chat_floor.chat_floor_tokens',
+            'claude_core_lib.helpers.chat_floor.chat_floor_tokens',
             side_effect=RuntimeError('boom'),
         ):
             self.assertEqual(app_module._recovered_chat_floor(app, record), 0)

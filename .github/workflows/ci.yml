@@ -10,6 +10,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: actions/setup-python@v5
         with:
@@ -37,10 +39,21 @@ jobs:
           for tests_dir in */*/tests */tests; do
             # Skip the top-level tests/ — already covered by the first discover above.
             [ "$tests_dir" = "tests" ] && continue
+            # The agent libraries are their own repository: run below, from it.
+            case "$tests_dir" in agent-core-lib/*) continue ;; esac
             if [ -d "$tests_dir" ] && ls "$tests_dir"/test_*.py >/dev/null 2>&1; then
               coverage run -m unittest discover -s "$tests_dir" -t .
             fi
           done
+          export COVERAGE_FILE="$PWD/.coverage"
+          rcfile="$PWD/.coveragerc"
+          cd agent-core-lib
+          for tests_dir in tests */tests; do
+            if [ -d "$tests_dir" ] && ls "$tests_dir"/test_*.py >/dev/null 2>&1; then
+              coverage run --rcfile="$rcfile" -m unittest discover -s "$tests_dir" -t .
+            fi
+          done
+          cd ..
           coverage combine
           coverage report --show-missing
 
@@ -68,6 +81,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: actions/setup-python@v5
         with:
@@ -83,10 +98,13 @@ jobs:
           tests.test_local_task_branch_name
           tests.test_task_branch_from_ticket
           tests.test_task_branch_rename
-          agent_core_lib.agent_core_lib.tests.test_plain_write
           git_core_lib.git_core_lib.tests.test_branch_name_utils
           git_core_lib.git_core_lib.tests.test_branch_rename_helpers
           git_core_lib.git_core_lib.tests.test_discovery_skipped_paths
+
+      - name: Run the edit-approval tests on Windows
+        working-directory: agent-core-lib
+        run: python -m unittest tests.test_plain_write
 
       - name: Run the task terminal with Windows ConPTY
         run: python -m unittest discover -s webserver/tests -p test_terminal_session.py

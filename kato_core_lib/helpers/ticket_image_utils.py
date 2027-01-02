@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 
-from agent_core_lib.agent_core_lib.helpers.agent_prompt_utils import (
+from agent_core_lib.helpers.agent_prompt_utils import (
     task_attachments_directory,
 )
 

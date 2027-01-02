@@ -20,10 +20,11 @@ import PlanPane from './components/PlanPane.jsx';
 import ReviewLoopPane from './components/reviewLoop/ReviewLoopPane.jsx';
 import { closeReviewLoopTabs, reviewLoopTabEntries } from './components/reviewLoop/reviewLoopHelpers.js';
 import NewTaskPane from './components/newTask/NewTaskPane.jsx';
-import { buildNewTaskTabModel } from './components/newTask/newTaskHelpers.js';
+import { buildNewTaskTabModel, isDraftDirty } from './components/newTask/newTaskHelpers.js';
 import {
   discardNewTaskDraft,
   openNewTaskDraft,
+  readNewTaskDraft,
   useNewTaskDraft,
 } from './components/newTask/newTaskDraftStore.js';
 import {
@@ -883,6 +884,19 @@ export default function App() {
     applyTabs([], null);
   }, [applyTabs, showNeighbourOf, shownFileKey]);
 
+  // Every tab of the centre strip, of any kind. A "New task" draft with
+  // something written keeps its tab: closing it would throw the text away.
+  const closeAllTabs = useCallback(() => {
+    applyTabs([], null);
+    dropReviewLoopTabs(stripRef.current.loopTabIds);
+    setActivityOpen(false);
+    setActivityShown(false);
+    if (!isDraftDirty(readNewTaskDraft())) {
+      discardNewTaskDraft();
+      setNewTaskActive(false);
+    }
+  }, [applyTabs, dropReviewLoopTabs]);
+
   const handleCloseOtherFileTabs = useCallback((key) => {
     // Pinned tabs survive "close others" — pinning is the operator
     // saying "keep this one", and a bulk close that ignored it would
@@ -1162,6 +1176,8 @@ export default function App() {
         onHide={hideNewTask}
         onOpenSettings={openSettings}
         chatAgent={configStatus?.chat_agent || ''}
+        canCreateTickets={configStatus?.can_create_tickets === true}
+        trackerName={ticketSystemLabel(configStatus?.issue_platform)}
       />
     );
   } else if (showingReviewLoop) {
@@ -1177,6 +1193,7 @@ export default function App() {
         onToggleView={handleToggleTabView}
         onToggleMarkdownView={handleToggleMarkdownView}
         onCloseAll={handleCloseAllFileTabs}
+        onCloseEveryTab={closeAllTabs}
         onCloseOthers={handleCloseOtherFileTabs}
         onTogglePin={handleToggleFileTabPin}
         onReorder={handleReorderFileTabs}
@@ -1276,6 +1293,7 @@ export default function App() {
           onResizePointerDown={resizeChat}
           browserOpen={browser.visible}
           onToggleBrowser={browser.toggle}
+          onNewChatTab={browser.addChat}
           onOpenBrowserFiles={browser.openFiles}
           onOpenFile={handleOpenFile}
           onRegisterReconnect={handleRegisterReconnect}

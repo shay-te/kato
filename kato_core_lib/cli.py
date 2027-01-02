@@ -24,13 +24,19 @@ Windows operators get the one command from ``pip install -e .`` with no
 
 from __future__ import annotations
 
-from agent_core_lib.agent_core_lib.data.agent_backend import AgentBackend
-from utils_core_lib.utils_core_lib.process_utils import run_leaving_ctrl_c_to_child
+import sys
+from pathlib import Path
+
+# The agent libraries are their own repository inside this one. This file must
+# work on a bare Python (``./kato bootstrap`` runs it before anything is
+# installed), so it finds them itself.
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'agent-core-lib'))
+
+from agent_core_lib.data.agent_backend import AgentBackend
+from utils_core_lib.process_utils import run_leaving_ctrl_c_to_child
 import argparse
 import os
 import subprocess
-import sys
-from pathlib import Path
 
 
 # kato_core_lib/cli.py -> repo root is two parents up. Matches
@@ -94,7 +100,7 @@ def cmd_build_agent_server(_args: argparse.Namespace) -> int:
                  str(REPO_ROOT / 'docker' / 'agent-server')])
 
 
-_SANDBOX_MANAGER = 'sandbox_core_lib.sandbox_core_lib.manager'
+_SANDBOX_MANAGER = 'sandbox_core_lib.manager'
 
 
 def cmd_sandbox(args: argparse.Namespace) -> int:
@@ -104,7 +110,7 @@ def cmd_sandbox(args: argparse.Namespace) -> int:
                      f'from {_SANDBOX_MANAGER} import build_image; '
                      'build_image()'])
     if args.action == 'verify':
-        return _run([py, '-m', 'sandbox_core_lib.sandbox_core_lib.verify'])
+        return _run([py, '-m', 'sandbox_core_lib.verify'])
     # login: seed the persistent kato-claude-config volume.
     return _run([py, '-c',
                  f'from {_SANDBOX_MANAGER} import ensure_image, '

@@ -21,13 +21,13 @@ import types
 import unittest
 from unittest.mock import MagicMock
 
-from claude_core_lib.claude_core_lib.cli_client import ClaudeCliClient
+from claude_core_lib.cli_client import ClaudeCliClient
 from kato_core_lib.data_layers.data.fields import (
     ImplementationFields,
     PullRequestFields,
     ReviewCommentFields,
 )
-from provider_client_base.provider_client_base.data.review_comment import ReviewComment
+from provider_client_base.data.review_comment import ReviewComment
 from kato_core_lib.helpers.review_comment_utils import (
     is_question_comment,
     is_question_only_batch,

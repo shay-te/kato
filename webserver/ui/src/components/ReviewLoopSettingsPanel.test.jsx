@@ -62,6 +62,7 @@ test('the preview stays read-only while additions and timeout save, revert and c
   const summary = await screen.findByText('Reviewer instructions');
   expect(summary.parentElement.open).toBe(false);
   expect(screen.queryByText('A general setting')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
   fireEvent.click(summary);
   fireEvent.click(screen.getByText('View built-in prompt'));
   expect(screen.getByText('Review [diff] carefully.').tagName).toBe('PRE');
