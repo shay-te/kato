@@ -96,6 +96,7 @@ def register_local_task_routes(
                 str(body.get('description') or ''),
                 [str(item) for item in repositories],
                 branch=str(body.get('branch') or ''),
+                start_mode=start_mode,
                 **on_tracker,
             )
         except LocalTaskRejected as exc:

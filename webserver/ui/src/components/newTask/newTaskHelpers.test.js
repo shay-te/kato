@@ -138,3 +138,9 @@ test('removing an attachment drops only that index', () => {
   assert.deepEqual(removeAttachmentAt(files, 1).map((f) => f.name), ['a', 'c']);
   assert.deepEqual(removeAttachmentAt(null, 0), []);
 });
+
+test('a task made on the tracker sends no branch name: its code names the branch', () => {
+  const filled = coerceDraft({ title: 't', branch: 'feature/x', onTracker: true });
+  assert.equal(draftPayload(filled, {}, { canCreateTickets: true }).branch, '');
+  assert.equal(draftPayload(filled, {}).branch, 'feature/x');
+});

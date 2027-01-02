@@ -5,6 +5,8 @@ export const START_MODE = Object.freeze({
   PLAN: 'plan',
   IMPLEMENT: 'implement',
   CHAT: 'chat',
+  AUTOPILOT: 'autopilot',
+  AUTO_WAIT: 'auto-wait',
 });
 
 // Plan first and pre-selected: the agent proposes, nothing changes until the
@@ -24,6 +26,19 @@ export const START_MODE_OPTIONS = Object.freeze([
     value: START_MODE.CHAT,
     label: 'Just open the chat',
     hint: 'Clone the repositories and wait — you write the first message.',
+  },
+  {
+    value: START_MODE.AUTOPILOT,
+    label: 'Autopilot',
+    tag: 'kato:autopilot',
+    hint: 'The agent works on its own, then kato presses Done for you: it pushes and opens the '
+      + 'pull request without waiting for you.',
+  },
+  {
+    value: START_MODE.AUTO_WAIT,
+    label: 'Auto-wait',
+    tag: 'kato:auto-wait',
+    hint: 'The agent works on its own, then waits for your Done. Nothing is pushed until you press it.',
   },
 ]);
 
@@ -91,7 +106,8 @@ export function draftPayload(draft, { model, effort }, { canCreateTickets = fals
     description: draft.description.trim(),
     repositories: draft.repositories,
     ...(draft.dependsOn?.length ? { depends_on: draft.dependsOn } : {}),
-    branch: draft.branch.trim(),
+    // A tracker ticket names its own branch: the code is only known once it exists.
+    branch: canCreateTickets && draft.onTracker ? '' : draft.branch.trim(),
     ...(canCreateTickets && draft.onTracker ? { on_tracker: true } : {}),
     start_mode: draft.startMode,
     model,

@@ -120,10 +120,15 @@ test('the round header keeps its summary to one line and never squeezes the cloc
   for (const [property, value] of [['overflow', 'hidden'], ['text-overflow', 'ellipsis'], ['white-space', 'nowrap']]) {
     assert.match(counts, new RegExp(`${property}\\s*:\\s*${value}\\s*;`));
   }
-  for (const selector of ['.review-loop-round-name', '.review-loop-round-duration', '.review-loop-round-outcome']) {
+  for (const selector of ['.review-loop-round-name', '.review-loop-round-duration']) {
     const body = ruleBody(selector);
     assert.match(body, /flex-shrink\s*:\s*0\s*;/, `${selector} must not shrink`);
     assert.match(body, /white-space\s*:\s*nowrap\s*;/, `${selector} must not wrap`);
+  }
+  // The outcome is a word or two of any length: it gives way with an ellipsis.
+  const outcome = ruleBody('.review-loop-round-outcome');
+  for (const [property, value] of [['min-width', '0'], ['overflow', 'hidden'], ['text-overflow', 'ellipsis'], ['white-space', 'nowrap']]) {
+    assert.match(outcome, new RegExp(`${property}\\s*:\\s*${value}\\s*;`));
   }
 });
 

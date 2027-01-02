@@ -22,13 +22,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from kato_core_lib.data_layers.data.fields import TaskTags
 from kato_core_lib.data_layers.data.task import Task
 from kato_core_lib.data_layers.service.local_task_routing import (
     LocalAwareTaskService,
     local_task_as_task,
 )
 from kato_core_lib.data_layers.service.task_branch_choice import unusable_branch_reason
+from kato_core_lib.helpers.autopilot_store import set_automation_level
 from kato_core_lib.helpers.kato_tag_utils import (
+    automation_level_from_tags,
     build_branch_tag,
     build_repository_tag,
     effort_tag,
@@ -40,10 +43,19 @@ from local_task_core_lib.local_task_core_lib.data.local_task import LocalTaskSta
 START_PLAN = 'plan'
 START_IMPLEMENT = 'implement'
 START_CHAT = 'chat'
-START_MODES = (START_PLAN, START_IMPLEMENT, START_CHAT)
+START_AUTOPILOT = 'autopilot'
+START_AUTO_WAIT = 'auto-wait'
+START_MODES = (START_PLAN, START_IMPLEMENT, START_CHAT, START_AUTOPILOT, START_AUTO_WAIT)
+
+# The two starts that are a kato tag on the task: kato runs it by itself.
+START_AUTOMATION_TAG = {START_AUTOPILOT: TaskTags.AUTOPILOT, START_AUTO_WAIT: TaskTags.AUTO_WAIT}
 
 # The agent mode each start runs in ('' = kato's configured default mode).
-START_PERMISSION_MODE = {START_PLAN: 'plan', START_IMPLEMENT: '', START_CHAT: ''}
+# The automation starts pick nothing: their level already means Auto mode.
+START_PERMISSION_MODE = {
+    START_PLAN: 'plan', START_IMPLEMENT: '', START_CHAT: '',
+    START_AUTOPILOT: '', START_AUTO_WAIT: '',
+}
 
 _OPENING_MESSAGE = {
     START_PLAN: (
@@ -51,6 +63,8 @@ _OPENING_MESSAGE = {
         'implementation plan. Do not change anything until I approve the plan.'
     ),
     START_IMPLEMENT: 'Implement this task.',
+    START_AUTOPILOT: 'Implement this task.',
+    START_AUTO_WAIT: 'Implement this task.',
 }
 
 
@@ -95,7 +109,7 @@ class LocalTaskService(object):
     def create(
         self, summary: str, description: str, repository_ids: Iterable[str], branch: str = '',
         *, on_tracker: bool = False, problems: list[str] | None = None,
-        model: str = '', effort: str = '',
+        model: str = '', effort: str = '', start_mode: str = '',
     ) -> Task:
         """Record the task. ``branch`` names its branch; empty = the task id.
 
@@ -109,6 +123,8 @@ class LocalTaskService(object):
         if not repository_ids:
             raise LocalTaskRejected('pick at least one repository')
         tags = [build_repository_tag(repository_id) for repository_id in repository_ids]
+        if start_mode in START_AUTOMATION_TAG:
+            tags.append(START_AUTOMATION_TAG[start_mode])
         repositories = self._resolve(Task(summary=summary, description=description, tags=tags))
         branch = str(branch or '').strip()
         if branch:
@@ -131,6 +147,9 @@ class LocalTaskService(object):
         own_tags = [*(tags if on_tracker else []), *([build_branch_tag(branch)] if branch else [])]
         for tag in own_tags:
             self._workspace_manager.add_tag(task.id, tag)
+        if start_mode in START_AUTOMATION_TAG:
+            # Before the chat is spawned: its mode and instructions read this.
+            set_automation_level(task.id, automation_level_from_tags(tags))
         self.logger.info('task %s created: %s', task.id, task.summary)
         return task
 

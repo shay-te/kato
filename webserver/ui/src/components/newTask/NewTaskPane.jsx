@@ -16,7 +16,8 @@ import NewTaskRepositories from './NewTaskRepositories.jsx';
 import NewTaskStartMode from './NewTaskStartMode.jsx';
 import { rememberRepositorySelection } from './repositorySetStore.js';
 import { discardNewTaskDraft, updateNewTaskDraft, useNewTaskDraft } from './newTaskDraftStore.js';
-import { draftPayload, draftProblems, effectiveEffort, effectiveModel } from './newTaskHelpers.js';
+import { draftPayload, START_MODE,
+  draftProblems, effectiveEffort, effectiveModel } from './newTaskHelpers.js';
 import {
   clearNewTaskAttachmentDraft,
   readNewTaskAttachmentDraft,
@@ -43,6 +44,11 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
   const model = effectiveModel(draft.model, models);
   const effort = effectiveEffort(draft.effort, choices.effort);
   const problems = draftProblems(draft);
+  const namedByTracker = canCreateTickets && draft.onTracker;
+  const ticketSystem = trackerName || 'The tracker';
+  if (chatAgent && draft.startMode === START_MODE.AUTOPILOT) {
+    problems.push('Autopilot needs the default agent — pick another way to start');
+  }
 
   // Attached files live in their own IndexedDB draft (newTaskAttachmentDraft)
   // rather than the localStorage one above: this pane unmounts on every tab
@@ -190,24 +196,33 @@ export default function NewTaskPane({ sessions = [], onCreated, onHide, onOpenSe
               disabled={!canCreateTickets}
               onChange={(event) => updateNewTaskDraft({ onTracker: event.target.checked })}
             />
-            <span>Also create it in {(canCreateTickets && trackerName) || 'YouTrack / Jira'}</span>
+            <span>Create task on {(canCreateTickets && trackerName) || 'YouTrack / Jira'}</span>
           </label>
           <DependencyPicker sessions={sessions} selected={draft.dependsOn || []}
             onChange={(dependsOn) => updateNewTaskDraft({ dependsOn })} />
           <NewTaskAttachments files={files} onChange={handleFilesChange} />
-          <label className="new-task-section new-task-field">
+          <label
+            className="new-task-section new-task-field"
+            data-tooltip={namedByTracker
+              ? `${ticketSystem} creates the task and its code, and the branch is named after it`
+              : undefined}
+          >
             <span className="new-task-field-label">Branch name</span>
             <input
-              placeholder="Empty: the task id, like LOCAL-1"
+              disabled={namedByTracker}
+              placeholder={namedByTracker
+                ? `${ticketSystem} creates the code — it names the branch`
+                : 'Empty: the task id, like LOCAL-1'}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
-              value={draft.branch}
+              value={namedByTracker ? '' : draft.branch}
               onChange={(event) => updateNewTaskDraft({ branch: event.target.value })}
             />
           </label>
           <NewTaskStartMode
             value={draft.startMode}
+            chatAgent={chatAgent}
             onChange={(startMode) => updateNewTaskDraft({ startMode })}
           />
           {chatAgent ? (

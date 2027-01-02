@@ -32,6 +32,9 @@ import { backendLabel } from './AgentBackendChip.jsx';
 import { useActiveBackend } from '../stores/activeBackendStore.js';
 import { useStopTaskSession } from '../hooks/useStopTaskSession.js';
 import Icon, { BusyIcon } from './Icon.jsx';
+import TabTooltip from './TabTooltip.jsx';
+import { useHoverCard } from '../hooks/useHoverCard.js';
+import { buildTaskTooltipModel } from '../utils/taskTooltipModel.js';
 import { taskBranchOfItsOwn } from '../utils/taskBranch.js';
 import {
   formatFinishResult,
@@ -192,6 +195,9 @@ export default function SessionHeader({
       },
     },
   );
+
+  // The title's hover card: the task row's own, built by the same function.
+  const titleHover = useHoverCard();
 
   if (!session) { return null; }
   const baseStatus = deriveTabStatus(session);
@@ -430,11 +436,18 @@ export default function SessionHeader({
           <button
             type="button"
             id="session-task-summary"
-            data-tip-title={session.task_id}
-            data-tooltip="Read the task's description"
+            ref={titleHover.ref}
+            aria-label={`${taskSummary} — read the task's description`}
             onClick={() => taskDefinitionView.open(session.task_id)}
           >
             {taskSummary}
+            {titleHover.anchor && (
+              <TabTooltip
+                anchor={titleHover.anchor}
+                model={buildTaskTooltipModel(session, baseStatus, needsAttention, agent)}
+                placement="below"
+              />
+            )}
           </button>
           <TicketStateSelect key={session.task_id} session={session} onChanged={onTicketStateChanged} />
           {/* Where the task's review loop is right now. In the title area, not

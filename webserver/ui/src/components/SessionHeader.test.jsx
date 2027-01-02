@@ -68,10 +68,10 @@ import {
 import { usePushApproval } from '../hooks/usePushApproval.js';
 import { useTaskPublish } from '../hooks/useTaskPublish.js';
 import { toast } from '../stores/toastStore.js';
-import TooltipLayer from './TooltipLayer.jsx';
 import { formatGitActionTime, recordGitActionNow } from '../utils/lastGitAction.js';
 import { promptStore } from '../stores/promptStore.js';
 import SessionHeader, { SessionHeaderPlaceholder } from './SessionHeader.jsx';
+import TooltipLayer from './TooltipLayer.jsx';
 import { SESSION_LIFECYCLE } from '../hooks/useSessionStream.js';
 import { AGENT_SESSION_ID } from '../constants/sessionFields.js';
 import { TAB_STATUS } from '../constants/tabStatus.js';
@@ -908,10 +908,30 @@ describe('SessionHeader — the task\'s pull requests, per repository', () => {
     renderHeader();
     const title = document.getElementById('session-task-summary');
     expect(title.tagName).toBe('BUTTON');
-    expect(title).toHaveAttribute('data-tooltip', "Read the task's description");
+    // No one-line tip: hovered, it shows the task row's hover card.
+    expect(title).not.toHaveAttribute('data-tooltip');
+    expect(title.getAttribute('aria-label')).toMatch(/read the task's description/);
     fireEvent.click(title);
     unsubscribe();
     expect(seen.at(-1)).toBe(_session().task_id);
+  });
+
+  test('hovering the title shows the task row\'s card', () => {
+    vi.useFakeTimers();
+    try {
+      renderHeader();
+      render(<TooltipLayer />);
+      const title = document.getElementById('session-task-summary');
+      fireEvent.mouseEnter(title);
+      act(() => { vi.advanceTimersByTime(400); });
+      const card = document.querySelector('.tab-tooltip');
+      expect(card).toHaveTextContent(_session().task_id);
+      expect(card).toHaveTextContent('Status');
+      fireEvent.mouseLeave(title);
+      expect(document.querySelector('.tab-tooltip')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('the header shows how many of the task\'s repositories have one open', () => {

@@ -56,10 +56,10 @@ function fakeKato({ create = { status: 202, body: { task_id: 'LOCAL-1' } } } = {
   return kato;
 }
 
-function renderPane() {
+function renderPane(props = {}) {
   const onCreated = vi.fn();
   const onHide = vi.fn();
-  const view = render(<NewTaskPane onCreated={onCreated} onHide={onHide} />);
+  const view = render(<NewTaskPane onCreated={onCreated} onHide={onHide} {...props} />);
   return { onCreated, onHide, ...view };
 }
 
@@ -343,5 +343,32 @@ describe('NewTaskPane — files pasted or dropped on the task itself', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create/ })); });
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(kato.created[0].attachments).toEqual(['shot.png']);
+  });
+
+  test('the branch hint names where the id comes from', () => {
+    fakeKato();
+    renderPane({ canCreateTickets: true, trackerName: 'YouTrack' });
+    const branch = () => screen.getByLabelText('Branch name').placeholder;
+    expect(branch()).toBe('YouTrack creates the code — it names the branch');
+    expect(screen.getByLabelText('Branch name')).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create task on YouTrack' }));
+    expect(branch()).toBe('Empty: the task id, like LOCAL-1');
+    expect(screen.getByLabelText('Branch name')).toBeEnabled();
+  });
+
+  test('autopilot and auto-wait are offered, each naming its kato tag', () => {
+    fakeKato();
+    renderPane();
+    expect(screen.getByRole('radio', { name: /Autopilot/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /Auto-wait/ })).toBeEnabled();
+    expect(screen.getByText('kato:autopilot')).toBeTruthy();
+    expect(screen.getByText('kato:auto-wait')).toBeTruthy();
+  });
+
+  test('autopilot is disabled when the task runs on another agent', () => {
+    fakeKato();
+    renderPane({ chatAgent: 'codex' });
+    expect(screen.getByRole('radio', { name: /Autopilot/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Auto-wait/ })).toBeEnabled();
   });
 });
